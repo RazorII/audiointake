@@ -144,7 +144,8 @@ def test_wheel_tags_read_the_installed_wheel():
 def test_the_shipped_about_has_real_licences():
     a_models = {m["key"]: m for m in about.about()["models"]}
     assert a_models["ultra"]["licence"] == "CC-BY-4.0" and a_models["nemotron"]["licence"] == "OpenMDW-1.1"
-    assert a_models["campplus"]["revision"] == "speaker-recongition-models"
+    assert a_models["campplus"]["revision"] == "0743f301363dec56491a490f6d6cbc9d67f9a3bf"
+    assert a_models["campplus"]["repo"] == "csukuangfj/speaker-embedding-models"
     assert a_models["typhoon"]["bytes"] == 3083280590 + 269
 
 
