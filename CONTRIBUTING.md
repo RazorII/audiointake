@@ -49,6 +49,14 @@ These keep the repo publishable and everyone's recordings safe. CI enforces most
 
 By contributing you agree that your contribution is licensed under the MIT licence, like the rest of the code.
 
+## Releases
+
+The maintainer cuts each release. A release attaches one file to its GitHub release, the wheel `audiointake-X.Y.Z-py3-none-any.whl`, and the plugin's skill installs that wheel only after checking it against a SHA-256 written into the skill. So the hash is in the skill before the release exists. That works because the build backend is pinned exactly (`hatchling==1.33.0` in `pyproject.toml`): one commit always builds the same wheel, byte for byte.
+
+1. Bump the version in one commit: `src/audiointake/__init__.py`, `claude-plugin/.claude-plugin/plugin.json`, and the version in the skill and in every install line (`tests/test_release.py` lists them).
+2. Run `python3 tools/pin_wheel.py --write`. It builds the wheel with `uv build --wheel` from a clean export of HEAD, so an uncommitted edit never reaches it, and writes the wheel's SHA-256, file name and URL into the skill and the plugin README. Commit that on its own, as "Pin the X.Y.Z wheel's SHA-256". The pin is in `claude-plugin/`, which the wheel doesn't hold, so the pin commit builds the same wheel. The root README goes into the wheel's metadata, so it gives the wheel's URL but never its hash.
+3. `python3 tools/pin_wheel.py --check` builds the wheel again and exits 1 when the skill or the plugin README pins anything else. Anything the wheel holds (the code, `pyproject.toml`, the root README) that changes after the pin needs a new pin.
+
 ## Questions
 
 Ask in [Discussions](https://github.com/RazorII/audiointake/discussions/categories/q-a). Security problems go through [SECURITY.md](SECURITY.md), not an issue.
