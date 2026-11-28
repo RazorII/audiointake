@@ -54,7 +54,8 @@ def test_intel_mac(monkeypatch):
 def test_rosetta(monkeypatch):
     e = _raises("platform_rosetta", monkeypatch, sys_platform="darwin", machine=lambda: "x86_64",
                 translated=lambda: True)
-    assert f"v{__version__}.tar.gz" in e.message
+    assert (f"https://github.com/RazorII/audiointake/releases/download/v{__version__}/"
+            f"audiointake-{__version__}-py3-none-any.whl`") in e.message
 
 
 def test_macos_too_old(monkeypatch):

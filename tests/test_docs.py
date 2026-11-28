@@ -60,7 +60,7 @@ SIGNAL_CODES = {errors.EXIT_SIGHUP, errors.EXIT_SIGINT, errors.EXIT_SIGTERM}
 ALL_CODES = {getattr(errors, n) for n in dir(errors) if n.startswith("EXIT_") and isinstance(getattr(errors, n), int)}
 
 # Every host setup, an added pack and installing can contact.
-HOSTS = ("huggingface.co", "hf.co", "github.com", "codeload.github.com", "objects.githubusercontent.com",
+HOSTS = ("huggingface.co", "hf.co", "github.com", "objects.githubusercontent.com",
          "release-assets.githubusercontent.com", "groups.inf.ed.ac.uk", "pypi.org", "files.pythonhosted.org",
          "releases.astral.sh")                    # uv fetches Python 3.14 from Astral's mirror when the Mac has none
 NOT_CONTACTED = {"localhost", "example.com", "example.org", "example.net"}

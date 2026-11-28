@@ -20,13 +20,14 @@ PRIVACY_LINE = ("Transcribing makes no network connection; your transcripts reac
 HOSTS: tuple[dict[str, str], ...] = (
     {"host": "huggingface.co", "when": "setup, and apply --lang for a pack that isn't installed: the models"},
     {"host": "hosts under hf.co", "when": "the same downloads, where huggingface.co redirects them"},
-    {"host": "github.com", "when": "setup: FluidAudio's source and a build component"},
+    {"host": "github.com", "when": "installing or updating audiointake (the release's wheel), and setup: FluidAudio's "
+                                   "source and a build component"},
     {"host": "objects.githubusercontent.com", "when": "setup: where github.com redirects release downloads"},
-    {"host": "release-assets.githubusercontent.com", "when": "setup: where github.com redirects release downloads"},
+    {"host": "release-assets.githubusercontent.com", "when": "installing or updating audiointake, and setup: where "
+                                                             "github.com redirects release downloads"},
     {"host": "groups.inf.ed.ac.uk", "when": "setup, once: a 30-second public test recording (AMI corpus)"},
     {"host": "pypi.org", "when": "installing or updating audiointake (uv)"},
     {"host": "files.pythonhosted.org", "when": "installing or updating audiointake (uv)"},
-    {"host": "codeload.github.com", "when": "installing or updating audiointake (the release archive)"},
 )
 FLUIDAUDIO_LICENCE = {"spdx": "Apache-2.0", "files": ["LICENSE", "ThirdPartyLicenses/"],
                       "note": "built on this Mac from its pinned commit and never redistributed"}

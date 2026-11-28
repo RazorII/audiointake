@@ -39,13 +39,13 @@ uv puts the command in `~/.local/bin`, which often isn't on the shell's PATH. So
 2. `~/.local/bin/audiointake --version`
 3. `"$(uv tool dir --bin)/audiointake" --version`, when uv is installed
 
-Use the first that works for every command below, written the same way (`audiointake …` or `~/.local/bin/audiointake …`): those are the two forms the permission rules in the plugin's README allow. If it reports a version older than 0.1.1, install this release over it (a plain `uv tool upgrade` keeps the old pin, so it won't move it):
+Use the first that works for every command below, written the same way (`audiointake …` or `~/.local/bin/audiointake …`): those are the two forms the permission rules in the plugin's README allow. If it reports a version older than 0.1.1, install this release over it (a plain `uv tool upgrade` doesn't move an install to a new release). The command downloads this release's wheel from its GitHub release into `~/.local/bin`, checks it against its pinned SHA-256, installs that file with uv and deletes it:
 
 ```
-uv tool install --force --python 3.14 https://github.com/RazorII/audiointake/archive/refs/tags/v0.1.1.tar.gz
+mkdir -p ~/.local/bin && curl -fsSL -o ~/.local/bin/audiointake-0.1.1-py3-none-any.whl https://github.com/RazorII/audiointake/releases/download/v0.1.1/audiointake-0.1.1-py3-none-any.whl && echo "844cb713632f94cfdb792b5d2c6db6458431330084f7e2b3a0d014092c21b89f  $HOME/.local/bin/audiointake-0.1.1-py3-none-any.whl" | shasum -a 256 -c - && uv tool install --force --python 3.14 ~/.local/bin/audiointake-0.1.1-py3-none-any.whl && rm ~/.local/bin/audiointake-0.1.1-py3-none-any.whl || { rm -f ~/.local/bin/audiointake-0.1.1-py3-none-any.whl; echo "audiointake wasn't installed"; false; }
 ```
 
-If none of the three works, run the same command without `--force`. Either way, say so in one line first: "Installing audiointake 0.1.1 with uv into ~/.local (about 1.2 GB with its Python libraries)." Give the command a 10-minute timeout, and run it once more if it times out: uv can sit on a slow download without giving up. The archive install needs no git, so a Mac without Apple's developer tools installs it too.
+If none of the three works, run the same command without `--force`. Either way, say so in one line first: "Installing audiointake 0.1.1 with uv into ~/.local (about 1.2 GB with its Python libraries)." Give the command a 10-minute timeout, and run it once more if it times out: uv can sit on a slow download without giving up. A wheel that doesn't match the fingerprint is deleted before anything is installed. The wheel needs no git, so a Mac without Apple's developer tools installs it too.
 
 **No uv** (neither `uv` nor `~/.local/bin/uv` runs): install uv 0.13.5 from its GitHub release, checked against its pinned SHA-256, into `~/.local/bin`, and say so in one line ("Installing uv, the tool audiointake is installed with, into ~/.local/bin."):
 
@@ -222,7 +222,7 @@ The input or command it names didn't run; the rest of the batch did.
 
 ### Exit 3: setup
 
-- `platform_not_macos`, `platform_not_apple_silicon`, `platform_rosetta`, `macos_too_old`: this computer can't run it (section 1). `platform_rosetta` means audiointake was installed with an Intel Python; its message gives the reinstall command.
+- `platform_not_macos`, `platform_not_apple_silicon`, `platform_rosetta`, `macos_too_old`: this computer can't run it (section 1). `platform_rosetta` means audiointake was installed with an Intel Python: reinstall it with section 2's command, which checks the wheel and asks uv for Python 3.14 for Apple silicon.
 - `not_set_up`: the models aren't downloaded yet (section 3).
 - `ffmpeg_missing`: neither the Mac nor audiointake's own copy has a usable ffmpeg (section 3).
 - `clt_missing`: Apple's Command Line Tools aren't installed, so the speaker program can't be built (section 3).

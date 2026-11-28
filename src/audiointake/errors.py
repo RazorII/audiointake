@@ -181,8 +181,8 @@ MESSAGES: dict[str, str] = {
                                   "Nothing was installed.",
     "platform_rosetta": "This copy of audiointake runs under Rosetta, as an Intel program, so its speech models "
                         "can't use the Mac's GPU. Reinstall it with an Apple-silicon Python: `uv tool install "
-                        "--force --python 3.14 https://github.com/RazorII/audiointake/archive/refs/tags/"
-                        "v{version}.tar.gz`.",
+                        "--force --python 3.14 https://github.com/RazorII/audiointake/releases/download/"
+                        "v{version}/audiointake-{version}-py3-none-any.whl`.",
     "macos_too_old": "audiointake needs macOS 14 Sonoma or later, and this Mac runs macOS {macos}. Update it in "
                      "System Settings → General → Software Update, then run `audiointake setup` again.",
     "not_set_up": "audiointake isn't set up yet. Run `audiointake setup` once: it checks this Mac, downloads the "

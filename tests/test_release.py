@@ -2,9 +2,13 @@
 
 Claude Code only hands out a new copy of a plugin when its version changes, and the skill upgrades the command
 when it's older than the version the skill names. So all three move together on every release: plugin.json's
-``version``, the skill's "audiointake X or newer" and its install line's archive URL, and the README's install
-line, all equal ``audiointake.__version__``. The skill installs uv from one pinned release with a pinned SHA-256
-(a ``network`` test checks it against the checksum uv publishes).
+``version``, the skill's "audiointake X or newer" and its install line's wheel, and the README's install line, all
+equal ``audiointake.__version__``. Every install is the wheel attached to this version's GitHub release, never a
+source archive or a git URL. The skill and the plugin README pin that wheel by one SHA-256, and the skill checks the
+download against it before uv installs it; the root README, which the wheel's metadata embeds, carries no hash.
+Whether the pin is the wheel this commit builds is scripts/release.sh's gate (tools/pin_wheel.py --check), not a
+unit test's. The skill installs uv from one pinned release with a pinned SHA-256 (a ``network`` test checks it
+against the checksum uv publishes).
 
 The rest checks the release machinery itself, never against GitHub:
 
@@ -51,7 +55,14 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 SCRIPTS = ROOT / "scripts"
 SLUG = "RazorII/audiointake"
 NOREPLY = "1577315+RazorII@users.noreply.github.com"
-ARCHIVE = re.compile(r"github\.com/RazorII/audiointake/archive/refs/tags/v(\d+\.\d+\.\d+)\.tar\.gz")
+WHEEL_URL = re.compile(r"https://github\.com/RazorII/audiointake/releases/download/v(\d+\.\d+\.\d+)/"
+                       r"audiointake-(\d+\.\d+\.\d+)-py3-none-any\.whl")
+WHEEL_SHA = re.compile(r'echo "([0-9a-f]{64})  \$HOME/\.local/bin/(audiointake-\d+\.\d+\.\d+-py3-none-any\.whl)" '
+                       r'\| shasum -a 256 -c -')
+HEX64 = re.compile(r"(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])")
+# A source archive (GitHub's /archive/ URLs, served from codeload) or a git install: neither is the checked wheel.
+NOT_THE_WHEEL = re.compile(r"github\.com/[^/\s]+/[^/\s]+/archive/|codeload\.github\.com|git\+https?://|"
+                           r"github\.com/RazorII/audiointake(?:\.git)?@")
 UV_URL = re.compile(r"https://github\.com/astral-sh/uv/releases/download/(\d+\.\d+\.\d+)/uv-aarch64-apple-darwin\.tar\.gz")
 SHA_LINE = re.compile(r'echo "([0-9a-f]{64})  \$HOME/\.local/bin/uv-aarch64-apple-darwin\.tar\.gz" \| shasum -a 256 -c -')
 
@@ -83,15 +94,60 @@ def test_skill_names_the_current_version():
     assert named == {__version__}, named
 
 
+def _wheel() -> str:
+    return f"audiointake-{__version__}-py3-none-any.whl"
+
+
+def _wheel_url() -> str:
+    return f"https://github.com/{SLUG}/releases/download/v{__version__}/{_wheel()}"
+
+
+def _pins(text: str) -> set[str]:
+    """The SHA-256s on the lines that name this version's wheel."""
+    return {h for line in text.splitlines() if _wheel() in line for h in HEX64.findall(line)}
+
+
 @pytest.mark.parametrize("doc", [SKILL, README, PLUGIN / "README.md"], ids=["SKILL", "README", "plugin-README"])
-def test_every_install_line_is_this_releases_archive(doc: Path):
+def test_every_install_line_is_this_releases_wheel(doc: Path):
     text = _need(doc).read_text(encoding="utf-8")
-    assert set(ARCHIVE.findall(text)) == {__version__}
+    assert set(WHEEL_URL.findall(text)) == {(__version__, __version__)}, f"{doc.name}: {WHEEL_URL.findall(text)}"
     assert "git+" not in text, f"{doc.name}: a git+ install needs git, which a Mac without the developer tools lacks"
-    assert not re.search(r"github\.com/RazorII/audiointake(?:\.git)?@", text), f"{doc.name}: an install pinned the git way"
+    assert not NOT_THE_WHEEL.search(text), f"{doc.name}: an install from a source archive or the git way"
     for line in text.splitlines():
         if "uv tool install" in line:
             assert "--python 3.14" in line, f"{doc.name}: an install line without --python 3.14: {line.strip()}"
+
+
+def test_the_skill_and_the_plugin_readme_pin_the_wheel_by_one_sha256_and_the_readme_by_none():
+    skill, plugin, readme = (_need(p).read_text(encoding="utf-8") for p in (SKILL, PLUGIN / "README.md", README))
+    pins = _pins(skill)
+    assert len(pins) == 1 and _pins(plugin) == pins, (pins, _pins(plugin))
+    assert {name for _sha, name in WHEEL_SHA.findall(skill)} == {_wheel()}
+    assert {sha for sha, _name in WHEEL_SHA.findall(skill)} == pins
+    # The wheel's metadata embeds the root README, so it can never hold the wheel's own hash.
+    assert f"uv tool install --python 3.14 {_wheel_url()}" in readme
+    assert not HEX64.search(readme), "the root README carries a SHA-256"
+
+
+def test_the_skill_checks_the_wheel_before_uv_installs_it():
+    skill = _need(SKILL).read_text(encoding="utf-8")
+    (block,) = [b for b in re.findall(r"```\n(.*?)```", skill, flags=re.S) if _wheel() in b]
+    local = f"~/.local/bin/{_wheel()}"                   # it keeps its wheel file name, which uv reads
+    assert f"curl -fsSL -o {local} {_wheel_url()}" in block
+    assert block.index("curl ") < block.index("shasum -a 256 -c -") < block.index("uv tool install"), block
+    assert f"uv tool install --force --python 3.14 {local}" in block
+    _ok, failed = block.split(" || ", 1)
+    assert f"rm -f {local}" in failed and "false" in failed, "a bad download is deleted, and the command fails"
+    assert "A wheel that doesn't match the fingerprint is deleted before anything is installed." in skill
+    assert block.strip() in (PLUGIN / "README.md").read_text(encoding="utf-8"), "the plugin README shows the command"
+
+
+def test_no_install_anywhere_is_a_source_archive_or_git():
+    files = [README, PLUGIN / "README.md", SKILL, ROOT / "PRIVACY.md", ROOT / "CONTRIBUTING.md",
+             *sorted((ROOT / "docs").glob("*.md")), *sorted((ROOT / "src").rglob("*.py"))]
+    hits = [f"{p.relative_to(ROOT)}: {m.group(0)}" for p in files if p.is_file()
+            for m in NOT_THE_WHEEL.finditer(p.read_text(encoding="utf-8"))]
+    assert hits == []
 
 
 def _skill_uv() -> tuple[str, str]:
