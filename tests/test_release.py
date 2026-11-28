@@ -12,8 +12,9 @@ against the checksum uv publishes).
 
 The rest checks the release machinery itself, never against GitHub:
 
-* the workflows keep their purpose (test.yml's suite, offline and ci-ok jobs; install-smoke installs the
-  release's archive by hand only; resolve runs weekly, wheels only; mlx-probe by hand only);
+* the workflows keep their purpose (test.yml's suite, offline and ci-ok jobs; install-smoke, by hand only,
+  installs the release's wheel the way the skill does, checked against the skill's pin at that tag; resolve runs
+  weekly, wheels only; mlx-probe by hand only);
 * CODEOWNERS and the pull-request template;
 * ``scripts/release.sh`` runs against a fake ``git``, ``gh``, ``scripts/models-local.sh``, ``tools/pin_wheel.py``
   and release scan in a temporary repo. Without a RELEASE_SCAN command it can find (unset, empty, more than one
@@ -151,7 +152,8 @@ def test_the_skill_checks_the_wheel_before_uv_installs_it():
 
 def test_no_install_anywhere_is_a_source_archive_or_git():
     files = [README, PLUGIN / "README.md", SKILL, ROOT / "PRIVACY.md", ROOT / "CONTRIBUTING.md",
-             *sorted((ROOT / "docs").glob("*.md")), *sorted((ROOT / "src").rglob("*.py"))]
+             *sorted((ROOT / "docs").glob("*.md")), *sorted((ROOT / "src").rglob("*.py")),
+             *sorted(WORKFLOWS.glob("*.yml")), *sorted(SCRIPTS.glob("*.sh")), *sorted((ROOT / "tools").glob("*.py"))]
     hits = [f"{p.relative_to(ROOT)}: {m.group(0)}" for p in files if p.is_file()
             for m in NOT_THE_WHEEL.finditer(p.read_text(encoding="utf-8"))]
     assert hits == []
@@ -231,20 +233,34 @@ def test_ci_ok_sums_up_both_jobs_through_env():
     assert '[ "$SUITE" = success ] && [ "$OFFLINE" = success ]' in step["run"]
 
 
-def test_install_smoke_installs_the_release_archive_by_hand_only():
+def test_install_smoke_installs_the_release_wheel_the_skills_way_by_hand_only():
     wf = _wf("install-smoke.yml")
     assert list(wf["on"]) == ["workflow_dispatch"]
     assert wf["on"]["workflow_dispatch"]["inputs"]["tag"]["required"] is True
     (job,) = wf["jobs"].values()
     assert job["env"]["TAG"] == "${{ inputs.tag }}"
+    steps = job["steps"]
+    check = next(i for i, s in enumerate(steps) if '[[ "$TAG" =~ ^v[0-9]+\\.[0-9]+\\.[0-9]+$ ]]' in str(s.get("run", "")))
+    (checkout,) = [i for i, s in enumerate(steps) if str(s.get("uses", "")).startswith("actions/checkout@")]
+    assert check < checkout, "the tag is checked before anything uses it"
+    # The tag is checked out only to read the skill's pin at that tag; nothing of the checkout is installed.
+    assert steps[checkout]["with"] == {"ref": "${{ inputs.tag }}", "persist-credentials": False}
     runs = _runs(job)
-    assert '[[ "$TAG" =~ ^v[0-9]+\\.[0-9]+\\.[0-9]+$ ]]' in runs
-    assert 'uv tool install --python 3.14 "https://github.com/RazorII/audiointake/archive/refs/tags/$TAG.tar.gz"' in runs
+    local = '~/.local/bin/"$wheel"'
+    assert 'wheel="audiointake-${TAG#v}-py3-none-any.whl"' in runs
+    assert 'open("claude-plugin/skills/audiointake/SKILL.md", encoding="utf-8")' in runs
+    assert "if len(pins) != 1:" in runs, "the skill at the tag must pin exactly one SHA-256 for the wheel"
+    curl = f'curl -fsSL -o {local} "https://github.com/RazorII/audiointake/releases/download/$TAG/$wheel"'
+    shasum = 'echo "$pin  $HOME/.local/bin/$wheel" | shasum -a 256 -c -'
+    install = f"uv tool install --force --python 3.14 {local}"
+    assert curl in runs and shasum in runs and install in runs
+    assert runs.index(curl) < runs.index(shasum) < runs.index(install), "the wheel is checked before uv installs it"
+    assert runs.count("uv tool install") == 1
+    assert not NOT_THE_WHEEL.search(runs), "install-smoke installs the wheel, not a source archive"
     assert "audiointake --version" in runs and "audiointake doctor --json" in runs
     assert '[ "$out" = "audiointake ${TAG#v}" ]' in runs, "the version must match exactly, not as a substring"
     assert '[ "$rc" = 3 ]' in runs and "not_set_up" in runs
     assert "dev-install.sh" not in runs, "install-smoke must install the release, not this checkout"
-    assert runs.index('[[ "$TAG"') < runs.index("uv tool install")
     assert set(job["strategy"]["matrix"]["os"]) == {"macos-15", "macos-latest"}
 
 
