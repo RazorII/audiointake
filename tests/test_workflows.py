@@ -63,8 +63,20 @@ def pin_problems(lines: list[tuple[str, int, str, str]]) -> list[str]:
     return problems
 
 
-def test_there_are_the_four_workflows():
-    assert {p.name for p in FILES} == {"test.yml", "resolve.yml", "install-smoke.yml", "mlx-probe.yml"}
+def test_there_are_the_five_workflows():
+    assert {p.name for p in FILES} == {"test.yml", "resolve.yml", "install-smoke.yml", "mlx-probe.yml", "pins.yml"}
+
+
+def test_pins_runs_weekly_and_checks_every_release_pin():
+    wf = _wf(WORKFLOWS / "pins.yml")
+    assert set(wf["on"]) == {"schedule", "workflow_dispatch"}
+    (cron,) = [c["cron"] for c in wf["on"]["schedule"]]
+    _minute, _hour, dom, month, dow = cron.split()
+    assert dom == "*" and month == "*" and dow.isdigit()
+    (job,) = wf["jobs"].values()
+    (step,) = [s for s in job["steps"] if "run" in s]
+    assert step["run"].strip() == "python3 tools/check_release_pins.py"
+    assert step["env"] == {"GITHUB_TOKEN": "${{ github.token }}"}
 
 
 def test_every_action_is_pinned_to_a_commit_with_its_tag_in_a_comment():

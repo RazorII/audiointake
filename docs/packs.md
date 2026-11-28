@@ -15,7 +15,7 @@ read with the core models and gets the warning `pack_not_installed` and a `langu
 | What | Where |
 |---|---|
 | Models from Hugging Face | the standard Hugging Face cache (`HF_HUB_CACHE`, else `$HF_HOME/hub`, else `~/.cache/huggingface/hub`), at their pinned revisions, in huggingface_hub's own layout (`models--<org>--<name>/blobs/<blob>` and the `snapshots/<revision>/<path>` links). A Mac that already has them downloads nothing, and other tools share them. |
-| Release assets (the speaker-embedding model) | `<data>/models/<key>/` |
+| Single files pinned by revision (`hf_file`: the speaker-embedding model) and release assets | `<data>/models/<key>/` |
 | Folders a manifest assembles (`layout`) | `<data>/models/<dir_name>/`: symlinks into the cache, in the layout a program wants |
 | Converted models | `<data>/models/<dir_name>/`; the source is read from the Hugging Face cache when it is there, else downloaded into `<cache>/build/` and deleted once the conversion has checked out |
 | The speaker program | `<data>/tools/fluidaudio/<tag>-<commit12>-r<recipe>/` |
@@ -45,8 +45,9 @@ folder setup makes inside `<data>`.
             "must_find": ["word"], "min_speakers": 2}}
 ```
 
-- `kind` is `hf` (a Hugging Face repository at a 40-hex `revision`), `github_release` (a release asset: `repo`
-  and `release_tag`), or `converted` (made at setup from another model of the same pack: `convert` names it in
+- `kind` is `hf` (a Hugging Face repository at a 40-hex `revision`), `hf_file` (the same, for a file kept in
+  `<data>/models/<key>/` rather than the cache; its `blob` is its SHA-256), `github_release` (a release asset: `repo`
+  and `release_tag`; no shipped pack uses it, because a release's owner can replace an asset under the same name), or `converted` (made at setup from another model of the same pack: `convert` names it in
   `from`, the `tool`, and every `output` file with its size and SHA-256). A model that is only a conversion's
   source is never kept for runs.
 - `blob` is the name the Hugging Face cache stores the file under: for an LFS file, its SHA-256; for a small file

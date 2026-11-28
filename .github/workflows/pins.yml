@@ -1,0 +1,29 @@
+name: pins
+
+# Weekly: do the files audiointake downloads from other people's GitHub releases still match their pins?
+# A release's owner can replace an asset under the same name, and setup then refuses the new bytes on every
+# fresh Mac (model_changed), which is what happened to the speaker model's release asset on 2026-11-19.
+# tools/check_release_pins.py reads the pins from the source and compares each asset's size and SHA-256 with
+# what GitHub's API reports; a red run names the file. Action versions are pinned to commit SHAs
+# (tests/test_workflows.py).
+
+on:
+  schedule:
+    - cron: "17 5 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pins:
+    name: release-asset-pins
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare every pinned release file with what GitHub serves
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/check_release_pins.py

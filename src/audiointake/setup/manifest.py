@@ -10,7 +10,9 @@ The loader refuses, each with the JSON path of the problem: anything that isn't 
 64 KiB, duplicate keys, NaN or infinities, unknown keys, a revision or git id that isn't 40-hex, a SHA-256 that
 isn't 64-hex, a repository that isn't ``owner/name``, a file path that is absolute, has ``..`` or a backslash, or
 ends in a code suffix (``.py``, ``.so``, ``.dylib``, ``.sh`` and the like), and a canary URL off its one host.
-Models live on ``huggingface.co`` (``kind: hf``) or ``github.com`` release assets (``kind: github_release``); a
+Models live on ``huggingface.co`` (``kind: hf``, in the Hugging Face cache; ``kind: hf_file``, one file at a pinned
+revision kept in ``<data>/models/<key>/``) or ``github.com`` release assets (``kind: github_release``, which a
+release's owner can replace under the same name, so no shipped pack uses it); a
 ``converted`` model is made at setup from another model of the same pack (its ``convert.from``), which is then
 only a source: never kept by a run, and downloaded into a temporary folder when the Hugging Face cache doesn't
 already hold it.
@@ -27,7 +29,7 @@ from ..contracts import PACKS, ROUTES
 
 SCHEMA = 1
 MAX_BYTES = 64 * 1024
-KINDS = ("hf", "github_release", "converted")
+KINDS = ("hf", "hf_file", "github_release", "converted")
 SMOKE_KINDS = ("parakeet", "whisper", "whisper_lid", "typhoon", "nemotron", "campplus")
 CONVERT_TOOLS = ("whisper_hf2mlx",)
 CANARY_HOSTS = ("groups.inf.ed.ac.uk",)
@@ -57,7 +59,7 @@ class ManifestError(ValueError):
 
 @dataclass(frozen=True)
 class FileSpec:
-    path: str           # relative to the repository (hf) or the release (github_release)
+    path: str           # relative to the repository (hf, hf_file) or the release (github_release)
     size: int
     sha256: str
     blob: str           # the Hugging Face cache's blob name; for a release asset, its SHA-256
@@ -117,11 +119,11 @@ class ModelSpec:
 
     @property
     def host(self) -> str | None:
-        return HF_HOST if self.kind == "hf" else GITHUB_HOST if self.kind == "github_release" else None
+        return HF_HOST if self.kind in ("hf", "hf_file") else GITHUB_HOST if self.kind == "github_release" else None
 
     def url(self, f: FileSpec) -> str:
         """The download URL of one of this model's files (pinned revision or release tag; never a branch)."""
-        if self.kind == "hf":
+        if self.kind in ("hf", "hf_file"):
             return f"https://{HF_HOST}/{self.repo}/resolve/{self.revision}/{f.path}"
         if self.kind == "github_release":
             return f"https://{GITHUB_HOST}/{self.repo}/releases/download/{self.release_tag}/{f.path}"
@@ -261,20 +263,20 @@ def _model(v: Any, path: str) -> ModelSpec:
     repo = revision = release_tag = None
     files: tuple[FileSpec, ...] = ()
     convert = layout = smoke = None
-    if kind in ("hf", "github_release"):
+    if kind in ("hf", "hf_file", "github_release"):
         repo = _str(d.get("repo"), f"{path}.repo", _REPO)
-        if kind == "hf":
+        if kind in ("hf", "hf_file"):
             revision = _str(d.get("revision"), f"{path}.revision", _HEX40)
             if "release_tag" in d:
                 raise ManifestError(f"{path}.release_tag: only for github_release")
         else:
             release_tag = _str(d.get("release_tag"), f"{path}.release_tag", _RELEASE_TAG)
             if "revision" in d:
-                raise ManifestError(f"{path}.revision: only for hf")
+                raise ManifestError(f"{path}.revision: only for hf and hf_file")
         files = tuple(_file(f, f"{path}.files[{i}]")
                       for i, f in enumerate(_list(d.get("files"), f"{path}.files", min_len=1)))
-        if kind == "github_release" and any(not f.lfs for f in files):
-            raise ManifestError(f"{path}.files: a release asset's blob is its SHA-256")
+        if kind in ("github_release", "hf_file") and any(not f.lfs for f in files):
+            raise ManifestError(f"{path}.files: a file kept in <data>/models is named by its SHA-256 (blob = sha256)")
         seen = set()
         for i, f in enumerate(files):
             if f.path.casefold() in seen:

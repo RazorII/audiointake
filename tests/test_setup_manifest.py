@@ -76,12 +76,37 @@ def test_urls_are_pinned_never_a_branch():
     u = core.model("ultra")
     assert u.url(u.files[0]) == f"https://huggingface.co/{u.repo}/resolve/{u.revision}/{u.files[0].path}"
     c = core.model("campplus")
-    assert c.url(c.files[0]).startswith("https://github.com/k2-fsa/sherpa-onnx/releases/download/"
-                                        "speaker-recongition-models/")
+    assert c.kind == "hf_file" and c.url(c.files[0]) == (
+        "https://huggingface.co/csukuangfj/speaker-embedding-models/resolve/0743f301363dec56491a490f6d6cbc9d67f9a3bf/"
+        "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx")
     for p in manifest.all_packs():
         for m in p.models:
             for f in m.files:
                 assert "/main/" not in m.url(f)
+
+
+def test_no_shipped_model_comes_from_a_release_asset():
+    # A release's owner can replace an asset under the same name (the CAM++ file was, on 2026-11-19), which breaks
+    # every fresh setup on the pin; a Hugging Face revision can't change. github_release stays parseable, unshipped.
+    for p in manifest.all_packs():
+        for m in p.models:
+            assert m.kind != "github_release", f"{p.id}/{m.key}: pin it by a Hugging Face revision (kind hf or hf_file)"
+
+
+def test_an_hf_file_is_kept_by_its_sha256_and_pinned_by_revision():
+    d = _core()
+    cp = next(m for m in d["models"] if m["key"] == "campplus")
+    for change, where in ((lambda m: m.update(release_tag="x"), "release_tag"),
+                          (lambda m: m.pop("revision"), "revision"),
+                          (lambda m: m.update(revision="main"), "revision"),
+                          (lambda m: m["files"][0].update(blob="0" * 40), "blob")):
+        bad = json.loads(json.dumps(d))
+        change(next(m for m in bad["models"] if m["key"] == "campplus"))
+        with pytest.raises(ManifestError) as e:
+            parse(_bytes(bad))
+        assert where in str(e.value), (where, str(e.value))
+    m = parse(_bytes(d)).model("campplus")
+    assert m.host == "huggingface.co" and m.revision == cp["revision"] and m.files[0].lfs
 
 
 def test_expand_and_models_of():

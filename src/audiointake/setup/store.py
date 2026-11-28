@@ -124,7 +124,7 @@ def model_path(m: ModelSpec) -> Path:
         return models_dir() / m.layout.dir_name
     if m.kind == "hf":
         return snapshot_dir(m.repo, m.revision)
-    if m.kind == "github_release":
+    if m.kind in ("github_release", "hf_file"):
         return models_dir() / m.key / m.files[0].path
     raise ValueError(f"{m.key}: a converted model needs a layout dir_name")
 
@@ -250,7 +250,8 @@ def save_refreshed(pack_id: str, stamp: dict) -> bool:
 
 def pin_of(m: ModelSpec, pk: Pack) -> tuple[str | None, tuple[str, ...]]:
     """What a model is pinned to in the shipped manifest, as a stamp records it: (revision, sorted file digests).
-    A converted model: its source's revision and its outputs' hashes; a release asset: its SHA-256 twice."""
+    A converted model: its source's revision and its outputs' hashes; a file kept in <data>/models (a release asset
+    or an hf_file): its SHA-256 twice, so a new source for the same bytes leaves the stamp current."""
     if m.convert is not None:
         return pk.model(m.convert.from_key).revision, tuple(sorted(o.sha256 for o in m.convert.output))
     if m.kind == "hf":
@@ -685,7 +686,10 @@ def _convert(m: ModelSpec, pk: Pack, *, progress: Progress, report: dict) -> lis
 
 def _stamp_model(m: ModelSpec, files: list[dict], links: list[dict] | None = None, *,
                  revision: str | None = None) -> dict:
-    rev = revision or (m.revision if m.kind == "hf" else m.files[0].sha256 if m.kind == "github_release" else None)
+    # a file kept in <data>/models is stamped by its SHA-256, wherever it came from, so a new source for the same
+    # bytes (release asset -> Hugging Face revision) leaves an install current
+    rev = revision or (m.revision if m.kind == "hf" else m.files[0].sha256 if m.kind in ("github_release", "hf_file")
+                       else None)
     d = {"kind": m.kind, "tag": m.tag, "revision": rev, "path": str(model_path(m)), "files": files}
     if links:
         d["links"] = links
@@ -1005,7 +1009,7 @@ def _item_key(it: dict) -> str | None:
             if it.get("kind") == "hf" and m.kind == "hf" and it.get("repo") == m.repo and it.get("revision") == m.revision:
                 return m.key
             if it.get("kind") == "data" and Path(it["path"]) in (model_path(m), *(
-                    (models_dir() / m.key / f.path) for f in m.files if m.kind == "github_release")):
+                    (models_dir() / m.key / f.path) for f in m.files if m.kind in ("github_release", "hf_file"))):
                 return m.key
     return None
 

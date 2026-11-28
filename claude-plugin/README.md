@@ -22,10 +22,10 @@ The core models read English, Spanish, German and 22 more European languages, an
 - **Transcribing never goes online.** The models run on your Mac from files already downloaded, and `audiointake transcribe` makes no network connection at all.
 - **To write notes, Claude reads the transcript**, so its text goes to Anthropic as part of your conversation. Say "just transcribe" and Claude won't open it. Even then, Claude sees what the command prints: file names, how long each recording is, and the names of speakers it recognised.
 - **It connects to these hosts and no others**, only while installing, setting up, or adding a language pack you asked for:
-  - `github.com`, and `codeload.github.com`, `objects.githubusercontent.com` and `release-assets.githubusercontent.com`, where GitHub serves its files from: the audiointake source archive, uv, the speaker program's source (FluidAudio) and the prebuilt library it links, and the speaker-recognition model.
+  - `github.com`, and `codeload.github.com`, `objects.githubusercontent.com` and `release-assets.githubusercontent.com`, where GitHub serves its files from: the audiointake source archive, uv, the speaker program's source (FluidAudio) and the prebuilt library it links.
   - `pypi.org` and `files.pythonhosted.org`: the Python libraries audiointake needs, installed once by uv.
   - `releases.astral.sh`: Python 3.14 itself, when the Mac has none and uv fetches it (from Astral's mirror; only if that fails, from GitHub).
-  - `huggingface.co` and its download hosts under `hf.co`: the speech, language and diarization models.
+  - `huggingface.co` and its download hosts under `hf.co`: the speech, language, diarization and speaker-recognition models.
   - `groups.inf.ed.ac.uk`: 30 seconds of a public test recording from the AMI Meeting Corpus, fetched once during setup to check that everything works.
 
   No telemetry, no analytics, no account, and no Hugging Face token is ever sent ([privacy policy](https://github.com/RazorII/audiointake/blob/main/PRIVACY.md)).

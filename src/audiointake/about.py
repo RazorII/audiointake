@@ -20,7 +20,7 @@ PRIVACY_LINE = ("Transcribing makes no network connection; your transcripts reac
 HOSTS: tuple[dict[str, str], ...] = (
     {"host": "huggingface.co", "when": "setup, and apply --lang for a pack that isn't installed: the models"},
     {"host": "hosts under hf.co", "when": "the same downloads, where huggingface.co redirects them"},
-    {"host": "github.com", "when": "setup: FluidAudio's source, the speaker-embedding model, a build component"},
+    {"host": "github.com", "when": "setup: FluidAudio's source and a build component"},
     {"host": "objects.githubusercontent.com", "when": "setup: where github.com redirects release downloads"},
     {"host": "release-assets.githubusercontent.com", "when": "setup: where github.com redirects release downloads"},
     {"host": "groups.inf.ed.ac.uk", "when": "setup, once: a 30-second public test recording (AMI corpus)"},
@@ -90,7 +90,7 @@ def about() -> dict[str, Any]:
                        "converted": True, "bytes": sum(o.size for o in m.convert.output)}
             else:
                 row = {"key": m.key, "tag": m.tag, "repo": m.repo,
-                       "revision": m.revision if m.kind == "hf" else m.release_tag,
+                       "revision": m.revision if m.kind in ("hf", "hf_file") else m.release_tag,
                        "converted": False, "bytes": m.fetch_bytes}
             row.update(licence=m.licence, credit=m.credit, packs=[pk.id])
             seen[m.key] = row

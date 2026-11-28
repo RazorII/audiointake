@@ -120,12 +120,12 @@
   },
   {
    "key": "campplus",
-   "kind": "github_release",
+   "kind": "hf_file",
    "tag": "campplus-zh_en-advanced",
    "licence": "Apache-2.0",
    "credit": "CAM++ speaker embedding by 3D-Speaker, exported to ONNX by sherpa-onnx (k2-fsa)",
-   "repo": "k2-fsa/sherpa-onnx",
-   "release_tag": "speaker-recongition-models",
+   "repo": "csukuangfj/speaker-embedding-models",
+   "revision": "0743f301363dec56491a490f6d6cbc9d67f9a3bf",
    "files": [
     {
      "path": "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx",
