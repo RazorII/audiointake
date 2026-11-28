@@ -15,15 +15,21 @@ The rest checks the release machinery itself, never against GitHub:
 * the workflows keep their purpose (test.yml's suite, offline and ci-ok jobs; install-smoke installs the
   release's archive by hand only; resolve runs weekly, wheels only; mlx-probe by hand only);
 * CODEOWNERS and the pull-request template;
-* ``scripts/release.sh`` runs against a fake ``git``, ``gh`` and ``scripts/models-local.sh`` in a temporary
-  repo. It refuses to tag on every gate: a version that isn't X.Y.Z or isn't ``__version__``, a dirty tree, a
-  checkout that isn't on main, an unset git identity, any author, committer or config name or email other than
-  RazorII's noreply identity on the commits GitHub's main doesn't have yet (all commits when there is no main;
-  a failure to ask GitHub stops instead of counting as "no main"), a main this checkout lacks, a skipped or failed
-  repo-level test, a failed models gate, immutable releases off (a 404 or ``enabled: false``), a gh failure
-  reported as itself, a tag elsewhere or a lightweight one, and a tagger other than RazorII's noreply identity;
-  after the tag, a failed push, a tag that didn't reach GitHub, and a release that isn't immutable. A rerun
-  accepts its own annotated tag at HEAD and an already-published release;
+* ``scripts/release.sh`` runs against a fake ``git``, ``gh``, ``scripts/models-local.sh``, ``tools/pin_wheel.py``
+  and release scan in a temporary repo. Without a RELEASE_SCAN command it can find (unset, empty, more than one
+  line, no command, not found) it runs nothing at all. It refuses to tag on every gate: a version that isn't
+  X.Y.Z or isn't ``__version__``, a dirty tree, a checkout that isn't on main, an unset git identity, any author,
+  committer or config name or email other than RazorII's noreply identity on the commits GitHub's main doesn't
+  have yet (all commits when there is no main; a failure to ask GitHub stops instead of counting as "no main"), a
+  main this checkout lacks, a skipped or failed repo-level test, a failed models gate, immutable releases off (a
+  404 or ``enabled: false``), a gh failure reported as itself, a failed ``pin_wheel.py --check``, a wheel of
+  another name, a skill or plugin README that pins anything but the built wheel, a failed release scan, a tag
+  elsewhere or a lightweight one, and a tagger other than RazorII's noreply identity; after the tag, a failed
+  push, a tag that didn't reach GitHub, more than one release for the tag, a draft that holds anything but the
+  wheel at its pinned digest (left by an earlier run, or uploaded wrong), and a published release that isn't
+  immutable or doesn't hold the wheel. The release goes out in GitHub's order for immutable releases (draft,
+  upload, check the digest, publish, check again), and a rerun accepts its own annotated tag at HEAD and resumes
+  from a draft without the wheel, a draft with it, or a published release;
 * ``scripts/dev-install.sh`` makes the environment at ``$VIRTUAL_ENV`` (never inside the source folder) and
   installs editable with ``[test]``, or with ``--tool`` installs the tool the way a user gets it.
 
@@ -31,6 +37,7 @@ Files other units write skip while missing and fail under AUDIOINTAKE_RELEASE_ST
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -302,11 +309,23 @@ def test_release_sh_is_gdocouts_core_with_the_design_gates():
                  "%(taggername)|%(taggeremail)",
                  'git push --atomic origin HEAD "refs/tags/$tag"',
                  'git ls-remote --exit-code --tags origin "refs/tags/$tag"',
-                 'gh release create "$tag" --repo "$slug" --verify-tag',
+                 'gh release create "$tag" --repo "$slug" --verify-tag --draft',
                  '[ -z "$(git status --porcelain)" ]',
                  'git symbolic-ref --short -q HEAD',
-                 'git ls-remote --exit-code --heads origin main'):
+                 'git ls-remote --exit-code --heads origin main',
+                 'usage: RELEASE_SCAN=\'<command> [args...]\' scripts/release.sh X.Y.Z',
+                 'read -ra scan <<< "$RELEASE_SCAN"',
+                 '"$py" tools/pin_wheel.py --check --out "$work/dist"',
+                 '"${scan[@]}" "$wheel"',
+                 'repos/$slug/releases?per_page=100',
+                 'gh release upload "$tag" "$wheel" --repo "$slug"',
+                 'gh release edit "$tag" --repo "$slug" --draft=false'):
         assert line in text, line
+    # Nothing is uploaded over an asset, and nothing goes out before the scan and the pin have passed.
+    assert "--clobber" not in text
+    assert (text.index("tools/pin_wheel.py --check") < text.index('"${scan[@]}" "$wheel"')
+            < text.index('git tag -a "$tag"') < text.index("gh release create"))
+    assert text.index("gh release upload") < text.index("--draft=false")
     low = text.lower()
     for word in ("pypi", "twine", "pdfintake"):
         assert word not in low, word
@@ -400,7 +419,7 @@ else:
 '''
 
 FAKE_GH = r'''
-import json, os, sys
+import hashlib, json, os, sys
 state_path = os.environ["FAKE_STATE"]
 state = json.load(open(state_path, encoding="utf-8"))
 a = sys.argv[1:]
@@ -408,10 +427,19 @@ with open(os.environ["FAKE_LOG"], "a", encoding="utf-8") as log:
     log.write("gh " + " ".join(a) + "\n")
 def save():
     json.dump(state, open(state_path, "w", encoding="utf-8"))
+def fail(msg):
+    print("fake gh: " + msg, file=sys.stderr)
+    sys.exit(1)
 def not_found():
     print(json.dumps({"message": "Not Found", "status": "404"}))
     print("gh: Not Found (HTTP 404)", file=sys.stderr)
     sys.exit(1)
+def by_tag(tag):
+    # gh finds a draft by the tag it will get, as well as a published release by its tag.
+    found = [r for r in state["releases"] if r["tag_name"] == tag]
+    if not found:
+        fail("release not found")
+    return found[0]
 slug = "repos/RazorII/audiointake"
 if a[0] == "api":
     path = a[1]
@@ -427,29 +455,85 @@ if a[0] == "api":
             print(json.dumps({"enabled": True, "enforced_by_owner": False}))
         else:
             not_found()
-    elif path.startswith(f"{slug}/releases/tags/"):
-        tag = path.rsplit("/", 1)[1]
-        rel = state["releases"].get(tag)
-        if rel is None or state.get("lag", 0) > 0:
-            if rel is not None:
-                state["lag"] -= 1
-                save()
+    elif path == f"{slug}/releases?per_page=100":
+        shown = state["releases"]
+        # The listing can lag a create: a release this fake made is missing from the next `lag` looks.
+        if state.get("lag", 0) > 0 and any(r.get("created_here") for r in shown):
+            state["lag"] -= 1
+            save()
+            shown = [r for r in shown if not r.get("created_here")]
+        print(json.dumps(shown))
+    elif path.startswith(f"{slug}/releases/") and path.rsplit("/", 1)[1].isdigit():
+        found = [r for r in state["releases"] if r["id"] == int(path.rsplit("/", 1)[1])]
+        if not found:
             not_found()
-        print(json.dumps(rel))
+        shown = json.loads(json.dumps(found[0]))
+        if state.get("digest_pending", 0) > 0:          # GitHub hasn't worked out the digest yet
+            state["digest_pending"] -= 1
+            save()
+            for asset in shown["assets"]:
+                asset["digest"] = None
+        print(json.dumps(shown))
     else:
         sys.exit(99)
 elif a[:2] == ["release", "create"]:
     tag = a[2]
-    assert "--verify-tag" in a and a[a.index("--repo") + 1] == "RazorII/audiointake", a
+    assert "--verify-tag" in a and "--draft" in a and a[a.index("--repo") + 1] == "RazorII/audiointake", a
+    assert a[a.index("--title") + 1] == "audiointake " + tag[1:], a
     if tag not in state["remote_tags"]:
-        print("fake gh: tag not on the remote", file=sys.stderr)
-        sys.exit(1)
-    state["releases"][tag] = {"tag_name": tag, "draft": False, "immutable": state["publish_immutable"],
-                              "assets": []}
+        fail("tag not on the remote")
+    state["releases"].append({"id": 41 + len(state["releases"]), "tag_name": tag, "draft": True,
+                              "immutable": False, "assets": [], "created_here": True})
+    save()
+elif a[:2] == ["release", "upload"]:
+    tag, file = a[2], a[3]
+    assert a[4:] == ["--repo", "RazorII/audiointake"], a
+    rel = by_tag(tag)
+    if not rel["draft"]:
+        fail("an immutable release takes no new assets")
+    name = os.path.basename(file)
+    if any(x["name"] == name for x in rel["assets"]):
+        fail(f"asset under the same filename already exists: {name}")
+    with open(file, "rb") as f:
+        digest = state.get("upload_digest") or "sha256:" + hashlib.sha256(f.read()).hexdigest()
+    rel["assets"].append({"name": name, "digest": digest, "state": "uploaded"})
+    save()
+elif a[:2] == ["release", "edit"]:
+    assert a[3:] == ["--repo", "RazorII/audiointake", "--draft=false"], a
+    rel = by_tag(a[2])
+    rel["draft"] = False
+    rel["immutable"] = state["publish_immutable"]
     save()
 else:
     print("fake gh: unexpected " + " ".join(a), file=sys.stderr)
     sys.exit(99)
+'''
+
+# tools/pin_wheel.py --check --out DIR: "builds" a wheel into DIR. Whether the docs pin it is the helper's own
+# check in release.sh, so this stub never looks at them; FAKE_PIN_RC plays a pin_wheel.py that refused.
+STUB_PIN = r'''
+import hashlib, os, sys
+from pathlib import Path
+a = sys.argv[1:]
+with open(os.environ["FAKE_LOG"], "a", encoding="utf-8") as log:
+    log.write("pin_wheel " + " ".join(a) + "\n")
+assert a[:2] == ["--check", "--out"] and len(a) == 3, a
+if os.environ.get("FAKE_PIN_RC", "0") != "0":
+    print("pin_wheel: claude-plugin/README.md pins another wheel", file=sys.stderr)
+    sys.exit(int(os.environ["FAKE_PIN_RC"]))
+out = Path(a[2])
+out.mkdir(parents=True, exist_ok=True)
+name = os.environ.get("FAKE_WHEEL_NAME", "audiointake-0.2.0-py3-none-any.whl")
+data = os.environ.get("FAKE_WHEEL_BYTES", "the audiointake 0.2.0 wheel").encode()
+(out / name).write_bytes(data)
+print(hashlib.sha256(data).hexdigest() + "  " + name)
+'''
+
+# The release scan logs its arguments and the SHA-256 of the file it was given last, the wheel.
+STUB_SCAN = '''
+for w; do :; done
+echo "scan $* sha256=$(shasum -a 256 "$w" | cut -d' ' -f1)" >> "$FAKE_LOG"
+exit "${FAKE_SCAN_RC:-0}"
 '''
 
 STUB_TEST = '''
@@ -493,10 +577,23 @@ def _commit(name: str = "RazorII", email: str = NOREPLY, *, pushed: bool = False
     return c
 
 
+WHEEL = "audiointake-0.2.0-py3-none-any.whl"
+WHEEL_BYTES = b"the audiointake 0.2.0 wheel"
+SHA = hashlib.sha256(WHEEL_BYTES).hexdigest()
+OTHER = "0" * 64
+
+
+def _pinned(sha: str = SHA, name: str = WHEEL) -> str:
+    """A skill or plugin README whose install command pins ``name`` at ``sha``."""
+    return (f"Install:\n\n```\ncurl -fsSL -o ~/.local/bin/{name} https://example.com/{name} && "
+            f'echo "{sha}  $HOME/.local/bin/{name}" | shasum -a 256 -c - && uv tool install ~/.local/bin/{name}\n```\n')
+
+
 class FakeRelease:
-    """A temporary repo with release.sh, fake git and gh on PATH, and a state file both share."""
+    """A temporary repo with release.sh, fake git, gh, pin_wheel.py and release scan, and a state file they share."""
 
     VERSION = "0.2.0"
+    DOCS = {"skill": "claude-plugin/skills/audiointake/SKILL.md", "plugin README": "claude-plugin/README.md"}
 
     def __init__(self, tmp: Path) -> None:
         self.tmp = tmp
@@ -505,7 +602,7 @@ class FakeRelease:
         self.log = tmp / "calls.log"
         self.state_path = tmp / "state.json"
         self.bin.mkdir()
-        for d in ("src/audiointake", "scripts", "tests"):
+        for d in ("src/audiointake", "scripts", "tests", "tools", "claude-plugin/skills/audiointake"):
             (self.root / d).mkdir(parents=True)
         (self.root / "src/audiointake/__init__.py").write_text(
             f'__version__ = "{self.VERSION}"          # the only version source; release.sh greps this exact line\n',
@@ -514,18 +611,27 @@ class FakeRelease:
         _shell(self.root / "scripts/models-local.sh", 'echo "models-local" >> "$FAKE_LOG"\nexit "${FAKE_MODELS_RC:-0}"\n')
         for name in ("test_release", "test_docs", "test_plugin_folder", "test_workflows"):
             (self.root / "tests" / f"{name}.py").write_text(STUB_TEST.replace("{name}", name), encoding="utf-8")
+        (self.root / "tools/pin_wheel.py").write_text(STUB_PIN, encoding="utf-8")
+        for doc in self.DOCS.values():
+            (self.root / doc).write_text(_pinned(), encoding="utf-8")
         _tool(self.bin, "git", FAKE_GIT)
         _tool(self.bin, "gh", FAKE_GH)
+        _shell(self.bin / "scan", STUB_SCAN)
         self.state: dict[str, Any] = {
             "root": str(self.root), "porcelain": "", "user": "RazorII", "email": NOREPLY, "branch": "main",
             "commits": [_commit(pushed=True), _commit()], "remote_main": True, "fast_forward": True,
             "tags": {}, "head": "c0ffee", "remote_tags": [], "push_ok": True, "push_lands": True,
-            "immutable": True, "releases": {}, "publish_immutable": True,
+            "immutable": True, "releases": [], "publish_immutable": True,
         }
 
-    def run(self, version: str | None = None, **env: str) -> subprocess.CompletedProcess[str]:
+    def run(self, version: str | None = None, **env: str | None) -> subprocess.CompletedProcess[str]:
+        """Run release.sh from the temporary folder. RELEASE_SCAN is the stub scan unless given; None unsets it."""
         self.state_path.write_text(json.dumps(self.state), encoding="utf-8")
-        e = {k: v for k, v in os.environ.items() if k not in {"AUDIOINTAKE_RELEASE_STRICT", "VIRTUAL_ENV"}}
+        e = {k: v for k, v in os.environ.items()
+             if k not in {"AUDIOINTAKE_RELEASE_STRICT", "VIRTUAL_ENV", "RELEASE_SCAN", "SOURCE_DATE_EPOCH"}}
+        scan = env.pop("RELEASE_SCAN", f"{self.bin / 'scan'} --strict")
+        if scan is not None:
+            e["RELEASE_SCAN"] = scan
         e.update(PATH=f"{self.bin}{os.pathsep}{e['PATH']}", FAKE_STATE=str(self.state_path), FAKE_LOG=str(self.log),
                  PYTHON=sys.executable, PYTHONDONTWRITEBYTECODE="1", **env)
         proc = subprocess.run([_bash(), str(self.root / "scripts/release.sh"), version or self.VERSION],
@@ -536,8 +642,11 @@ class FakeRelease:
     def calls(self) -> list[str]:
         return self.log.read_text(encoding="utf-8").splitlines() if self.log.exists() else []
 
-    def index_of(self, prefix: str) -> int:
-        return next(i for i, c in enumerate(self.calls()) if c.startswith(prefix))
+    def index_of(self, prefix: str, after: int = -1) -> int:
+        return next(i for i, c in enumerate(self.calls()) if i > after and c.startswith(prefix))
+
+    def ran(self, prefix: str) -> bool:
+        return any(c.startswith(prefix) for c in self.calls())
 
     def tagged(self) -> bool:
         return any(c.startswith(("git tag", "git push")) for c in self.calls())
@@ -545,28 +654,118 @@ class FakeRelease:
     def released(self) -> bool:
         return any(c.startswith("gh release create") for c in self.calls())
 
+    def changed_a_release(self) -> bool:
+        return any(c.startswith(("gh release create", "gh release upload", "gh release edit")) for c in self.calls())
+
+    def tagged_and_pushed_before(self) -> None:
+        """An earlier run made the tag at HEAD and pushed it."""
+        self.state["tags"]["v0.2.0"] = {"type": "tag", "commit": "c0ffee", "tagger": "RazorII", "tagger_email": NOREPLY}
+        self.state["remote_tags"] = ["v0.2.0"]
+
+    def release(self) -> dict[str, Any]:
+        (found,) = [r for r in self.state["releases"] if r["tag_name"] == "v0.2.0"]
+        return found
+
 
 @pytest.fixture
 def rel(tmp_path: Path) -> FakeRelease:
     return FakeRelease(tmp_path)
 
 
+LISTING = "gh api repos/RazorII/audiointake/releases?per_page=100"
+BY_ID = "gh api repos/RazorII/audiointake/releases/41"
+
+
 @posix
 def test_release_happy_path(rel: FakeRelease):
     proc = rel.run()
     assert proc.returncode == 0, proc.stderr
-    assert "v0.2.0 is published as an immutable release" in proc.stdout
+    assert f"v0.2.0 is published as an immutable release, with {WHEEL} at sha256:{SHA}" in proc.stdout
     order = [rel.index_of(p) for p in ("pytest test_release strict=", "git status --porcelain",
                                        "git log --format=%an%n%cn FETCH_HEAD..HEAD",
                                        "pytest test_docs strict=1", "models-local",
                                        "gh api repos/RazorII/audiointake/immutable-releases",
+                                       "pin_wheel --check --out ", "scan --strict ",
                                        "git tag -a v0.2.0 -m audiointake 0.2.0", "git for-each-ref",
                                        "git push --atomic origin HEAD refs/tags/v0.2.0",
                                        "git ls-remote --exit-code --tags origin refs/tags/v0.2.0",
-                                       "gh release create v0.2.0")]
+                                       LISTING, "gh release create v0.2.0 --repo RazorII/audiointake --verify-tag --draft",
+                                       "gh release upload v0.2.0 ", BY_ID,
+                                       "gh release edit v0.2.0 --repo RazorII/audiointake --draft=false")]
     assert order == sorted(order), rel.calls()
-    assert rel.state["releases"]["v0.2.0"]["immutable"] is True
+    assert rel.calls()[-1] == BY_ID, "the published release is checked last"
+    published = rel.release()
+    assert published["draft"] is False and published["immutable"] is True
+    assert [(x["name"], x["digest"]) for x in published["assets"]] == [(WHEEL, f"sha256:{SHA}")]
     assert rel.state["tags"]["v0.2.0"]["tagger_email"] == NOREPLY
+    # The scan saw the very wheel that was uploaded, and the upload is that file under its wheel name.
+    (scan,) = [c for c in rel.calls() if c.startswith("scan ")]
+    (upload,) = [c for c in rel.calls() if c.startswith("gh release upload ")]
+    wheel = upload.split()[4]
+    assert scan == f"scan --strict {wheel} sha256={SHA}"
+    assert Path(wheel).name == WHEEL and upload.endswith(" --repo RazorII/audiointake")
+
+
+@posix
+@pytest.mark.parametrize("scan, says", [
+    (None, "RELEASE_SCAN is unset or empty."),
+    ("", "RELEASE_SCAN is unset or empty."),
+    ("   ", "RELEASE_SCAN holds no command."),
+    ("scan --strict\nrm -rf /", "RELEASE_SCAN holds more than one line."),
+    ("no-such-release-scan --strict", "RELEASE_SCAN's command isn't found: no-such-release-scan."),
+    ("tools/scan", "RELEASE_SCAN's command isn't found: "),
+], ids=["unset", "empty", "blank", "two-lines", "not-found", "relative-not-found"])
+def test_without_a_release_scan_nothing_runs(rel: FakeRelease, scan: str | None, says: str):
+    proc = rel.run(RELEASE_SCAN=scan)
+    assert proc.returncode != 0 and says in proc.stderr, proc.stderr
+    assert "refusing to release" in proc.stderr
+    assert rel.calls() == [], "nothing may run before RELEASE_SCAN is checked"
+
+
+@posix
+def test_a_relative_release_scan_is_taken_from_where_the_script_starts(rel: FakeRelease):
+    proc = rel.run(RELEASE_SCAN="bin/scan --strict")              # the script starts in rel.tmp, then cds
+    assert proc.returncode == 0, proc.stderr
+    assert rel.ran("scan --strict ")
+
+
+@posix
+def test_a_failed_release_scan_tags_nothing(rel: FakeRelease):
+    proc = rel.run(FAKE_SCAN_RC="1")
+    assert proc.returncode != 0 and "the release scan stopped the release" in proc.stderr, proc.stderr
+    assert rel.ran("scan --strict ") and not rel.tagged() and not rel.changed_a_release()
+
+
+@posix
+def test_a_failed_pin_check_tags_nothing(rel: FakeRelease):
+    proc = rel.run(FAKE_PIN_RC="1")
+    assert proc.returncode != 0 and "pin_wheel: claude-plugin/README.md pins another wheel" in proc.stderr
+    assert not rel.ran("scan ") and not rel.tagged()
+
+
+@posix
+@pytest.mark.parametrize("doc, text, says", [
+    ("skill", _pinned(OTHER), f"pins {OTHER} for {WHEEL}; the built wheel is {SHA}"),
+    ("plugin README", _pinned(OTHER), f"pins {OTHER} for {WHEEL}; the built wheel is {SHA}"),
+    ("skill", _pinned() + _pinned(OTHER), f"pins {OTHER} for {WHEEL}, {SHA} for {WHEEL}; the built wheel"),
+    ("skill", _pinned(SHA, "audiointake-0.1.9-py3-none-any.whl"),
+     f"pins {SHA} for audiointake-0.1.9-py3-none-any.whl; the built wheel is {SHA} for {WHEEL}"),
+    ("plugin README", "No install command here.\n", "pins nothing; the built wheel"),
+], ids=["skill-other-sha", "plugin-readme-other-sha", "skill-two-shas", "skill-other-wheel", "plugin-readme-no-pin"])
+def test_the_uploaded_wheel_is_hashed_again_against_both_pins(rel: FakeRelease, doc: str, text: str, says: str):
+    # The stub pin_wheel.py passes whatever the docs say: this is release.sh's own check of the file it uploads.
+    (rel.root / rel.DOCS[doc]).write_text(text, encoding="utf-8")
+    proc = rel.run()
+    assert proc.returncode != 0 and f"{rel.DOCS[doc]} {says}" in proc.stderr, proc.stderr
+    assert "tools/pin_wheel.py --write" in proc.stderr
+    assert not rel.ran("scan ") and not rel.tagged()
+
+
+@posix
+def test_a_wheel_of_another_name_tags_nothing(rel: FakeRelease):
+    proc = rel.run(FAKE_WHEEL_NAME="audiointake-0.1.9-py3-none-any.whl")
+    assert proc.returncode != 0 and "tools/pin_wheel.py built ['audiointake-0.1.9-py3-none-any.whl']" in proc.stderr
+    assert not rel.tagged()
 
 
 @posix
@@ -773,25 +972,107 @@ def test_the_release_listing_lag_is_waited_out(rel: FakeRelease):
     rel.state["lag"] = 1
     proc = rel.run()
     assert proc.returncode == 0, proc.stderr
-    looks = [c for c in rel.calls() if c == "gh api repos/RazorII/audiointake/releases/tags/v0.2.0"]
-    assert len(looks) == 3, rel.calls()           # before the create, once lagging, once found
+    assert [c for c in rel.calls() if c.startswith("gh api repos/RazorII/audiointake/releases")] == [
+        LISTING, LISTING, LISTING, BY_ID, BY_ID], rel.calls()   # before the create, lagging, found; draft, published
+
+
+@posix
+def test_a_digest_github_has_not_worked_out_yet_is_waited_for(rel: FakeRelease):
+    rel.state["digest_pending"] = 1
+    proc = rel.run()
+    assert proc.returncode == 0, proc.stderr
+    edit = rel.index_of("gh release edit")
+    assert [c for c in rel.calls()[:edit] if c == BY_ID] == [BY_ID, BY_ID], "pending once, then the digest"
 
 
 @posix
 def test_a_release_github_did_not_make_immutable_is_reported(rel: FakeRelease):
     rel.state["publish_immutable"] = False
     proc = rel.run()
-    assert proc.returncode != 0 and "isn't immutable" in proc.stderr
+    assert proc.returncode != 0 and "the v0.2.0 release: it isn't immutable" in proc.stderr, proc.stderr
+    assert "fix it with the next patch version" in proc.stderr
+
+
+def _draft(*assets: tuple[str, str | None]) -> dict[str, Any]:
+    return {"id": 41, "tag_name": "v0.2.0", "draft": True, "immutable": False,
+            "assets": [{"name": n, "digest": d, "state": "uploaded"} for n, d in assets]}
 
 
 @posix
-def test_a_rerun_after_a_published_release_creates_nothing(rel: FakeRelease):
-    rel.state["tags"]["v0.2.0"] = {"type": "tag", "commit": "c0ffee", "tagger": "RazorII", "tagger_email": NOREPLY}
-    rel.state["remote_tags"] = ["v0.2.0"]
-    rel.state["releases"]["v0.2.0"] = {"tag_name": "v0.2.0", "draft": False, "immutable": True, "assets": []}
+def test_a_rerun_after_a_published_release_only_checks_it(rel: FakeRelease):
+    rel.tagged_and_pushed_before()
+    rel.state["releases"] = [dict(_draft((WHEEL, f"sha256:{SHA}")), draft=False, immutable=True)]
     proc = rel.run()
     assert proc.returncode == 0, proc.stderr
-    assert not rel.released()
+    assert not rel.ran("git tag") and not rel.changed_a_release()
+    assert rel.calls()[-2:] == [LISTING, BY_ID]
+
+
+@posix
+def test_a_published_release_without_the_wheel_is_reported_never_changed(rel: FakeRelease):
+    rel.tagged_and_pushed_before()
+    rel.state["releases"] = [dict(_draft(), draft=False, immutable=True)]
+    proc = rel.run()
+    assert proc.returncode != 0 and f"the v0.2.0 release: {WHEEL} isn't attached" in proc.stderr, proc.stderr
+    assert "A published release never changes: fix it with the next patch version" in proc.stderr
+    assert not rel.changed_a_release()
+
+
+@posix
+def test_a_rerun_uploads_the_wheel_to_a_draft_without_it(rel: FakeRelease):
+    rel.tagged_and_pushed_before()
+    rel.state["releases"] = [_draft()]
+    proc = rel.run()
+    assert proc.returncode == 0, proc.stderr
+    assert not rel.released() and rel.ran("gh release upload v0.2.0 ") and rel.ran("gh release edit v0.2.0 ")
+    assert [(x["name"], x["digest"]) for x in rel.release()["assets"]] == [(WHEEL, f"sha256:{SHA}")]
+    assert rel.release()["draft"] is False
+
+
+@posix
+def test_a_rerun_publishes_a_draft_that_holds_the_wheel(rel: FakeRelease):
+    rel.tagged_and_pushed_before()
+    rel.state["releases"] = [_draft((WHEEL, f"sha256:{SHA}"))]
+    proc = rel.run()
+    assert proc.returncode == 0, proc.stderr
+    assert not rel.released() and not rel.ran("gh release upload")
+    assert rel.index_of(BY_ID) < rel.index_of("gh release edit v0.2.0 ") < rel.index_of(BY_ID, rel.index_of("gh release edit"))
+    assert rel.release()["draft"] is False and rel.release()["immutable"] is True
+
+
+@posix
+@pytest.mark.parametrize("assets, says", [
+    ([(WHEEL, f"sha256:{OTHER}")], f"{WHEEL} has digest sha256:{OTHER}, the skill pins sha256:{SHA}"),
+    ([(WHEEL, f"sha256:{SHA}"), ("notes.txt", "sha256:" + "1" * 64)],
+     f"notes.txt is attached, and only {WHEEL} belongs there"),
+    ([("audiointake-0.2.0.tar.gz", "sha256:" + "1" * 64)], f"{WHEEL} isn't attached"),
+], ids=["wrong-digest", "extra-asset", "other-asset"])
+def test_a_draft_holding_anything_else_stops_until_it_is_deleted_on_github(rel: FakeRelease, assets, says: str):
+    rel.tagged_and_pushed_before()
+    rel.state["releases"] = [_draft(*assets)]
+    proc = rel.run()
+    assert proc.returncode != 0 and says in proc.stderr, proc.stderr
+    assert "A draft can still change: delete those assets on GitHub, then run this again" in proc.stderr
+    assert not rel.changed_a_release()
+
+
+@posix
+def test_an_upload_github_stored_at_another_digest_is_never_published(rel: FakeRelease):
+    rel.state["upload_digest"] = f"sha256:{OTHER}"
+    proc = rel.run()
+    assert proc.returncode != 0 and f"the v0.2.0 draft: {WHEEL} has digest sha256:{OTHER}" in proc.stderr, proc.stderr
+    assert "delete those assets on GitHub, then run this again" in proc.stderr
+    assert rel.ran("gh release upload") and not rel.ran("gh release edit")
+    assert rel.release()["draft"] is True
+
+
+@posix
+def test_more_than_one_release_for_the_tag_stops_the_release(rel: FakeRelease):
+    rel.tagged_and_pushed_before()
+    rel.state["releases"] = [_draft(), dict(_draft(), id=42)]
+    proc = rel.run()
+    assert proc.returncode != 0 and "GitHub has 2 releases for v0.2.0: delete the extra drafts" in proc.stderr
+    assert not rel.changed_a_release()
 
 
 # --- dev-install.sh against a fake uv
