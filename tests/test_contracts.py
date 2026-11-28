@@ -18,7 +18,7 @@ from audiointake import contracts as c
 def test_version_line_is_the_only_version_source():
     init = Path(audiointake.__file__).read_text(encoding="utf-8")
     assert re.search(r'^__version__ = "\d+\.\d+\.\d+"', init, re.M)
-    assert audiointake.__version__ == "0.1.0"
+    assert audiointake.__version__ == "0.1.1"
 
 
 def test_import_turns_telemetry_off_first():

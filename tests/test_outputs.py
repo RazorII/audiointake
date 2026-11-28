@@ -74,6 +74,13 @@ def test_transcript_seal_round_trip_and_edits():
     assert not outputs.seal_ok(b'{"format": "audiointake-transcript"}')
 
 
+def test_parse_transcript_keeps_keys_it_does_not_know():
+    # A key added to format 1 (as "tool" was in 0.1.1) leaves the version at 1; readers pass over what they don't know.
+    data = outputs.transcript_bytes({"record_id": "r-20260101-00000000", "a_later_key": {"x": 1}, "turns": []})
+    doc = outputs.parse_transcript(data)
+    assert doc is not None and doc["version"] == 1 and doc["a_later_key"] == {"x": 1} and outputs.seal_ok(data)
+
+
 def test_parse_transcript_refuses_other_files():
     assert outputs.parse_transcript(b"not json") is None
     assert outputs.parse_transcript(json.dumps({"format": "other", "version": 1}).encode()) is None

@@ -36,7 +36,7 @@ You need:
 - **Apple's Command Line Tools** for speaker labels (`xcode-select --install`): setup builds a small speaker program on your Mac from [FluidAudio](https://github.com/FluidInference/FluidAudio)'s source, pinned to one commit. It has been built with Swift 6.4.2, both with Xcode and with the Command Line Tools alone (version 27.2). Without the tools, recordings are transcribed without speaker labels until they're installed.
 
 ```
-uv tool install --python 3.14 https://github.com/RazorII/audiointake/archive/refs/tags/v0.1.0.tar.gz
+uv tool install --python 3.14 https://github.com/RazorII/audiointake/archive/refs/tags/v0.1.1.tar.gz
 audiointake setup
 ```
 

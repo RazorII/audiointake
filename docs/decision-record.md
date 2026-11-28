@@ -121,7 +121,7 @@ A warning is something the user should hear about. Relay every one.
 ## Example
 
 ```json
-{"record_version": 1, "id": "r-20261116-1a2b3c4d", "parent": null, "tool": {"version": "0.1.0"},
+{"record_version": 1, "id": "r-20261116-1a2b3c4d", "parent": null, "tool": {"version": "0.1.1"},
  "command": "transcribe", "status": "done", "exit": 0, "created": "2026-11-16T09:31:02.123456+01:00",
  "input": {"path": "/Users/example/Desktop/Team sync.m4a", "sha256": "…", "size": 19783211,
            "duration_s": 2473.2, "channels": [1], "spatial": "no", "recorded_at": "2026-11-16T09:30:00",

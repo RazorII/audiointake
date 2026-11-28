@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from audiointake import fsutil, outputs, pipeline, platforms, record, voices
+from audiointake import __version__, fsutil, outputs, pipeline, platforms, record, voices
 
 from fakes import CANARY, audio, cli, cli_json, stub_steps, use_fakes, voiceprint
 
@@ -55,6 +55,9 @@ def test_default_run_writes_md_and_json(fx, tmp_path, capsys):
     doc = json.loads(js.read_text())
     assert outputs.seal_ok(js.read_bytes())
     assert doc["record_id"] == rec["id"] and doc["engines"]["asr_tag"] == GAPFILL
+    # the version that wrote the file, right after the record that names the run (docs/transcript-json.md)
+    assert doc["tool"] == {"version": __version__} == rec["tool"]
+    assert list(doc)[:5] == ["format", "version", "seal", "record_id", "tool"]
     assert doc["outputs"] == [{"kind": "md", "name": md.name, "sha256": fsutil.sha256_file(md)}]
     assert doc["displays"] == {"speaker_0": "Speaker 1", "speaker_1": "Speaker 2"}
     assert doc["rttm"].startswith("SPEAKER Team sync.16k 1 ")
@@ -612,6 +615,23 @@ def test_apply_on_an_edited_transcript(fx, tmp_path, capsys):
     code, obj, _ = cli_json(capsys, "apply", first["id"], "--lang", "hu")
     assert code == 5 and obj["error"]["code"] == "transcript_edited"
     assert "audiointake transcribe x.m4a --overwrite" in obj["error"]["message"]
+
+
+def test_a_transcript_without_a_tool_version_still_works_and_a_rewrite_stamps_one(fx, tmp_path, capsys):
+    # A 0.1.0 transcript has no "tool": follow-ups read it as before, and the file they write says who wrote it.
+    a = audio(tmp_path / "x.m4a", speakers=2)
+    first = run(capsys, a)[1][0]
+    jp = tmp_path / "x (transcript).json"
+    old = json.loads(jp.read_text())
+    del old["tool"]
+    jp.write_bytes(outputs.transcript_bytes(old))
+    record.record_path(first["id"]).unlink()       # the record listed the stamped file's hash; 0.1.0's never had one
+    assert "tool" not in json.loads(jp.read_text()) and outputs.seal_ok(jp.read_bytes())
+    code, obj, _ = cli_json(capsys, "relabel", jp, "--label", "speaker_0", "--name", C)
+    assert code == 0, obj
+    doc = json.loads(jp.read_text())
+    assert doc["tool"] == {"version": __version__} and doc["record_id"] == obj["record"]["id"]
+    assert doc["displays"]["speaker_0"] == C
 
 
 # --------------------------------------------------------------------------- relabel

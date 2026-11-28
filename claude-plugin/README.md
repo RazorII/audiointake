@@ -16,7 +16,7 @@ The core models read English, Spanish, German and 22 more European languages, an
 ## What the plugin runs, installs and connects to
 
 - **The plugin is one skill**: a guide that tells Claude how to use the `audiointake` command. It has no hooks, no MCP servers and no background processes.
-- **It runs one command, `audiointake`**, MIT licensed, source at [github.com/RazorII/audiointake](https://github.com/RazorII/audiointake). If it isn't installed, Claude installs the release this plugin belongs to, pinned to its tag, with uv: `uv tool install --python 3.14 https://github.com/RazorII/audiointake/archive/refs/tags/v0.1.0.tar.gz`. If uv itself is missing, Claude first installs uv 0.13.5 from its GitHub release, checked against a SHA-256 fingerprint written into the skill. Both go into `~/.local` (uv keeps its download cache in `~/.cache/uv`). Claude says so in one line before it does either.
+- **It runs one command, `audiointake`**, MIT licensed, source at [github.com/RazorII/audiointake](https://github.com/RazorII/audiointake). If it isn't installed, Claude installs the release this plugin belongs to, pinned to its tag, with uv: `uv tool install --python 3.14 https://github.com/RazorII/audiointake/archive/refs/tags/v0.1.1.tar.gz`. If uv itself is missing, Claude first installs uv 0.13.5 from its GitHub release, checked against a SHA-256 fingerprint written into the skill. Both go into `~/.local` (uv keeps its download cache in `~/.cache/uv`). Claude says so in one line before it does either.
 - **It may start Apple's installer for the Command Line Tools** (`xcode-select --install`) when speaker labels need them. That opens Apple's own window on your Mac; you install or cancel there.
 - **For a recording that's in iCloud Drive but not on your Mac yet**, Claude runs `brctl download` on that one file, so macOS fetches it from your iCloud Drive like Finder's Download Now.
 - **Transcribing never goes online.** The models run on your Mac from files already downloaded, and `audiointake transcribe` makes no network connection at all.
@@ -58,6 +58,27 @@ claude plugin marketplace add RazorII/claude-plugins
 claude plugin install audiointake@razorii
 ```
 
-Claude Code asks before each new command it runs. So that a batch doesn't stop on a permission request for every recording, you can allow audiointake's command once, with these two rules in your Claude Code settings: `Bash(audiointake:*)`, and `Bash(~/.local/bin/audiointake:*)` for the way Claude runs it while `~/.local/bin` isn't on your shell's PATH, as it often isn't right after the first install.
+Claude Code asks before each new command it runs. So that a batch doesn't stop on a permission request for every recording, allow the five commands the skill runs on its own, in both forms it uses, in your Claude Code permission settings (`permissions.allow` in `~/.claude/settings.json`). The second form is how Claude runs audiointake while `~/.local/bin` isn't on your shell's PATH, as it often isn't right after the first install:
+
+```json
+{
+  "permissions": {
+    "allow": [
+      "Bash(audiointake --version:*)",
+      "Bash(audiointake doctor:*)",
+      "Bash(audiointake transcribe:*)",
+      "Bash(audiointake notes:*)",
+      "Bash(audiointake record:*)",
+      "Bash(~/.local/bin/audiointake --version:*)",
+      "Bash(~/.local/bin/audiointake doctor:*)",
+      "Bash(~/.local/bin/audiointake transcribe:*)",
+      "Bash(~/.local/bin/audiointake notes:*)",
+      "Bash(~/.local/bin/audiointake record:*)"
+    ]
+  }
+}
+```
+
+Every other audiointake command stays on ask: Claude Code shows its permission prompt before Claude sets audiointake up or adds a language pack, puts a name to a speaker, keeps or deletes a voiceprint, or uninstalls.
 
 Source, issues and the full documentation: [github.com/RazorII/audiointake](https://github.com/RazorII/audiointake). MIT licensed.

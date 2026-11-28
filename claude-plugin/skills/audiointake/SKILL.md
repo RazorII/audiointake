@@ -9,7 +9,7 @@ audiointake transcribes recordings on the user's own Mac. Speech models read the
 
 **Nothing is asked, before or during a batch.** People hand over a pile of recordings and want them done. So don't ask questions, don't offer a menu of choices, and don't stop to check "should I…". Turn the user's own words into flags, run the whole batch, and give **one summary at the end** (section 7). Anything the user might still want (a language pack, speaker labels, names, a voice remembered) goes into that summary as a one-line offer, never as a question that holds anything up.
 
-This skill needs **audiointake 0.1.0 or newer**. It runs only in Claude Code on a Mac with Apple silicon and macOS 14 or newer, used directly or from a phone through Remote Control into that Mac.
+This skill needs **audiointake 0.1.1 or newer**. It runs only in Claude Code on a Mac with Apple silicon and macOS 14 or newer, used directly or from a phone through Remote Control into that Mac.
 
 ## 1. Where it runs: check first
 
@@ -39,13 +39,13 @@ uv puts the command in `~/.local/bin`, which often isn't on the shell's PATH. So
 2. `~/.local/bin/audiointake --version`
 3. `"$(uv tool dir --bin)/audiointake" --version`, when uv is installed
 
-Use the first that works for every command below, written the same way (`audiointake …` or `~/.local/bin/audiointake …`): those are the two forms the permission rules in the plugin's README allow. If it reports a version older than 0.1.0, install this release over it (a plain `uv tool upgrade` keeps the old pin, so it won't move it):
+Use the first that works for every command below, written the same way (`audiointake …` or `~/.local/bin/audiointake …`): those are the two forms the permission rules in the plugin's README allow. If it reports a version older than 0.1.1, install this release over it (a plain `uv tool upgrade` keeps the old pin, so it won't move it):
 
 ```
-uv tool install --force --python 3.14 https://github.com/RazorII/audiointake/archive/refs/tags/v0.1.0.tar.gz
+uv tool install --force --python 3.14 https://github.com/RazorII/audiointake/archive/refs/tags/v0.1.1.tar.gz
 ```
 
-If none of the three works, run the same command without `--force`. Either way, say so in one line first: "Installing audiointake 0.1.0 with uv into ~/.local (about 1.2 GB with its Python libraries)." Give the command a 10-minute timeout, and run it once more if it times out: uv can sit on a slow download without giving up. The archive install needs no git, so a Mac without Apple's developer tools installs it too.
+If none of the three works, run the same command without `--force`. Either way, say so in one line first: "Installing audiointake 0.1.1 with uv into ~/.local (about 1.2 GB with its Python libraries)." Give the command a 10-minute timeout, and run it once more if it times out: uv can sit on a slow download without giving up. The archive install needs no git, so a Mac without Apple's developer tools installs it too.
 
 **No uv** (neither `uv` nor `~/.local/bin/uv` runs): install uv 0.13.5 from its GitHub release, checked against its pinned SHA-256, into `~/.local/bin`, and say so in one line ("Installing uv, the tool audiointake is installed with, into ~/.local/bin."):
 

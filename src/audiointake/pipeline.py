@@ -40,7 +40,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-from . import argv, errors, fsutil, outputs, proc, record, render, voices
+from . import __version__, argv, errors, fsutil, outputs, proc, record, render, voices
 from . import probe as probe_mod
 from .contracts import LANGUAGE_NAMES, ROUTE_OF_LANG, ROUTES, SPEAKER_CAP, EnsembleResult, Merged, Problem, Runtime, Turn
 from .errors import AudioIntakeError, Refused, SetupError, Stale, UsageError, problem
@@ -957,6 +957,8 @@ def json_bytes(res: Result, rec: Mapping[str, Any], siblings: list[dict[str, Any
     opts = dict(rec.get("options") or {})
     doc = {
         "record_id": rec["id"],
+        # the audiointake that wrote this file (each rewrite stamps its own), as the record's own "tool" does
+        "tool": {"version": __version__},
         "input": {"name": res.name, "sha256": res.sha256, "duration_s": res.duration_s,
                   "recorded_at": res.recorded_at},
         "options_digest": rec.get("options_digest"), "voices_digest": rec.get("voices_digest") or "",

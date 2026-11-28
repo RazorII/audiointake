@@ -15,7 +15,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-from audiointake import errors, fsutil, platforms, voices
+from audiointake import __version__, errors, fsutil, platforms, voices
 from audiointake.contracts import LANGUAGE_NAMES, PACK_TERMS, ROUTE_OF_LANG, Model, Problem, Runtime, Tools
 
 from fakes import install_shims
@@ -155,7 +155,7 @@ class FakeSetup:
 
     def about(self) -> dict[str, Any]:
         self.calls.append(("about", {}))
-        return {"version": "0.1.0", "models": [], "hosts": ["huggingface.co"]}
+        return {"version": __version__, "models": [], "hosts": ["huggingface.co"]}
 
     def namespace(self) -> SimpleNamespace:
         return SimpleNamespace(resolve=self.resolve, plan=self.plan, install=self.install, remove=self.remove,

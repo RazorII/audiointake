@@ -32,7 +32,7 @@ def fx(monkeypatch, tmp_path):
 # --------------------------------------------------------------------------- parsing
 def test_version_and_help(capsys):
     code, out, _ = cli(capsys, "--version")
-    assert code == 0 and out.strip() == "audiointake 0.1.0"
+    assert code == 0 and out.strip() == "audiointake 0.1.1"
     code, out, _ = cli(capsys, "--help")
     assert code == 0 and "transcribe" in out and "Nothing is ever asked" in out
     code, out, _ = cli(capsys, "transcribe", "--help")
@@ -110,7 +110,7 @@ def test_doctor_and_about(monkeypatch, tmp_path, capsys):
                  ("fluidaudio_tag_moved", {"tag": "v0.18.0", "commit": "e15287985625"}), ("not_set_up", {"size": 4.3})):
         assert errors.render(c, p) in out
     code, obj, _ = cli_json(capsys, "about")
-    assert code == 0 and obj["version"] == "0.1.0"
+    assert code == 0 and obj["version"] == "0.1.1"
 
 
 def test_uninstall(fx, capsys):

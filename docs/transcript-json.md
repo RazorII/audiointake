@@ -14,6 +14,7 @@ UTF-8, indented by one space, with a trailing newline. Keys in this order:
 | `version` | `1` |
 | `seal` | the SHA-256 that proves the file is unchanged (below) |
 | `record_id` | the record of the run that wrote this file ([decision-record.md](decision-record.md)) |
+| `tool` | `{version}`: the audiointake version that wrote this file, as in that run's record. Every command that rewrites the file stamps its own. Written since 0.1.1: a file without it was written by 0.1.0 |
 | `input` | `{name, sha256, duration_s, recorded_at}`: the recording's file name and hash (the follow-up commands check the recording against it), its length in seconds, and when it was recorded, if known |
 | `options_digest`, `voices_digest` | the same digests as the record: a later `transcribe` of the same recording with the same options says `already_done`, or `voices_changed` when only the voiceprints changed. `apply --choice names` and `--choice speakers` set `voices_digest` to the voiceprints they matched against, so the next run says `already_done` again |
 | `options` | `{lang, names, speakers_off, format, voices}`, the options of the run; `voices` is `"default"` or `"custom"` (`--voices DIR`). No folder path is ever written here, since the file is shared: the record keeps a custom folder's path |
@@ -28,6 +29,8 @@ UTF-8, indented by one space, with a trailing newline. Keys in this order:
 | `turns` | `[{label, display, start, end, text}]`, the rendered dialogue's turns. Without speaker labels, `label` is `null`, `display` is `""` and each turn is a paragraph (a pause of 2 s or more starts a new one) |
 
 Speaker labels are the speaker program's own (`speaker_0` to `speaker_7`). Numbers are seconds from the start of the recording.
+
+A key added to format 1 is optional and leaves the version at 1, as `tool` did in 0.1.1: a reader ignores keys it doesn't know, so older files and older readers keep working. Removing a key or changing what one means would make a format 2.
 
 ## The seal
 
@@ -52,6 +55,7 @@ Two things need the record and end with it:
  "version": 1,
  "seal": "…",
  "record_id": "r-20261116-1a2b3c4d",
+ "tool": {"version": "0.1.1"},
  "input": {"name": "Team sync.m4a", "sha256": "…", "duration_s": 2473.2, "recorded_at": "2026-11-16T09:30:00"},
  "options_digest": "…",
  "voices_digest": "…",
