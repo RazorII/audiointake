@@ -1,6 +1,6 @@
 # audiointake plugin for Claude
 
-Turns recordings into transcripts and meeting notes, on your own Mac. Meetings, calls, interviews and voice memos are transcribed with speakers told apart word by word, and people whose voices you chose to enroll are named. Then Claude writes the notes on top: a summary, the decisions, and action items with owners and dates, followed by the full speaker-labelled transcript, word for word.
+Turns recordings into transcripts and meeting notes, on your own Mac. Meetings, calls, interviews and voice memos are transcribed with speakers told apart word by word, and people whose voices you chose to enroll are named. Then Claude writes the notes on top: a summary, the decisions, and action items with owners and dates, followed by the full speaker-labelled transcript, word for word. audiointake records nothing itself: it transcribes recordings you already have. Only transcribe people who knew they were being recorded.
 
 It works through a whole batch of recordings without stopping to ask you anything. Claude reads what you asked for, runs the batch, and gives you one short summary at the end: what was written, who spoke, and what it could still do if you want (add a language pack, add speaker labels, put a name to a voice).
 
@@ -31,6 +31,7 @@ The core models read English, Spanish, German and 22 more European languages, an
   No telemetry, no analytics, no account, and no Hugging Face token is ever sent ([privacy policy](https://github.com/RazorII/audiointake/blob/main/PRIVACY.md)).
 - **Every download is checked.** Each model file has a fingerprint pinned in audiointake, checked in full when setup downloads it; every run then checks that the files haven't changed since. The speaker program is built from a pinned commit.
 - **What it writes:** `<name> (transcript).md` and `<name> (transcript).json` next to each recording, or in the folder you name; `<name> (notes).md` when Claude writes notes. It never replaces a file it didn't make unless you say so. Models go to the standard Hugging Face cache (`~/.cache/huggingface/hub`); audiointake's records, voiceprints, speaker program and the rest of its data go to `~/Library/Application Support/audiointake/`. `audiointake uninstall` removes all of it.
+- **The people in a recording should know it was made.** audiointake never records anyone: it transcribes files you already have. Recording a call or a meeting without telling the people in it can be against the law where you or they are, and it isn't fair to them either way. Tell people before you record, and transcribe only recordings they knew about.
 - **Voiceprints are biometric data.** Claude enrolls a voice only when you ask for that person by name, and says before it does that you should only keep one for someone who has agreed. A voiceprint stays on your Mac.
 
 ## Examples
