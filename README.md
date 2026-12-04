@@ -145,6 +145,21 @@ The models are pinned, so these numbers stay true until a version that changes a
 - **iCloud Drive placeholders** aren't downloaded by audiointake itself. The Claude plugin asks macOS to download such a file with `brctl download` (tried on macOS 27.2) and, if it isn't on the Mac after about 9 minutes, says to use Finder's Download Now.
 - **Voices without a voiceprint can get someone else's name.** On public meeting recordings made with one room microphone, when a speaker had no voiceprint, the name of someone who had one was put on them in 28 to 59 % of decisions, across enrolment lengths from 3 to 60 seconds. Where not everyone in a recording is enrolled, check the names; `relabel` corrects them in that transcript.
 
+## What's planned
+
+Limits you can run into today, with what to do meanwhile, are in SUPPORT.md's [Known and planned](SUPPORT.md#known-and-planned).
+
+Nothing here has a date yet.
+
+- A Norwegian pack. Norwegian speech comes out as Swedish today.
+- A warning when the speech isn't in a language audiointake reads.
+- A German route like the Hungarian one, where Whisper large-v3 votes on German speech. It helps most on dialect and phone audio.
+- A measured review of the speaker-naming thresholds, so a voice without a voiceprint gets someone else's name less often.
+- Memory and speed measured on Macs with 16 GB, the Hungarian and Thai routes included.
+- Newer versions of the speech libraries, once a byte-for-byte comparison shows what they change in a transcript.
+- A benchmarks page with each release's numbers and their history.
+- Later: a better or faster Thai model, after a comparison.
+
 ## Use it with Claude
 
 audiointake comes with a Claude plugin. Its skill tells Claude how to run a whole batch without stopping to ask, write meeting notes (a summary, decisions and action items above the speaker-labelled transcript, which audiointake itself appends word for word), and report everything in one summary at the end. It needs Claude Code on the Mac (or your phone reaching it through Remote Control); it doesn't run in claude.ai's cloud sandbox.
