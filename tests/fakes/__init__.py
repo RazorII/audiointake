@@ -3,7 +3,11 @@
 * **Fake audio.** An input "recording" is a small JSON file (``fake_audio``) describing itself: its length,
   channels, how many sentences the fake recogniser hears, how many speakers the fake diarizer finds, who the
   fake speaker matcher names, and which step should fail and how. The fake ffmpeg copies that description into
-  every wav it "converts", so each later step reads the same description.
+  every wav it "converts", so each later step reads the same description. ``streams`` (optional, one entry per
+  channel count) gives each audio stream's ``codec`` and ``default`` flag; without it every stream is default AAC.
+  A recording whose stream ffmpeg would pick (``ffmpeg_pick``) is Apple Positional Audio can't be decoded
+  (``undecodable``): the fake ffmpeg's conversions and the fake recognisers fail on it, as the real ones do, while
+  ``-c copy`` copies one stream into a description of its own.
 * **Fake programs** (``fake_*.py``) stand in for ``parakeet-mlx``, ``mlx_whisper``, ``fluidaudiocli``, ffmpeg,
   ffprobe and the tool's own Python (the speaker-ID worker). ``install_shims`` writes small executable shims
   for them into a test's folder; each starts this interpreter isolated (``-I``), writes no bytecode, and runs
@@ -32,6 +36,8 @@ WORDS = tuple(w + CANARY for w in ("zorvel", "brimdal", "quessa", "toraph", "vel
 PROGRAMS = {"ffmpeg": "fake_ffmpeg", "ffprobe": "fake_ffprobe", "parakeet-mlx": "fake_parakeet",
             "mlx_whisper": "fake_whisper", "fluidaudiocli": "fake_fluidaudio", "python": "fake_python"}
 MODEL_SHA = "aa3cfc16963a10586a9393f5035d6d6b57e98d358b347f80c2a30bf4f00ceba2"
+APAC = "apple_apac"
+TAGS = {"aac": "mp4a", "alac": "alac", APAC: "apac", "pcm_s16le": "sowt"}
 
 
 def audio(path: Path, **desc: Any) -> Path:
@@ -50,6 +56,38 @@ def read_desc(path: str | os.PathLike[str]) -> dict[str, Any] | None:
     except (OSError, ValueError, UnicodeDecodeError):
         return None
     return d if isinstance(d, dict) and d.get("fake_audio") == 1 else None
+
+
+def streams(d: dict[str, Any]) -> list[dict[str, Any]]:
+    """The fake recording's audio streams, ``[{codec, tag, channels, default}]``: from its ``streams`` (codec, default)
+    beside its ``channels``, or, without ``streams``, default AAC on every stream (what the fake banner says)."""
+    given = d.get("streams")
+    out = []
+    for i, ch in enumerate(d.get("channels") or []):
+        s = given[i] if isinstance(given, list) and i < len(given) else {"codec": "aac", "default": True}
+        codec = str(s.get("codec") or "aac")
+        out.append({"codec": codec, "tag": str(s.get("tag") or TAGS.get(codec, codec[:4])), "channels": ch,
+                    "default": bool(s.get("default"))})
+    return out
+
+
+def ffmpeg_pick(d: dict[str, Any]) -> int | None:
+    """The audio stream ffmpeg decodes without a ``-map``, worked out here on its own (not with the probe's code):
+    the default stream first, then the most channels, then the first; None when nothing scores above 0."""
+    best, best_score = None, 0
+    for i, s in enumerate(streams(d)):
+        score = int(s["channels"] or 0) + (5_000_000 if s["default"] else 0)
+        if score > best_score:
+            best, best_score = i, score
+    return best
+
+
+def undecodable(d: dict[str, Any] | None) -> bool:
+    """Whether ffmpeg's own choice of stream in this fake recording is Apple Positional Audio."""
+    if d is None:
+        return False
+    i = ffmpeg_pick(d)
+    return i is not None and (streams(d)[i]["codec"] == APAC or streams(d)[i]["tag"] == "apac")
 
 
 def install_shims(bin_dir: Path) -> Path:

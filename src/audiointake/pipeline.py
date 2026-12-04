@@ -5,7 +5,10 @@
 1. **Check** the path (``input_missing``, ``input_not_file``, ``input_not_downloaded``, ``input_not_readable``) and
    that the output folder takes a file (``output_not_writable``); each is exit 2 for that input only.
 2. **Seal**: the input's SHA-256 before any work, checked again before the commit (``input_changed``, exit 5).
-3. **Probe** (``probe.probe``): no audio stream is ``unsupported_input``.
+3. **Probe** (``probe.probe``): no audio stream is ``unsupported_input``. When ffmpeg's own choice of audio
+   stream is one it can't decode (Apple Positional Audio) and another audio stream isn't, the steps read a copy of
+   that other stream, made in the work folder (``_decode_source``); everything the run writes and says still names
+   the recording itself, and its seal is the recording's.
 4. **Existing outputs**: a transcript made from this input with these options is ``already_done`` (or, when only the
    voiceprints changed, ``voices_changed`` with a ``names`` offer); anything else already there is
    ``output_exists`` unless ``--overwrite``. ``--plan`` stops here and records what would run.
@@ -47,6 +50,7 @@ from .errors import AudioIntakeError, Refused, SetupError, Stale, UsageError, pr
 
 FORCEABLE = ("hu",)                  # a single --lang code that forces its route (only for a whole recording)
 REMEMBER_MIN_S = 8.0                 # a label needs this much clean speech for a voiceprint
+AUDIO_COPY = "audio-stream.mka"      # _decode_source's copy, in the recording's work folder
 UNTRANSCRIBED_MIN_S = 30.0           # speech_not_transcribed: at least this long ...
 UNTRANSCRIBED_SHARE = 0.25           # ... and this share of the diarized speech
 SPEAKER_WORKER = "audiointake.steps.speaker_id"
@@ -560,10 +564,11 @@ def _call_transcribe(eng: SimpleNamespace, path: Path, work: Path, stem: str, rt
 def _steps(path: Path, stem: str, sha: str, info: Mapping[str, Any], o: Options, rt: Runtime, work: Path,
            log: Callable[[str], None], say: Callable[[str], None], rec: dict[str, Any]) -> Result:
     eng = engine()
+    audio = _decode_source(path, info, rt, work, log)
     say("transcribing")
     dur = info.get("duration_s")
     try:
-        er = _call_transcribe(eng, path, work, stem, rt, o, log, dur)
+        er = _call_transcribe(eng, audio, work, stem, rt, o, log, dur)
     except AudioIntakeError as exc:
         code = exc.code if exc.code in ("asr_failed", "decode_failed") else "asr_failed"
         log(f"asr: {code}")
@@ -594,7 +599,7 @@ def _steps(path: Path, stem: str, sha: str, info: Mapping[str, Any], o: Options,
     names_map: dict[str, str] = {}
     if not o.speakers_off and rt.tools.fluidaudiocli is not None and "nemotron" in rt.models:
         say("speakers")
-        wav = _diarize(eng, path, stem, rt, work, log, res, rec)
+        wav = _diarize(eng, audio, stem, rt, work, log, res, rec)
         if wav is not None and res.rttm_text is not None and rt.voices_dir is not None and "campplus" in rt.models:
             say("names")
             names_map = _match(wav, work / f"{stem}.diar.rttm", rt, work, stem, log, res, rec, rt.voices_dir)
@@ -610,6 +615,26 @@ def _steps(path: Path, stem: str, sha: str, info: Mapping[str, Any], o: Options,
     _speaker_problems(res, rec, o)
     _fill_record(rec, res, rt)
     return res
+
+
+def _decode_source(path: Path, info: Mapping[str, Any], rt: Runtime, work: Path, log: Callable[[str], None]) -> Path:
+    """The file the steps decode: ``path`` itself, unless the probe gave a ``decode_stream`` (ffmpeg's own choice of
+    audio stream is one it can't decode). Then that audio stream is copied as it is, without re-encoding, into
+    ``work`` (``argv.audio_stream_copy``) and the copy is returned; a copy that fails or comes out empty is
+    ``decode_failed`` for the recording."""
+    n = info.get("decode_stream")
+    if n is None:
+        return path
+    copy = work / AUDIO_COPY
+    c = proc.run(argv.audio_stream_copy(rt.tools.ffmpeg, path, n, copy), env=rt.env,
+                 timeout=_timeout("ffmpeg", info.get("duration_s")), allowed=_allowed(rt), stdout="discard")
+    if c.ok and copy.is_file() and copy.stat().st_size > 0:
+        log(f"audio: ffmpeg can't decode the default audio stream; reading audio stream {n} instead")
+        return copy
+    log(f"audio: copying audio stream {n} failed (exit {c.returncode}{', timed out' if c.timed_out else ''})")
+    for ln in c.stderr_tail:
+        log(f"  ffmpeg: {ln}")
+    raise errors.error_for("decode_failed", file=path.name)
 
 
 def _ensemble_problems(er: EnsembleResult, rec: dict[str, Any], o: Options) -> None:

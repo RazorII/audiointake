@@ -144,7 +144,111 @@ def test_parse_ffmpeg_info():
     assert info["has_audio"] and info["channels"] == [2, 4] and info["spatial"] == "yes"
     assert info["duration_s"] == pytest.approx(2473.2)
     assert info["creation_time"] == "2026-11-16T08:30:00.000000Z"
+    assert info["decode_stream"] is None
     assert probe.parse_ffmpeg_info("nothing")["has_audio"] is False
+    assert probe.parse_ffmpeg_info("nothing")["decode_stream"] is None
+
+
+# Apple Positional Audio beside a stream ffmpeg decodes, both ways round
+DEFAULT_APAC = ("Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'x':\n"
+                "  Duration: 00:02:08.45, start: 0.000000, bitrate: 1085 kb/s\n"
+                "  Stream #0:0[0x1](und): Audio: alac (alac / 0x63616C61), 48000 Hz, stereo, s16p, 686 kb/s\n"
+                "      Metadata:\n        handler_name    : Core Media Audio\n"
+                "  Stream #0:1[0x2](und): Audio: apple_apac (apac / 0x63617061), 48000 Hz, stereo, 396 kb/s (default)\n"
+                "  Stream #0:2[0x3](und): Data: none (mebx / 0x7862656D), 0 kb/s (default)\n")
+DEFAULT_AAC = ("Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'x':\n"
+               "  Duration: 00:00:42.10, start: 0.000000, bitrate: 500 kb/s\n"
+               "  Stream #0:0[0x1](und): Audio: aac (LC) (mp4a / 0x6134706D), 48000 Hz, stereo, fltp, 64 kb/s "
+               "(default)\n"
+               "  Stream #0:1[0x2](und): Audio: apple_apac (apac / 0x63617061), 48000 Hz, 4.0, 390 kb/s\n")
+
+
+def test_parse_ffmpeg_info_finds_a_default_apac_stream():
+    info = probe.parse_ffmpeg_info(DEFAULT_APAC)
+    assert info["channels"] == [2, 2]                     # the public list is unchanged: Data streams aren't in it
+    assert info["spatial"] == "yes" and info["decode_stream"] == 0
+
+
+def test_parse_ffmpeg_info_leaves_a_default_aac_stream_alone():
+    info = probe.parse_ffmpeg_info(DEFAULT_AAC)
+    assert info["channels"] == [2, 4] and info["spatial"] == "yes" and info["decode_stream"] is None
+
+
+def test_parse_ffmpeg_info_knows_apac_by_its_tag():
+    old = DEFAULT_APAC.replace("apple_apac (apac", "none (apac")     # an ffmpeg that doesn't know the codec
+    info = probe.parse_ffmpeg_info(old)
+    assert info["spatial"] == "yes" and info["decode_stream"] == 0
+
+
+def test_banner_stream():
+    assert probe.banner_stream("alac (alac / 0x63616C61), 48000 Hz, stereo, s16p, 686 kb/s", 2) == {
+        "codec": "alac", "tag": "alac", "channels": 2, "default": False}
+    assert probe.banner_stream("apple_apac (apac / 0x63617061), 48000 Hz, stereo, 396 kb/s (default)", 2) == {
+        "codec": "apple_apac", "tag": "apac", "channels": 2, "default": True}
+    assert probe.banner_stream("aac (LC) (mp4a / 0x6134706D), 48000 Hz, mono, fltp (default)", 1)["tag"] == "mp4a"
+    assert probe.banner_stream("aac (LC), 48000 Hz, 4.0, fltp", 4) == {"codec": "aac", "tag": "", "channels": 4,
+                                                                      "default": False}
+    assert probe.banner_stream("", None) == {"codec": "", "tag": "", "channels": None, "default": False}
+
+
+def _js(*streams):
+    return json.dumps({"programs": [], "streams": [
+        {"codec_name": c, "codec_tag_string": t, "channels": ch, "disposition": {"default": d}}
+        for c, t, ch, d in streams]})
+
+
+def test_parse_streams_json():
+    assert probe.parse_streams_json(_js(("alac", "alac", 2, 0), ("apple_apac", "apac", 2, 1))) == [
+        {"codec": "alac", "tag": "alac", "channels": 2, "default": False},
+        {"codec": "apple_apac", "tag": "apac", "channels": 2, "default": True}]
+    assert probe.parse_streams_json('{"streams": [{"channels": true}, 7]}') == [
+        {"codec": "", "tag": "", "channels": None, "default": False}]
+    for bad in ("", "not json", "[]", '{"streams": 3}', "null"):
+        assert probe.parse_streams_json(bad) == []
+
+
+def _s(codec, channels, default):
+    return {"codec": codec, "tag": {"apple_apac": "apac"}.get(codec, codec), "channels": channels,
+            "default": default}
+
+
+APAC_, ALAC_, AAC_ = "apple_apac", "alac", "aac"
+
+
+@pytest.mark.parametrize("streams,want", [
+    ([_s(ALAC_, 2, False), _s(APAC_, 2, True)], 0),                   # APAC is the default: read the other one
+    ([_s(AAC_, 2, True), _s(APAC_, 4, False)], None),                 # the default decodes: nothing changes
+    ([_s(APAC_, 4, False), _s(AAC_, 2, False)], 1),                   # no default: ffmpeg takes the most channels
+    ([_s(AAC_, 2, True), _s(APAC_, 4, True)], 0),                     # two defaults: the most channels again
+    ([_s(APAC_, 2, True), _s(ALAC_, 2, False), _s(AAC_, 6, False)], 2),   # among the others, ffmpeg's own order
+    ([_s(APAC_, 2, True), _s(AAC_, 2, False), _s(ALAC_, 2, False)], 1),   # a tie: the first
+    ([_s(APAC_, 2, True), _s(AAC_, None, False)], 1),                 # an unknown count still beats nothing
+    ([_s(APAC_, 2, True)], None),                                     # nothing else to read
+    ([_s(APAC_, 2, True), _s(APAC_, 4, False)], None),
+    ([_s(APAC_, None, False), _s(AAC_, None, False)], None),          # ffmpeg picks nothing at all
+    ([{"codec": "none", "tag": "apac", "channels": 2, "default": True}, _s(AAC_, 1, False)], 1),
+    ([], None),
+])
+def test_decode_stream(streams, want):
+    assert probe.decode_stream(streams) == want
+
+
+CASES = [
+    {"channels": [1], "duration": 75.5},
+    {"channels": [2], "duration": 12.0, "creation_time": "2026-11-16T08:30:00.000000Z"},
+    {"channels": [2, 4], "duration": 600.25},
+    {"channels": [6], "duration": 3700.0},
+    {"channels": [4], "duration": 30.0},
+]
+STREAM_CASES = [
+    ({"channels": [2, 2], "streams": [{"codec": "alac", "default": False}, {"codec": "apple_apac", "default": True}],
+      "duration": 128.45}, 0),
+    ({"channels": [2, 4], "streams": [{"codec": "aac", "default": True}, {"codec": "apple_apac", "default": False}],
+      "duration": 42.1}, None),
+    ({"channels": [2], "streams": [{"codec": "apple_apac", "default": True}], "duration": 9.0}, None),
+    ({"channels": [1, 2], "streams": [{"codec": "aac", "default": False}, {"codec": "alac", "default": True}],
+      "duration": 9.0}, None),
+]
 
 
 def test_recorded_at_precedence(tmp_path):
@@ -192,7 +296,23 @@ def test_both_probe_paths_agree(monkeypatch, tmp_path, desc):
     assert one == two
     assert one["spatial"] == ("yes" if 4 in desc["channels"] else "no")
     assert one["channels"] == desc["channels"]
+    assert one["decode_stream"] is None
     assert list(rt2.work_root.iterdir()) == []                     # the stderr file is gone
+
+
+@pytest.mark.parametrize("desc,want", STREAM_CASES)
+def test_both_probe_paths_agree_on_codecs_and_defaults(monkeypatch, tmp_path, desc, want):
+    with_probe = use_fakes(monkeypatch, tmp_path)
+    rt1, _ = with_probe.resolve()
+    from fakes.stub_setup import FakeSetup
+    rt2, _ = FakeSetup(tmp_path / "noprobe", ffprobe=False).resolve()
+    a = audio(tmp_path / "clip.mp4", **desc)
+    one = probe.probe(a, rt1.tools, env=rt1.env, workdir=rt1.work_root)
+    two = probe.probe(a, rt2.tools, env=rt2.env, workdir=rt2.work_root)
+    assert one == two
+    assert one["channels"] == desc["channels"] and one["decode_stream"] == want
+    apac = any(s["codec"] == "apple_apac" for s in desc["streams"])
+    assert one["spatial"] == ("yes" if apac or 4 in desc["channels"] else "no")
 
 
 def test_probe_without_audio(monkeypatch, tmp_path):
@@ -240,3 +360,89 @@ def test_both_probe_paths_agree_on_real_files(tmp_path, name, layouts):
     assert one["spatial"] == two["spatial"] == ("yes" if 4 in one["channels"] else "no")
     assert abs(one["duration_s"] - two["duration_s"]) <= 0.0051              # ffmpeg -i shows 10 ms steps
     assert list(work.iterdir()) == []
+
+
+# Apple Positional Audio against the real ffmpeg: no encoder makes it, so an ALAC track's sample entry is renamed
+# "apac", which ffmpeg then reads as Apple Positional Audio and can't decode, as it can't a real one
+def _boxes(data: bytes, start: int, end: int):
+    i = start
+    while i + 8 <= end:
+        size, hdr = int.from_bytes(data[i:i + 4], "big"), 8
+        if size == 1:
+            size, hdr = int.from_bytes(data[i + 8:i + 16], "big"), 16
+        elif size == 0:
+            size = end - i
+        yield bytes(data[i + 4:i + 8]), i + hdr, i + size
+        i += size
+
+
+def _as_apac(path: Path, track: int) -> None:
+    data = bytearray(path.read_bytes())
+    def child(box, name):
+        return next(b for b in _boxes(data, box[1], box[2]) if b[0] == name)
+    moov = next(b for b in _boxes(data, 0, len(data)) if b[0] == b"moov")
+    trak = [b for b in _boxes(data, moov[1], moov[2]) if b[0] == b"trak"][track]
+    stsd = child(child(child(child(trak, b"mdia"), b"minf"), b"stbl"), b"stsd")
+    at = stsd[1] + 8 + 4                                  # version, flags, entry count; then the entry's size, type
+    assert data[at:at + 4] == b"alac"
+    data[at:at + 4] = b"apac"
+    path.write_bytes(bytes(data))
+
+
+def _two_track_mp4(path: Path, channels: list[int], default: int, apac: int) -> Path:
+    import subprocess
+    cmd = [str(HB / "ffmpeg"), "-hide_banner", "-loglevel", "error", "-nostdin", "-y"]
+    for k in range(len(channels)):
+        cmd += ["-f", "lavfi", "-i", f"sine=f={440 + 220 * k}:d=3:r=48000"]
+    for k in range(len(channels)):
+        cmd += ["-map", str(k)]
+    for k, c in enumerate(channels):
+        cmd += [f"-ac:a:{k}", str(c), f"-disposition:a:{k}", "default" if k == default else "0"]
+    subprocess.run(cmd + ["-c:a", "alac", str(path)], check=True, timeout=60, stdin=subprocess.DEVNULL)
+    _as_apac(path, apac)
+    return path
+
+
+@pytest.mark.skipif(not ((HB / "ffmpeg").exists() and (HB / "ffprobe").exists()),
+                    reason="needs Homebrew's ffmpeg and ffprobe")
+@pytest.mark.parametrize("shape", ["apac_default", "aac_default"])
+def test_apac_on_real_files(tmp_path, shape):
+    import subprocess
+    import sys
+
+    from audiointake import argv
+    from audiointake.contracts import Tools
+    if shape == "apac_default":     # stereo ALAC not default, positional audio the default (2 channels, as shown)
+        f, channels, want = _two_track_mp4(tmp_path / "rec.mp4", [2, 2], 1, 1), [2, 2], 0
+    else:                           # stereo default, positional audio 4 channels beside it
+        f, channels, want = _two_track_mp4(tmp_path / "rec.mp4", [2, 4], 0, 1), [2, 4], None
+
+    def tools(ffprobe):
+        return Tools(ffmpeg=HB / "ffmpeg", ffprobe=(HB / "ffprobe") if ffprobe else None, python=Path(sys.executable),
+                     parakeet_cli=tmp_path / "none", whisper_cli=tmp_path / "none", fluidaudiocli=None,
+                     fluidaudio_tag="v0.18.0")
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "LANG": "C.UTF-8", "LC_CTYPE": "C.UTF-8"}
+    work = tmp_path / "work"
+    work.mkdir()
+    one = probe.probe(f, tools(True), env=env, workdir=work)
+    two = probe.probe(f, tools(False), env=env, workdir=work)
+    assert one["channels"] == two["channels"] == channels
+    assert one["spatial"] == two["spatial"] == "yes"
+    assert one["decode_stream"] == two["decode_stream"] == want
+
+    def run(cmd, **kw):
+        return subprocess.run(cmd, capture_output=True, timeout=60, stdin=subprocess.DEVNULL, **kw)
+    plain = run(argv.decode_check(HB / "ffmpeg", f))
+    if want is None:
+        assert plain.returncode == 0                      # ffmpeg's own choice decodes, so nothing is copied
+        return
+    assert plain.returncode != 0                          # the bug: ffmpeg's own choice has no decoder
+    copy = tmp_path / "audio-stream.mka"
+    assert run(argv.audio_stream_copy(HB / "ffmpeg", f, want, copy)).returncode == 0
+    assert run(argv.decode_check(HB / "ffmpeg", copy)).returncode == 0
+    pcm = [str(HB / "ffmpeg"), "-nostdin", "-v", "error", "-i"]
+    tail = ["-f", "s16le", "-ac", "1", "-ar", "16000", "-"]
+    heard = run(pcm + [str(copy)] + tail).stdout                       # what the steps hear from the copy
+    meant = run(pcm + [str(f), "-map", f"0:a:{want}"] + tail).stdout  # the stream itself, decoded in place
+    assert heard and heard == meant
+    assert probe.probe(copy, tools(True), env=env)["decode_stream"] is None          # the copy decodes as it is

@@ -143,6 +143,95 @@ def test_spatial_follows_any_four_channel_stream(fx, tmp_path, capsys):
     assert recs[0]["input"]["spatial"] == "yes" and recs[0]["input"]["channels"] == [2, 4]
 
 
+# --------------------------------------------------------------------------- Apple Positional Audio
+APAC_DEFAULT = {"channels": [2, 2], "streams": [{"codec": "alac", "default": False},
+                                                {"codec": "apple_apac", "default": True}]}
+AAC_DEFAULT = {"channels": [2, 4], "streams": [{"codec": "aac", "default": True},
+                                               {"codec": "apple_apac", "default": False}]}
+
+
+@pytest.fixture
+def argvs(monkeypatch):
+    """Every command line the run starts, in order."""
+    from audiointake import proc
+    seen: list[list[str]] = []
+    real = proc.run
+
+    def run(cmd, *a, **kw):
+        seen.append([os.fspath(x) for x in cmd])
+        return real(cmd, *a, **kw)
+    monkeypatch.setattr(proc, "run", run)
+    return seen
+
+
+def _copies(seen):
+    return [c for c in seen if "copy" in c]
+
+
+@pytest.mark.parametrize("ffprobe", [True, False])
+def test_a_default_apac_stream_is_read_from_a_copy(monkeypatch, tmp_path, capsys, argvs, ffprobe):
+    stub_steps.CALLS.clear()
+    use_fakes(monkeypatch, tmp_path, ffprobe=ffprobe)
+    a = audio(tmp_path / "Room 4.mp4", **APAC_DEFAULT)
+    code, recs, _ = run(capsys, a, "--format", "md,json,sidecars")
+    rec = recs[0]
+    assert code == 0 and rec["status"] == "done" and codes(rec) == []
+    # what the run writes and says is the recording's own
+    assert rec["input"]["path"] == str(a) and rec["input"]["sha256"] == fsutil.sha256_file(a)
+    assert rec["input"]["channels"] == [2, 2] and rec["input"]["spatial"] == "yes"
+    assert {Path(o["path"]).name for o in rec["outputs"]} >= {"Room 4 (transcript).md", "Room 4.diarmeta.txt"}
+    assert " spatial=yes " in diarmeta(tmp_path, "Room 4") and "speakers=2" in diarmeta(tmp_path, "Room 4")
+    assert (tmp_path / "Room 4 (transcript).md").read_text().startswith("# Room 4\n")
+    # the steps read a copy of the one stream ffmpeg can decode, made once in the work folder
+    copies = _copies(argvs)
+    assert len(copies) == 1 and copies[0][copies[0].index("-map") + 1] == "0:a:0"
+    assert copies[0][copies[0].index("-i") + 1] == str(a)
+    copy = copies[0][-1]
+    assert Path(copy).name == pipeline.AUDIO_COPY and Path(copy).parent.name == "001"       # this input's folder
+    assert Path(copy).is_relative_to(platforms.cache_dir() / "work")
+    assert stub_steps.CALLS[-1]["audio"] == copy and stub_steps.CALLS[-1]["template"] == "Room 4"
+    diar = [c for c in argvs if c[-1].endswith(".16k.wav")]
+    assert diar and all(c[c.index("-i") + 1] == copy for c in diar)
+    assert not any(str(a) in c for c in argvs if c is not copies[0] and "-show_entries" not in c
+                   and "-hide_banner" not in c)                 # nothing else decodes the recording itself
+    log = Path(rec["log"]).read_text(encoding="utf-8")
+    assert "reading audio stream 0 instead" in log and CANARY not in log
+    assert list((platforms.cache_dir() / "work").iterdir()) == []      # the copy went with the work folder
+
+
+@pytest.mark.parametrize("desc", [AAC_DEFAULT, {"channels": [2]}, {"channels": [2, 4]}],
+                         ids=["aac_default", "plain", "two_streams"])
+def test_a_decodable_default_runs_on_the_recording_itself(fx, tmp_path, capsys, argvs, desc):
+    a = audio(tmp_path / "Memo.qta", **desc)
+    code, recs, _ = run(capsys, a, "--format", "sidecars")
+    assert code == 0 and codes(recs[0]) == []
+    assert stub_steps.CALLS[-1]["audio"] == str(a)
+    assert _copies(argvs) == [] and not any("-map" in c for c in argvs)
+    assert not any(x.endswith(".mka") for c in argvs for x in c)
+    assert all(c[c.index("-i") + 1] == str(a) for c in argvs if "-i" in c and c[-1].endswith(".16k.wav"))
+
+
+def test_a_failed_copy_is_decode_failed_for_the_recording(fx, tmp_path, capsys, argvs):
+    a = audio(tmp_path / "Room 4.mp4", **APAC_DEFAULT, fail={"stream_copy": 1})
+    code, recs, _ = run(capsys, a)
+    rec = recs[0]
+    assert code == 1 and rec["error"]["code"] == "decode_failed" and rec["outputs"] == []
+    assert "Room 4.mp4" in rec["error"]["message"] and pipeline.AUDIO_COPY not in rec["error"]["message"]
+    assert len(_copies(argvs)) == 1 and stub_steps.CALLS == []        # nothing was transcribed
+    assert "copying audio stream 0 failed (exit 1)" in Path(rec["log"]).read_text(encoding="utf-8")
+    assert not (tmp_path / "Room 4 (transcript).md").exists()
+    assert list((platforms.cache_dir() / "work").iterdir()) == []
+
+
+def test_apac_alone_is_decode_failed(fx, tmp_path, capsys, argvs):
+    a = audio(tmp_path / "Room 4.mp4", channels=[2], streams=[{"codec": "apple_apac", "default": True}])
+    code, recs, _ = run(capsys, a)
+    assert code == 1 and recs[0]["error"]["code"] == "decode_failed"
+    assert "Room 4.mp4" in recs[0]["error"]["message"] and recs[0]["input"]["spatial"] == "yes"
+    assert _copies(argvs) == []                               # no other stream to read
+    assert stub_steps.CALLS[-1]["audio"] == str(a)
+
+
 # --------------------------------------------------------------------------- failures of the first model
 @pytest.mark.parametrize("how", ["exit", "partial"])
 def test_asr_failed_writes_nothing(fx, tmp_path, capsys, how):

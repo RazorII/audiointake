@@ -2,25 +2,36 @@
 
 Two ways, giving the same answer:
 
-* **With ffprobe** (the usual case): ``argv.channels_probe`` (one line per audio stream with its channel count)
-  and ``argv.duration_probe``, plus the container's ``creation_time`` tag.
+* **With ffprobe** (the usual case): ``argv.channels_probe`` (one line per audio stream with its channel count),
+  ``argv.streams_probe`` (each audio stream's codec, codec tag, channels and default flag) and
+  ``argv.duration_probe``, plus the container's ``creation_time`` tag.
 * **With ffmpeg only** (the bundled fallback has no ffprobe): ``ffmpeg -hide_banner -nostdin -i FILE`` prints the
-  ``Duration:`` line and one ``Stream #…: Audio:`` line per audio stream on stderr. The channel layout becomes a
-  count by a closed table: every standard layout ``ffmpeg -layouts`` lists (mono 1, stereo 2, 2.1 3, 3.1, 4.0 and
-  quad 4, 5.0 5, 5.1 6, 7.1 8, ...), and ``N channels`` (ffmpeg writes a custom layout as ``4 channels
+  ``Duration:`` line and one ``Stream #…: Audio:`` line per audio stream on stderr, each starting with its codec
+  and its tag (``alac (alac / 0x63616C61)``) and ending ``(default)`` for a default stream. The channel layout
+  becomes a count by a closed table: every standard layout ``ffmpeg -layouts`` lists (mono 1, stereo 2, 2.1 3,
+  3.1, 4.0 and quad 4, 5.0 5, 5.1 6, 7.1 8, ...), and ``N channels`` (ffmpeg writes a custom layout as ``4 channels
   (FL+FR+LFE+BC)``) N; anything else is unknown, which never counts as 4. ``Duration:`` has 10 ms steps, so this
   path's length can differ from ffprobe's by up to 5 ms.
 
-The spatial rule: ``spatial`` is "yes" when any audio stream has exactly 4 channels, else "no" (a failed probe
-included). ``recorded_at`` comes from the file name when it starts ``YYYYMMDD HHMMSS`` (the way Voice Memos names
-recordings), else the container's ``creation_time`` (converted to local time), else the file's modification date.
+**Apple Positional Audio** (APAC: codec ``apple_apac``, or the QuickTime tag ``apac`` that an ffmpeg which doesn't
+know the codec still prints) is a stream ffmpeg can't decode. ffmpeg's own choice of audio stream, which every
+step relies on (``argv.py`` has no ``-map``), goes to the default stream, then the one with the most channels,
+then the first; when that choice is APAC and another audio stream isn't, ``decode_stream`` is the number of the
+stream to decode instead (counted among the audio streams, the way ``-map 0:a:N`` counts, and chosen among the
+others the same way), else None. Voice Memos marks its stereo AAC as the default, so its recordings keep None.
+
+The spatial rule: ``spatial`` is "yes" when any audio stream has exactly 4 channels or is APAC, else "no" (a failed
+probe included). ``recorded_at`` comes from the file name when it starts ``YYYYMMDD HHMMSS`` (the way Voice Memos
+names recordings), else the container's ``creation_time`` (converted to local time), else the file's modification
+date.
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import secrets
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -38,6 +49,10 @@ LAYOUT_CHANNELS = {
 }
 _DURATION = re.compile(r"^\s*Duration:\s*(\d+):(\d{2}):(\d{2}(?:\.\d+)?)")
 _STREAM = re.compile(r"^\s*Stream #\d+:\d+.*?: Audio: (.*)$")
+_TAG = re.compile(r"\(([^()]*?) / 0x[0-9A-Fa-f]+\)")
+APAC_CODEC = "apple_apac"           # ffmpeg's name for Apple Positional Audio, which it has no decoder for
+APAC_TAG = "apac"                   # its QuickTime sample-entry tag, printed by an ffmpeg that doesn't know the codec
+DEFAULT_BONUS = 5_000_000           # ffmpeg's weight for a default stream when it picks one (ffmpeg_mux_init.c)
 _CREATION = re.compile(r"^\s*creation_time\s*:\s*(\S+)")
 _N_CHANNELS = re.compile(r"^(\d+) channels\b")
 _NAME_DATE = re.compile(r"^(\d{4})(\d{2})(\d{2}) (\d{2})(\d{2})(\d{2})")
@@ -46,10 +61,12 @@ _MIN_ENV = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "LC_CTYPE": "C.UTF-8"}
 
 def probe(path: Path, tools: Tools, *, env: Mapping[str, str] | None = None,
           workdir: Path | None = None) -> dict[str, Any]:
-    """``{has_audio, channels, spatial, duration_s, creation_time, recorded_at, recorded_at_source}`` for ``path``.
+    """``{has_audio, channels, spatial, decode_stream, duration_s, creation_time, recorded_at, recorded_at_source}``
+    for ``path``.
 
-    ``channels`` lists each audio stream's channel count (None where the layout is unknown). ``env`` is the
-    children's environment (a minimal one by default); ``workdir`` holds the ffmpeg-only path's stderr file.
+    ``channels`` lists each audio stream's channel count (None where the layout is unknown). ``decode_stream`` is
+    the audio stream the steps must read instead of ffmpeg's own choice, or None (the module's docstring). ``env``
+    is the children's environment (a minimal one by default); ``workdir`` holds the ffmpeg-only path's stderr file.
     """
     path = Path(path)
     e = dict(env) if env is not None else {**_MIN_ENV, "HOME": os.path.expanduser("~")}
@@ -71,12 +88,15 @@ def _with_ffprobe(path: Path, tools: Tools, env: Mapping[str, str]) -> dict[str,
     out = ch.stdout.decode("utf-8", errors="replace")
     lines = [ln.strip() for ln in out.split("\n") if ln.strip()]
     channels = [int(x) if x.isdigit() else None for x in lines]
+    st = _run(argv.streams_probe(tools.ffprobe, path), tools, env)
+    streams = parse_streams_json(st.stdout.decode("utf-8", errors="replace")) if st.ok else []
     du = _run(argv.duration_probe(tools.ffprobe, path), tools, env)
     duration = _float(du.stdout.decode("utf-8", errors="replace").strip()) if du.ok else None
     tags = _run(tags_probe(tools.ffprobe, path), tools, env)
     created = tags.stdout.decode("utf-8", errors="replace").strip().split("\n")[0].strip() if tags.ok else ""
-    return {"has_audio": bool(lines), "channels": channels, "spatial": argv.spatial(out.rstrip("\n")),
-            "duration_s": duration, "creation_time": created or None}
+    return {"has_audio": bool(lines), "channels": channels,
+            "spatial": argv.spatial(out.rstrip("\n"), apac=any(is_apac(s) for s in streams)),
+            "decode_stream": decode_stream(streams), "duration_s": duration, "creation_time": created or None}
 
 
 def tags_probe(ffprobe: Path, audio: Path) -> list[str]:
@@ -104,6 +124,7 @@ def parse_ffmpeg_info(text: str) -> dict[str, Any]:
     """The probe's answer from ``ffmpeg -i``'s stderr."""
     duration = created = None
     channels: list[int | None] = []
+    streams: list[dict[str, Any]] = []
     for line in text.replace("\r", "\n").split("\n"):
         m = _DURATION.match(line)
         if m and duration is None:
@@ -112,13 +133,72 @@ def parse_ffmpeg_info(text: str) -> dict[str, Any]:
         m = _STREAM.match(line)
         if m:
             channels.append(layout_channels(m.group(1)))
+            streams.append(banner_stream(m.group(1), channels[-1]))
             continue
         m = _CREATION.match(line)
         if m and created is None:
             created = m.group(1)
-    spatial = "yes" if any(c == 4 for c in channels) else "no"
-    return {"has_audio": bool(channels), "channels": channels, "spatial": spatial, "duration_s": duration,
-            "creation_time": created}
+    spatial = "yes" if any(c == 4 for c in channels) or any(is_apac(s) for s in streams) else "no"
+    return {"has_audio": bool(channels), "channels": channels, "spatial": spatial,
+            "decode_stream": decode_stream(streams), "duration_s": duration, "creation_time": created}
+
+
+def banner_stream(audio_desc: str, channels: int | None) -> dict[str, Any]:
+    """``{codec, tag, channels, default}`` from an ffmpeg ``Audio:`` description: the codec is its first word, the
+    tag the one in ``(tag / 0x…)`` (or ""), and a default stream's line carries ``(default)``."""
+    words = audio_desc.split()
+    codec = words[0].rstrip(",") if words else ""
+    m = _TAG.search(audio_desc.split(",", 1)[0])
+    return {"codec": codec, "tag": m.group(1).strip() if m else "", "channels": channels,
+            "default": "(default)" in audio_desc}
+
+
+def parse_streams_json(text: str) -> list[dict[str, Any]]:
+    """``argv.streams_probe``'s JSON as ``[{codec, tag, channels, default}]``, one per audio stream in order; []
+    when it doesn't parse."""
+    try:
+        doc = json.loads(text)
+    except ValueError:
+        return []
+    rows = doc.get("streams") if isinstance(doc, dict) else None
+    out: list[dict[str, Any]] = []
+    for s in rows if isinstance(rows, list) else []:
+        if not isinstance(s, dict):
+            continue
+        ch = s.get("channels")
+        disp = s.get("disposition")
+        out.append({"codec": str(s.get("codec_name") or ""), "tag": str(s.get("codec_tag_string") or ""),
+                    "channels": ch if isinstance(ch, int) and not isinstance(ch, bool) else None,
+                    "default": bool(disp.get("default")) if isinstance(disp, dict) else False})
+    return out
+
+
+def is_apac(stream: Mapping[str, Any]) -> bool:
+    """Whether an audio stream is Apple Positional Audio, by its codec or its QuickTime tag."""
+    return stream.get("codec") == APAC_CODEC or stream.get("tag") == APAC_TAG
+
+
+def ffmpeg_choice(streams: Sequence[Mapping[str, Any]], *, anything: bool = False) -> int | None:
+    """The audio stream ffmpeg decodes when no ``-map`` names one: the default stream, then the most channels, then
+    the first. Like ffmpeg, it picks nothing when no stream is default and none has a known channel count, unless
+    ``anything`` (then the first)."""
+    best, best_score = None, -1 if anything else 0
+    for i, s in enumerate(streams):
+        score = (s.get("channels") or 0) + (DEFAULT_BONUS if s.get("default") else 0)
+        if score > best_score:
+            best, best_score = i, score
+    return best
+
+
+def decode_stream(streams: Sequence[Mapping[str, Any]]) -> int | None:
+    """The audio stream to decode instead of ffmpeg's own choice: when that choice is APAC, the one ffmpeg would
+    choose among the audio streams that aren't; None when its choice isn't APAC, or every stream is."""
+    pick = ffmpeg_choice(streams)
+    if pick is None or not is_apac(streams[pick]):
+        return None
+    others = [i for i, s in enumerate(streams) if not is_apac(s)]
+    j = ffmpeg_choice([streams[i] for i in others], anything=True)
+    return others[j] if j is not None else None
 
 
 def layout_channels(audio_desc: str) -> int | None:

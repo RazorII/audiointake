@@ -18,7 +18,7 @@ from typing import Any
 from audiointake import errors, proc
 from audiointake.contracts import EnsembleResult, Log, Merged, Problem, Runtime, ThaiSummary, Turn
 
-from fakes import MODEL_SHA, read_desc
+from fakes import MODEL_SHA, read_desc, undecodable
 
 CALLS: list[dict[str, Any]] = []          # every transcribe call's keyword arguments, for assertions
 WORK_DIRS: list[Path | None] = []         # enroll_clips' work_dir per call
@@ -51,7 +51,7 @@ def transcribe(audio: Path, outdir: Path, template: str, fmt: str, rt: Runtime, 
                   "duration_s": duration_s})
     d = read_desc(audio) or {}
     fail = d.get("fail") or {}
-    if fail.get("decode"):
+    if fail.get("decode") or undecodable(d):          # the real ensemble's decode check says the same
         raise errors.error_for("decode_failed", file=Path(audio).name)
     allowed = proc.allowed_for(rt.tools)
 

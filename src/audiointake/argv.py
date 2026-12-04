@@ -2,7 +2,9 @@
 
 Pure functions returning argv lists for ``proc.run``; nothing here starts a process. Each list is fixed argument
 for argument: the transcripts' bytes depend on these exact options (and on there being no ``-map``, so ffmpeg's
-own choice of audio stream applies), so change one only together with the outputs it is measured against.
+own choice of audio stream applies), so change one only together with the outputs it is measured against. The one
+exception is a recording whose own choice is a stream ffmpeg can't decode (Apple Positional Audio): the steps then
+read ``audio_stream_copy``'s copy of another audio stream, which holds that stream alone.
 
 Every path must be absolute. ffmpeg reads a relative name with a colon in it ("http:x.m4a", "concat:a|b") as a
 protocol, and a path starting with "/" is always a plain file.
@@ -70,6 +72,14 @@ def channels_probe(ffprobe: PathLike, audio: PathLike) -> list[str]:
             "-of", "csv=p=0", _abs(audio, "audio")]
 
 
+def streams_probe(ffprobe: PathLike, audio: PathLike) -> list[str]:
+    """Each audio stream's codec, codec tag, channel count and default flag, as JSON (``probe`` reads it to find
+    a stream ffmpeg can't decode and the spatial rule's Apple Positional Audio)."""
+    return [_abs(ffprobe, "ffprobe"), "-v", "error", "-select_streams", "a", "-show_entries",
+            "stream=codec_name,codec_tag_string,channels:stream_disposition=default", "-of", "json",
+            _abs(audio, "audio")]
+
+
 def duration_probe(ffprobe: PathLike, audio: PathLike) -> list[str]:
     """The container's duration in seconds, one line."""
     return [_abs(ffprobe, "ffprobe"), "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
@@ -87,6 +97,18 @@ def decode_check(ffmpeg: PathLike, audio: PathLike) -> list[str]:
     on it."""
     return [_abs(ffmpeg, "ffmpeg"), "-nostdin", "-v", "error", "-xerror", "-i", _abs(audio, "audio"),
             "-vn", "-sn", "-dn", "-f", "null", "-"]
+
+
+def audio_stream_copy(ffmpeg: PathLike, audio: PathLike, stream: int, out: PathLike) -> list[str]:
+    """Audio stream ``stream`` (counted among the audio streams, as ``-map 0:a:N`` counts) copied as it is, without
+    re-encoding, into a Matroska file of its own (Matroska also takes Opus and FLAC, which a QuickTime file
+    refuses): no other stream, no metadata, no chapters. The steps read it instead of a recording whose own choice
+    of stream is one ffmpeg can't decode."""
+    if isinstance(stream, bool) or not isinstance(stream, int) or stream < 0:
+        raise ValueError(f"stream must be an audio stream's number, 0 or more: {stream!r}")
+    return [_abs(ffmpeg, "ffmpeg"), "-nostdin", "-y", "-v", "error", "-i", _abs(audio, "audio"),
+            "-map", f"0:a:{stream}", "-c", "copy", "-map_metadata", "-1", "-map_chapters", "-1", "-f", "matroska",
+            _abs(out, "out")]
 
 
 def diarize(fluidaudiocli: PathLike, wav: PathLike, rttm: PathLike, *, models: PathLike) -> list[str]:
@@ -111,12 +133,14 @@ def tone_wav(ffmpeg: PathLike, wav: PathLike, *, seconds: float = 3.0, kind: str
 
 
 
-def spatial(channels_stdout: str) -> str:
-    """"yes" when any line channels_probe printed is exactly "4" (a 4-channel stream), else "no".
+def spatial(channels_stdout: str, *, apac: bool = False) -> str:
+    """"yes" when any line channels_probe printed is exactly "4" (a 4-channel stream), or when ``apac`` says a stream
+    is Apple Positional Audio (which only ever carries positional audio, whatever channel count ffprobe gives it);
+    else "no".
 
     A failed probe is "no": pass "" for it.
     """
-    return "yes" if any(line == "4" for line in channels_stdout.split("\n")) else "no"
+    return "yes" if apac or any(line == "4" for line in channels_stdout.split("\n")) else "no"
 
 
 def diar_wav_path(folder: Path, stem: str) -> Path:

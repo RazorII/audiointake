@@ -45,6 +45,30 @@ def test_channels_probe():
         FP, "-v", "error", "-select_streams", "a", "-show_entries", "stream=channels", "-of", "csv=p=0", AUDIO]
 
 
+def test_streams_probe():
+    assert argv.streams_probe(FP, AUDIO) == [
+        FP, "-v", "error", "-select_streams", "a", "-show_entries",
+        "stream=codec_name,codec_tag_string,channels:stream_disposition=default", "-of", "json", AUDIO]
+
+
+def test_audio_stream_copy():
+    assert argv.audio_stream_copy(FF, AUDIO, 0, "/w/audio-stream.mka") == [
+        FF, "-nostdin", "-y", "-v", "error", "-i", AUDIO, "-map", "0:a:0", "-c", "copy", "-map_metadata", "-1",
+        "-map_chapters", "-1", "-f", "matroska", "/w/audio-stream.mka"]
+    assert argv.audio_stream_copy(FF, AUDIO, 2, "/w/a.mka")[7:9] == ["-map", "0:a:2"]
+
+
+@pytest.mark.parametrize("bad", [-1, True, None, "0", 1.0])
+def test_audio_stream_copy_needs_a_stream_number(bad):
+    with pytest.raises(ValueError, match="stream"):
+        argv.audio_stream_copy(FF, AUDIO, bad, "/w/a.mka")      # type: ignore[arg-type]
+
+
+def test_audio_stream_copy_refuses_relative_paths():
+    with pytest.raises(ValueError, match="absolute"):
+        argv.audio_stream_copy(FF, AUDIO, 0, "a.mka")
+
+
 def test_duration_probe():
     assert argv.duration_probe(FP, AUDIO) == [
         FP, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", AUDIO]
@@ -96,6 +120,12 @@ def test_bytes_paths_are_refused():
 ])
 def test_spatial_rule(out, want):
     assert argv.spatial(out) == want
+    assert argv.spatial(out, apac=False) == want
+
+
+@pytest.mark.parametrize("out", ["2\n2\n", "2\n", "", "4\n"])
+def test_spatial_rule_apac_is_yes(out):
+    assert argv.spatial(out, apac=True) == "yes"          # Apple Positional Audio, whatever channels ffprobe shows
 
 
 def test_diar_wav_path():

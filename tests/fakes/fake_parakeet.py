@@ -12,7 +12,7 @@ import sys
 import time
 from pathlib import Path
 
-from fakes import STDOUT_MARK, WORDS, read_desc
+from fakes import STDOUT_MARK, WORDS, read_desc, undecodable
 from fixtures.build import asr_json
 
 
@@ -25,7 +25,7 @@ def main(argv: list[str]) -> int:
     out_dir = Path(argv[argv.index("--output-dir") + 1])
     name = argv[argv.index("--output-template") + 1]
     d = read_desc(audio)
-    if d is None:
+    if d is None or undecodable(d):
         print("could not load audio", file=sys.stderr)
         return 1
     how = (d.get("fail") or {}).get(name)

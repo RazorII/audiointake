@@ -33,7 +33,7 @@ Every field is present; one with nothing to say is `null`, `{}` or `[]`.
 | `status` | `done`, `failed`, `refused`, `plan`, `stale` or `usage` |
 | `exit` | this record's exit code (below) |
 | `created` | local time with its offset |
-| `input` | `{path, sha256, size, duration_s, channels, spatial, recorded_at, recorded_at_source}`: `channels` lists each audio stream's channel count; `spatial` is `yes` when a stream has exactly 4 channels; `recorded_at_source` is `filename` (a name starting `YYYYMMDD HHMMSS`), `metadata` (the container's creation time), `file_date` or `null` |
+| `input` | `{path, sha256, size, duration_s, channels, spatial, recorded_at, recorded_at_source}`: `channels` lists each audio stream's channel count; `spatial` is `yes` when a stream has exactly 4 channels or is Apple Positional Audio (which ffmpeg can't decode: when it is the recording's default audio stream, the steps read a copy of another audio stream instead, and the record still describes the recording itself); `recorded_at_source` is `filename` (a name starting `YYYYMMDD HHMMSS`), `metadata` (the container's creation time), `file_date` or `null` |
 | `options` | `{lang, speakers, names, speakers_off, format, voices, voices_dir}`: `voices` is `default` or `custom` |
 | `options_digest` | a hash of the options that change what a transcript says (languages, names, speaker labels) |
 | `voices_digest` | a hash of the voiceprint set used: each print's file name, model hash and update date, never its vectors; `""` for none |

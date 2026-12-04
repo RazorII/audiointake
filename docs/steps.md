@@ -39,7 +39,10 @@ Writes `<outdir>/<template>.json` (the recogniser's JSON shape: `{"text", "sente
 the wavs a run makes (hundreds of MB for a long recording) are written beside it. Raises `AsrFailed` (`asr_failed`)
 when the primary model fails, or when a merge step can't read what a model wrote; nothing is written then. When the
 primary model fails, ffmpeg first decodes the recording to nowhere (`argv.decode_check`, stopping at the first
-error): if that fails too, the code is `decode_failed` instead.
+error): if that fails too, the code is `decode_failed` instead. `audio` is the recording itself, except when
+ffmpeg's own choice of its audio stream is Apple Positional Audio, which ffmpeg can't decode, and another audio
+stream isn't: the pipeline then passes a copy of that other stream (`argv.audio_stream_copy`, no re-encoding), and
+the diarizer's wav is made from the same copy.
 
 - **Gap fill.** Ultra's text is kept; v3's words are inserted only where Ultra has nothing, at a mean confidence of
   at least 0.5, each filled run as its own sentence so the diarizer labels it by who spoke at that moment.
