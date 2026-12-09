@@ -20,7 +20,7 @@ audiointake transcribe 'Team sync.m4a'
 
 - **Two speech models, read together.** Parakeet Ultra transcribes each recording, and Parakeet TDT 0.6B v3 fills in words the first one dropped. Both read 25 European languages, and a recording may switch between them.
 - **Speakers told apart word by word.** Nemotron 3 diarization finds who spoke when, and every word is labelled with the speaker talking at that moment rather than one speaker per sentence, so a quick interruption gets its own line. On public meeting recordings (AMI) that put 97.7 % of the words with the right speaker, against 91.0 % for one speaker per sentence.
-- **Names from enrolled voices.** A speaker is named only when a voiceprint matches with at least 8 seconds of clean speech, a score of at least 0.44 and a lead of at least 0.08 over every other voiceprint; otherwise they're "Speaker 1", "Speaker 2" and so on. You can name a speaker in one transcript yourself (`relabel`), without making a voiceprint.
+- **Names from enrolled voices.** A speaker is named only when a voiceprint matches with at least 8 seconds of clean speech, a score of at least 0.58 and a lead of at least 0.08 over every other voiceprint; otherwise they're "Speaker 1", "Speaker 2" and so on. You can name a speaker in one transcript yourself (`relabel`), without making a voiceprint.
 - **Optional language packs.** Hungarian is a language the core models read less well: its pack adds Whisper large-v3, which transcribes a recording that's mostly Hungarian, and the two Parakeet models correct it where they agree on other words. Thai is written without spaces between words, and the core models can't read it at all: its pack screens every recording for Thai turns and transcribes them with Typhoon Whisper large-v3, a Thai model.
 - **A run never stops to ask.** Every choice comes from a flag or a default, so a batch of recordings runs in the background and finishes. What you might want to do afterwards (add a language pack, add speaker labels, update names) is an offer on the run's record, acted on later with `audiointake apply`.
 - **Records never hold transcript text.** Each run writes a JSON record with file paths, durations, speaker names, codes and numbers, never a word of what was said. The transcript is in its own files, next to the recording.
@@ -143,7 +143,7 @@ The models are pinned, so these numbers stay true until a version that changes a
 - **Mostly Hungarian means the whole file.** With the `hu` pack, a recording that's mostly Hungarian is voted on as a whole; English stretches in it may come out as garbled Hungarian.
 - **A closed MacBook lid** sleeps the Mac, even in the middle of a batch. audiointake keeps an open Mac awake while it works.
 - **iCloud Drive placeholders** aren't downloaded by audiointake itself. The Claude plugin asks macOS to download such a file with `brctl download` (tried on macOS 27.2) and, if it isn't on the Mac after about 9 minutes, says to use Finder's Download Now.
-- **Voices without a voiceprint can get someone else's name.** On public meeting recordings made with one room microphone, when a speaker had no voiceprint, the name of someone who had one was put on them in 28 to 59 % of decisions, across enrolment lengths from 3 to 60 seconds. Where not everyone in a recording is enrolled, check the names; `relabel` corrects them in that transcript.
+- **Voices without a voiceprint can still get someone else's name, though rarely.** On public meeting recordings made with one room microphone, when a speaker had no voiceprint, the name of someone who had one was put on them in 1 to 4 % of decisions with 8, 15 or 30 seconds enrolled (29 to 37 % before 0.1.4 raised the naming score from 0.44 to 0.58). Where not everyone in a recording is enrolled, check the names; `relabel` corrects them in that transcript.
 
 ## What's planned
 
@@ -154,7 +154,6 @@ Nothing here has a date yet.
 - A Norwegian pack. Norwegian speech comes out as Swedish today.
 - A warning when the speech isn't in a language audiointake reads.
 - A German route like the Hungarian one, where Whisper large-v3 votes on German speech. It helps most on dialect and phone audio.
-- A measured review of the speaker-naming thresholds, so a voice without a voiceprint gets someone else's name less often.
 - Memory and speed measured on Macs with 16 GB, the Hungarian and Thai routes included.
 - Newer versions of the speech libraries, once a byte-for-byte comparison shows what they change in a transcript.
 - A benchmarks page with each release's numbers and their history.

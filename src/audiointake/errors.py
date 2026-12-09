@@ -222,7 +222,7 @@ MESSAGES: dict[str, str] = {
     "matches_someone_else": "This voice already matches {other}'s voiceprint, so it wasn't saved as {name}. If it "
                             "really is {name}, it can be added anyway with `--force`.",
     "not_matching_print": "This recording doesn't sound enough like {name}'s existing voiceprint (score {score}; "
-                          "naming needs 0.44 and a 0.08 lead), so it wasn't added. If it really is {name}, add it "
+                          "naming needs 0.58 and a 0.08 lead), so it wasn't added. If it really is {name}, add it "
                           "with `--force`.",
     "input_changed": "{file} changed while it was being worked on, or since record {id} was made, so nothing was "
                      "written. Run this again.",

@@ -9,7 +9,7 @@ sherpa-onnx's speaker-recognition models, run by sherpa-onnx. Voiceprints and th
 
 Decision per label: clean speech = its RTTM segments minus any overlap with another label, 0.25 s trimmed off each
 edge, pieces >= 1.5 s cut to <= 10 s; label embedding = duration-weighted mean of the longest pieces up to 60 s.
-Named when >= 8 s of clean speech, cosine to that person's voiceprint >= 0.44, and >= 0.08 ahead of the runner-up.
+Named when >= 8 s of clean speech, cosine to that person's voiceprint >= 0.58, and >= 0.08 ahead of the runner-up.
 
 Command line (``--voices DIR`` and ``--model ONNX`` are required by every subcommand)::
 
@@ -27,7 +27,7 @@ stops the ffmpeg it started (``ensemble.run_program``).
 
 Enrollment check: every enrollment path ends in ``_add``, which refuses a source (``HeldBack``, nothing written)
 when
-  - the person has a print and audiointake would not name them from this source (< 0.44, or < 0.08 ahead of someone
+  - the person has a print and audiointake would not name them from this source (< 0.58, or < 0.08 ahead of someone
     else): ``not_matching_print``;
   - the person has no print yet and audiointake would already name this voice as someone enrolled:
     ``matches_someone_else``;
@@ -67,7 +67,7 @@ PathLike = Union[str, "os.PathLike[str]"]
 
 MODEL_SHA256 = "aa3cfc16963a10586a9393f5035d6d6b57e98d358b347f80c2a30bf4f00ceba2"
 ENGINE = f"sherpa-onnx campplus-zh_en-advanced {MODEL_SHA256[:8]}"
-THRESHOLD, MARGIN, MIN_SPEECH = 0.44, 0.08, 8.0
+THRESHOLD, MARGIN, MIN_SPEECH = 0.58, 0.08, 8.0
 TRIM, MIN_PIECE, MAX_PIECE = 0.25, 1.5, 10.0
 MATCH_CAP, ENROLL_CAP = 60.0, 30.0
 PIECE_FLOOR, FOREIGN_SHARE, SPLIT_MAX = 0.30, 0.20, 0.35   # the enrollment check, see the module docstring

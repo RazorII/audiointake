@@ -133,7 +133,7 @@ It prints `label<TAB>name|-<TAB>score<TAB>why` per label and writes the speakers
 `enrolled`, `labels`: per label `name`, `score`, `best_guess`, `runner_up`, `speech_s`, `why`). The sidecar names
 every enrolled person, so outside `--format sidecars` only the labels that were named reach a transcript or a record.
 A label is named with at least 8 s of clean speech (its turns minus any overlap, 0.25 s trimmed at each cut), a
-cosine of at least 0.44 to that person's voiceprint, and a lead of at least 0.08 over the next. The other
+cosine of at least 0.58 to that person's voiceprint, and a lead of at least 0.08 over the next. The other
 subcommands keep their arguments and need `--voices` and `--model` too:
 
 ```

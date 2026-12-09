@@ -70,7 +70,7 @@ def main(argv: list[str]) -> int:
                        "runner_up": [enrolled[-1], 0.12] if enrolled else None, "speech_s": 12.5 + i,
                        "why": "named" if name else "below threshold"}
         print(f"{STDOUT_MARK}\t{lab}\t{name or '-'}")
-    obj = {"engine": "sherpa-onnx campplus-zh_en-advanced aa3cfc16", "threshold": 0.44, "margin": 0.08,
+    obj = {"engine": "sherpa-onnx campplus-zh_en-advanced aa3cfc16", "threshold": 0.58, "margin": 0.08,
            "min_speech_s": 8.0, "enrolled": enrolled, "labels": labels}
     out.write_text(json.dumps(obj, indent=1, ensure_ascii=False), encoding="utf-8")
     if how == "partial":

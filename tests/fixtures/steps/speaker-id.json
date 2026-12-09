@@ -37,7 +37,7 @@
    "stdout": "speaker_0\tZorvel\t0.97\tnamed\nspeaker_1\t-\t-0.05\tbelow threshold (best guess Zorvel)\nspeaker_2\tQuessa\t0.98\tnamed\n",
    "stderr": "",
    "files_sha256": {
-    "sidecar": "8575de9e8d541b107c9ba1060d247956471d244554b3db747718edbc28f5106f"
+    "sidecar": "8ca5c92b2a18686e1f3ef71327a9a4814b78e4fedc99b22422be0bfb882618dd"
    },
    "prints": [
     [
@@ -148,7 +148,7 @@
    "stdout": "speaker_0\tZorvel\t0.98\tnamed\nspeaker_1\t-\t-0.01\tbelow threshold (best guess Zorvel)\nspeaker_2\tQuessa\t0.96\tnamed\n",
    "stderr": "speaker_id: skipping velmine.json: made with another model\n",
    "files_sha256": {
-    "sidecar": "d0da4bbafb7bee0da24d09ef36fb262002a1bfa274a48b6f9402f1a48abc9989"
+    "sidecar": "efeaba9543cb69bbef3df2106b077602996aee651e3a657f4a1eb77ada6df65d"
    },
    "prints": [
     [
@@ -305,7 +305,7 @@
    "stdout": "speaker_0\t-\t0.97\ttoo little speech (best guess Zorvel)\nspeaker_1\t-\t-0.12\tbelow threshold (best guess Zorvel)\nspeaker_2\tQuessa\t0.98\tnamed\n",
    "stderr": "",
    "files_sha256": {
-    "sidecar": "a0dfc6822d59da44df493a425f6fa2d263e8f76560ab14cf5ba9779856f56004"
+    "sidecar": "3e8e42ca75e901c22a65e1e173a78e71f933503ec9191e010a3c15a8865d8b3b"
    },
    "prints": [
     [
@@ -617,7 +617,7 @@
    "kind": "check",
    "args": [],
    "rc": 0,
-   "stdout": "Brimdal  HELD sample brimdal-0.wav\n         it scores -0.28 against Brimdal's voiceprint and 0.97 against Zorvel's, so audiointake wouldn't name Brimdal from it (needs 0.44 and a 0.08 lead)\nBrimdal  HELD sample brimdal-1.wav\n         it scores 0.53 against Brimdal's voiceprint and 0.98 against Quessa's, so audiointake wouldn't name Brimdal from it (needs 0.44 and a 0.08 lead)\nBrimdal  HELD sample brimdal-2.wav\n         it scores 0.59 against Brimdal's voiceprint and 0.92 against Quessa's, so audiointake wouldn't name Brimdal from it (needs 0.44 and a 0.08 lead)\nQuessa   HELD sample quessa-0.wav\n         it scores 0.90 against Quessa's voiceprint and 0.87 against Brimdal's, so audiointake wouldn't name Quessa from it (needs 0.44 and a 0.08 lead)\nQuessa   ok   sample quessa-1.wav\nToraph   ok   sample toraph-0.wav\nToraph   ok   sample toraph-1.wav\nZorvel   ok   sample zorvel-0.wav\nZorvel   ok   sample zorvel-1.wav\n4 of 9 stored sources would be held back today\n",
+   "stdout": "Brimdal  HELD sample brimdal-0.wav\n         it scores -0.28 against Brimdal's voiceprint and 0.97 against Zorvel's, so audiointake wouldn't name Brimdal from it (needs 0.58 and a 0.08 lead)\nBrimdal  HELD sample brimdal-1.wav\n         it scores 0.53 against Brimdal's voiceprint and 0.98 against Quessa's, so audiointake wouldn't name Brimdal from it (needs 0.58 and a 0.08 lead)\nBrimdal  HELD sample brimdal-2.wav\n         it scores 0.59 against Brimdal's voiceprint and 0.92 against Quessa's, so audiointake wouldn't name Brimdal from it (needs 0.58 and a 0.08 lead)\nQuessa   HELD sample quessa-0.wav\n         it scores 0.90 against Quessa's voiceprint and 0.87 against Brimdal's, so audiointake wouldn't name Quessa from it (needs 0.58 and a 0.08 lead)\nQuessa   ok   sample quessa-1.wav\nToraph   ok   sample toraph-0.wav\nToraph   ok   sample toraph-1.wav\nZorvel   ok   sample zorvel-0.wav\nZorvel   ok   sample zorvel-1.wav\n4 of 9 stored sources would be held back today\n",
    "stderr": "",
    "files_sha256": {},
    "prints": [
@@ -998,7 +998,7 @@
    ],
    "rc": 1,
    "stdout": "",
-   "stderr": "speaker_id: held back, nothing enrolled: Zorvel from rec 1 speaker_1: it scores -0.05 against Zorvel's voiceprint and -0.22 against Quessa's, so audiointake wouldn't name Zorvel from it (needs 0.44 and a 0.08 lead); 18 of its 18 s don't sound like Zorvel.\n",
+   "stderr": "speaker_id: held back, nothing enrolled: Zorvel from rec 1 speaker_1: it scores -0.05 against Zorvel's voiceprint and -0.22 against Quessa's, so audiointake wouldn't name Zorvel from it (needs 0.58 and a 0.08 lead); 18 of its 18 s don't sound like Zorvel.\n",
    "files_sha256": {},
    "prints": [
     [
@@ -1109,7 +1109,7 @@
     "--force"
    ],
    "rc": 0,
-   "stdout": "Zorvel: enrolled despite the check (--force): it scores -0.05 against Zorvel's voiceprint and -0.22 against Quessa's, so audiointake wouldn't name Zorvel from it (needs 0.44 and a 0.08 lead); 18 of its 18 s don't sound like Zorvel\nZorvel: +18 s from rec 1 speaker_1 (3 sources)\n",
+   "stdout": "Zorvel: enrolled despite the check (--force): it scores -0.05 against Zorvel's voiceprint and -0.22 against Quessa's, so audiointake wouldn't name Zorvel from it (needs 0.58 and a 0.08 lead); 18 of its 18 s don't sound like Zorvel\nZorvel: +18 s from rec 1 speaker_1 (3 sources)\n",
    "stderr": "",
    "files_sha256": {
     "zorvel.json": "113db55e01bc3f41bafbccfd4d24374cb223160817aa3bd460fd97b3a3e79604"
@@ -3477,18 +3477,19 @@
   ],
   "problems": [
    [
-    "it scores -0.23 against Zorvel's voiceprint and 0.98 against Quessa's, so audiointake wouldn't name Zorvel from it (needs 0.44 and a 0.08 lead)"
+    "it scores -0.23 against Zorvel's voiceprint and 0.98 against Quessa's, so audiointake wouldn't name Zorvel from it (needs 0.58 and a 0.08 lead)"
    ],
    [
-    "audiointake would already name this voice Zorvel (0.45)",
     "it sounds like two voices: 45% of the speech is unlike the rest (similarity -0.24)"
    ],
    [
-    "it scores -0.27 against Toraph's voiceprint and 0.94 against Quessa's, so audiointake wouldn't name Toraph from it (needs 0.44 and a 0.08 lead)",
+    "it scores -0.27 against Toraph's voiceprint and 0.94 against Quessa's, so audiointake wouldn't name Toraph from it (needs 0.58 and a 0.08 lead)",
     "33 of its 33 s don't sound like Toraph"
    ],
    [],
-   [],
+   [
+    "it scores 0.57 against Zorvel's voiceprint and -0.02 against Toraph's, so audiointake wouldn't name Zorvel from it (needs 0.58 and a 0.08 lead)"
+   ],
    [
     "audiointake would already name this voice Quessa (0.95)",
     "it sounds like two voices: 42% of the speech is unlike the rest (similarity 0.17)"
