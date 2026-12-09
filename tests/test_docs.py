@@ -488,7 +488,7 @@ def test_the_skill_relays_cores_rendered_words():
 
 def test_the_skill_announces_installing_audiointake_and_gives_it_a_timeout():
     find = _flat(titled_section(_read(SKILL), "2. Find audiointake"))
-    assert "Installing audiointake 0.1.3 with uv into ~/.local (about 1.2 GB with its Python libraries)." in find
+    assert "Installing audiointake 0.1.4 with uv into ~/.local (about 1.2 GB with its Python libraries)." in find
     assert "10-minute timeout" in find
     assert find.index("`audiointake --version`") < find.index("`~/.local/bin/audiointake --version`")
 
