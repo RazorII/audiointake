@@ -40,10 +40,14 @@ import re
 import shutil
 import sys
 import unicodedata
+import urllib.error
 import urllib.request
 from pathlib import Path
 
-DATASET_COMMIT = "168de341b3db6859a9bac1c50a2ef5e3b47647e0"   # google/fleurs refs/convert/parquet, read 2026-11-17
+DATASET_COMMIT = "d5f215a493cfee7cb1c6cf53fca907904cd02f61"   # google/fleurs refs/convert/parquet, read 2026-12-13
+# Hugging Face retires old refs/convert/parquet commits (168de341 went 404 on 2026-12-10 with identical files),
+# so a 404 on the pin falls back to the branch's current commit. The size and SHA-256 pins below still decide.
+PARQUET_BRANCH_API = "https://huggingface.co/api/datasets/google/fleurs/revision/refs%2Fconvert%2Fparquet"
 PARQUET_URL = "https://huggingface.co/datasets/google/fleurs/resolve/{commit}/{lang}/test/0000.parquet"
 PARQUETS = {  # lang -> (bytes, sha256) of test/0000.parquet at DATASET_COMMIT (the only test shard of each)
     "de_de": (726207372, "3b40c214cabd603f1ddbf3da0499f7780975d6c56b75240f07a8990dbb7a6c07"),
@@ -120,13 +124,28 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+def open_parquet_url(lang: str):
+    """The pinned commit's file, or, if Hugging Face has retired that commit, the branch's current one."""
+    headers = {"User-Agent": "audiointake-bench"}
+    try:
+        return urllib.request.urlopen(urllib.request.Request(
+            PARQUET_URL.format(commit=DATASET_COMMIT, lang=lang), headers=headers), timeout=60)
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            raise
+    with urllib.request.urlopen(urllib.request.Request(PARQUET_BRANCH_API, headers=headers), timeout=60) as r:
+        commit = json.load(r)["sha"]
+    print(f"fleurs: pinned commit {DATASET_COMMIT[:8]} is gone; fetching {lang} from {commit[:8]} "
+          f"(checked against the SHA-256 pin). Update DATASET_COMMIT to {commit}.", file=sys.stderr)
+    return urllib.request.urlopen(urllib.request.Request(
+        PARQUET_URL.format(commit=commit, lang=lang), headers=headers), timeout=60)
+
+
 def fetch_parquet(lang: str, dest: Path) -> None:
     size, sha = PARQUETS[lang]
     part = dest.with_name(dest.name + ".part")
-    req = urllib.request.Request(PARQUET_URL.format(commit=DATASET_COMMIT, lang=lang),
-                                 headers={"User-Agent": "audiointake-bench"})
     h = hashlib.sha256()
-    with urllib.request.urlopen(req, timeout=60) as r, open(part, "wb") as f:
+    with open_parquet_url(lang) as r, open(part, "wb") as f:
         for b in iter(lambda: r.read(CHUNK), b""):
             f.write(b)
             h.update(b)
