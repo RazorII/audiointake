@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import stat
 from pathlib import Path
 
@@ -169,6 +170,26 @@ def test_enroll_from_a_transcript_label(fx, tmp_path, capsys):
     code, obj, _ = cli_json(capsys, "enroll", A, "--from", rid, "--label", "speaker_1")
     assert code == 5 and obj["record"]["error"]["code"] == "input_changed"
 
+
+
+def test_enroll_from_a_recording_with_a_default_apac_stream(fx, tmp_path, capsys, monkeypatch):
+    from audiointake import proc
+    seen: list[list[str]] = []
+    real = proc.run
+    monkeypatch.setattr(proc, "run", lambda cmd, *a, **kw: (seen.append([os.fspath(x) for x in cmd]),
+                                                           real(cmd, *a, **kw))[1])
+    a = audio(tmp_path / "Room 4.mp4", channels=[2, 2], streams=[{"codec": "alac", "default": False},
+                                                                  {"codec": "apple_apac", "default": True}])
+    code, obj, _ = cli_json(capsys, "transcribe", a)
+    rid = obj["records"][0]["id"]
+    del seen[:]
+    code, obj, _ = cli_json(capsys, "enroll", A, "--from", rid, "--label", "speaker_1")
+    assert code == 0, obj
+    assert obj["record"]["voice"]["sources"][0].startswith("Room 4.mp4 speaker_1 ")   # named for the recording
+    copies = [c for c in seen if "copy" in c]
+    assert len(copies) == 1 and copies[0][copies[0].index("-i") + 1] == str(a)
+    diar = [c for c in seen if c[-1].endswith(".16k.wav")]
+    assert diar and all(c[c.index("-i") + 1] == copies[0][-1] for c in diar)
 
 def test_enroll_from_a_label_with_too_little_speech(fx, tmp_path, capsys):
     a = audio(tmp_path / "x.m4a", enroll="little:3.0")

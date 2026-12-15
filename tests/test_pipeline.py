@@ -687,6 +687,41 @@ def test_apply_names_updates_names_and_keeps_numbers(fx, tmp_path, capsys):
             assert after[lab] == disp                                     # everyone else keeps their number
 
 
+
+
+def _apply_read_a_copy(argvs, a):
+    copies = _copies(argvs)
+    assert len(copies) == 1 and copies[0][copies[0].index("-map") + 1] == "0:a:0"
+    assert copies[0][copies[0].index("-i") + 1] == str(a)
+    diar = [c for c in argvs if c[-1].endswith(".16k.wav")]
+    assert diar and all(c[c.index("-i") + 1] == copies[0][-1] for c in diar)   # never the recording itself
+    assert list((platforms.cache_dir() / "work").iterdir()) == []
+
+
+def test_apply_speakers_reads_a_default_apac_stream_from_a_copy(monkeypatch, tmp_path, capsys, argvs):
+    fs = use_fakes(monkeypatch, tmp_path, fluidaudio=False)
+    a = audio(tmp_path / "Room 4.mp4", **APAC_DEFAULT)
+    first = run(capsys, a)[1][0]
+    assert [o["kind"] for o in first["offers"]] == ["speakers"]
+    fs.fluidaudio = True
+    del argvs[:]
+    code, obj, _ = cli_json(capsys, "apply", first["id"], "--choice", "speakers")
+    assert code == 0, obj
+    _apply_read_a_copy(argvs, a)
+
+
+def test_apply_names_reads_a_default_apac_stream_from_a_copy(fx, tmp_path, capsys, argvs):
+    a = audio(tmp_path / "Room 4.mp4", speakers=3, sentences=20, match={"speaker_1": B}, **APAC_DEFAULT)
+    run(capsys, a)
+    voiceprint(voices_dir(), B)
+    rec = run(capsys, a)[1][0]
+    assert codes(rec, "notes")[-1] == "voices_changed"
+    del argvs[:]
+    code, obj, _ = cli_json(capsys, "apply", rec["id"], "--choice", "names")
+    assert code == 0, obj
+    assert json.loads((tmp_path / "Room 4 (transcript).json").read_text())["displays"]["speaker_1"] == B
+    _apply_read_a_copy(argvs, a)
+
 def test_apply_after_the_record_expired(fx, tmp_path, capsys):
     a = audio(tmp_path / "x.m4a", ensemble={"hu_route": "no_pack", "hu_share": 0.4})
     first = run(capsys, a)[1][0]

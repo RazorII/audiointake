@@ -637,6 +637,14 @@ def _decode_source(path: Path, info: Mapping[str, Any], rt: Runtime, work: Path,
     raise errors.error_for("decode_failed", file=path.name)
 
 
+def _read_again(path: Path, rt: Runtime, work: Path, log: Callable[[str], None]) -> Path:
+    """The file a command that reads a transcribed recording again decodes (``apply --choice``, ``enroll --from``).
+    It is probed as ``transcribe`` probes it, so a recording whose default audio stream is Apple Positional Audio is
+    read through the same stream copy in ``work`` (``_decode_source``), and a copy that fails is ``decode_failed``."""
+    info = probe_mod.probe(path, rt.tools, env=rt.env, workdir=rt.work_root)
+    return _decode_source(path, info, rt, work, log)
+
+
 def _ensemble_problems(er: EnsembleResult, rec: dict[str, Any], o: Options) -> None:
     if not er.fill_ok:
         record.add(rec, problem("fill_failed"))
@@ -1220,7 +1228,7 @@ def apply_choice(ref: str, choice: str, *, overwrite: bool = False,
                 _save(rec, runlog)
                 return rec
             res.rttm_text, res.spk_count, res.runs, res.displays, res.speakers = None, None, None, {}, None
-            wav = _diarize(eng, path, res.stem, rt, work, runlog, res, rec)
+            wav = _diarize(eng, _read_again(path, rt, work, runlog), res.stem, rt, work, runlog, res, rec)
             names_map: dict[str, str] = {}
             if wav is not None and res.rttm_text and rt.voices_dir is not None and "campplus" in rt.models:
                 names_map = _match(wav, work / f"{res.stem}.diar.rttm", rt, work, res.stem, runlog, res, rec,
@@ -1231,7 +1239,7 @@ def apply_choice(ref: str, choice: str, *, overwrite: bool = False,
             labels = labels_in(res.rttm_text)
             before = set(voices.labels_named(res.speakers or {}))
             wav = argv.diar_wav_path(work, res.stem)
-            c = proc.run(argv.diar_wav(rt.tools.ffmpeg, path, wav), env=rt.env,
+            c = proc.run(argv.diar_wav(rt.tools.ffmpeg, _read_again(path, rt, work, runlog), wav), env=rt.env,
                          timeout=_timeout("ffmpeg", res.duration_s), allowed=_allowed(rt), stdout="discard")
             voice_names: dict[str, str] = {}
             res.speakers = None
@@ -1496,7 +1504,8 @@ def enroll_from(name: str, ref: str, label: str, *, lang: str | None, voices_dir
         stem = _stem_of(r)
         wav = argv.diar_wav_path(work, stem)
         dur = ((r.doc or {}).get("input") or {}).get("duration_s")
-        c = proc.run(argv.diar_wav(rt.tools.ffmpeg, path, wav), env=rt.env, timeout=_timeout("ffmpeg", dur),
+        src = _read_again(path, rt, work, lambda _line: None)
+        c = proc.run(argv.diar_wav(rt.tools.ffmpeg, src, wav), env=rt.env, timeout=_timeout("ffmpeg", dur),
                      allowed=_allowed(rt), stdout="discard")
         if not c.ok:
             raise errors.error_for("decode_failed", file=path.name)
