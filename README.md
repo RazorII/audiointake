@@ -149,7 +149,7 @@ The models are pinned, so these numbers stay true until a version that changes a
 
 Limits you can run into today, with what to do meanwhile, are in SUPPORT.md's [Known and planned](SUPPORT.md#known-and-planned).
 
-Nothing here has a date yet.
+Nothing here has a date yet. What the next release will hold is in [What's next](https://github.com/RazorII/audiointake/issues/2), updated whenever the plan changes.
 
 - A Norwegian pack. Norwegian speech comes out as Swedish today.
 - A warning when the speech isn't in a language audiointake reads.
