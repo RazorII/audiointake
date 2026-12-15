@@ -127,7 +127,8 @@ def _argv(libc, pid: int) -> list[str]:
 
 def child_kind(argv: list[str]) -> str:
     """What a process is, from its argv, without any path or argument: a module run with -m, a script's name, or the
-    executable's name (parakeet-mlx, mlx_whisper, audiointake.steps.thai, fluidaudiocli, ffmpeg, ...)."""
+    executable's name (audiointake.steps.parakeet_guard, mlx_whisper, audiointake.steps.thai, fluidaudiocli, ffmpeg,
+    ...)."""
     if not argv:
         return "?"
     b0 = os.path.basename(argv[0])

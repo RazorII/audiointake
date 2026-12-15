@@ -24,8 +24,10 @@ from pathlib import Path
 
 import pytest
 
-from models_support import (DENY_NETWORK, SANDBOX_EXEC, build_fixtures, check_route, enroll_probe, fleurs_refs,
-                            needs_apple_silicon, peak_by_kind, report, transcribe, transcript_text, words_of)
+from audiointake import argv
+from models_support import (DENY_NETWORK, SANDBOX_EXEC, build_fixtures, check_route, child_kind, enroll_probe,
+                            fleurs_refs, needs_apple_silicon, peak_by_kind, report, transcribe, transcript_text,
+                            words_of)
 
 pytestmark = pytest.mark.models
 # Every word audiointake itself can print (its source code's text), lower case: the privacy check never counts these.
@@ -113,8 +115,11 @@ def test_peak_footprint_of_every_model_child_recorded(models_env, pinned_audio, 
     fx = build_fixtures(pinned_audio, tmp_path / "fixtures")
     ami = pinned_audio("ami-es2004a-825-915")
     voices = enroll_probe(models_env, ami, tmp_path / "enroll")
+    # Parakeet's kind comes from argv.py's own command line, so the floor follows it when that command changes
+    # (it was the parakeet-mlx script until the stft guard made it `python -m audiointake.steps.parakeet_guard`).
+    parakeet = child_kind(argv.parakeet("/python", "/audio", "/model", "/out", "t"))
     routes = [  # route, input, flags, {kind of child: least plausible peak footprint}
-        ("core", fx / "gapfill-de.wav", ["--no-names"], {"parakeet-mlx": GiB // 2, "fluidaudiocli": 1}),
+        ("core", fx / "gapfill-de.wav", ["--no-names"], {parakeet: GiB // 2, "fluidaudiocli": 1}),
         ("vote", fx / "vote.wav", ["--no-names"], {"mlx_whisper": GiB}),
         ("thai_turns", fx / "turns.wav", ["--no-names"], {"audiointake.steps.thai": GiB}),
         ("speakers", ami, ["--voices", str(voices)], {"audiointake.steps.speaker_id": 1}),
