@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Known and planned
+    url: https://github.com/RazorII/audiointake/blob/main/SUPPORT.md#known-and-planned
+    about: What we already know about and what's planned. Check it before you write.
+  - name: Security or privacy problem
+    url: https://github.com/RazorII/audiointake/security/advisories/new
+    about: Report it privately, never in an issue. That includes transcript text or a voiceprint's name turning up in a record, a log or an error message.
+  - name: Question or idea
+    url: https://github.com/RazorII/audiointake/discussions/categories/q-a
+    about: Ask, or suggest something, in Discussions.

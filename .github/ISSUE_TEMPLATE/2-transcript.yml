@@ -1,0 +1,76 @@
+name: Wrong words or speakers
+description: A transcript came out, but words, the language or the speakers are wrong.
+title: "Transcript: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. Never paste a transcript or quote what someone said in a private recording: describe the mistake instead ("a place name came out as a common word", "two people under one label"). Quote words only from a recording anyone can get, such as an AMI meeting or a FLEURS sentence. No speaker names: say "speaker 2" or "the enrolled speaker". See [what never goes in an issue](https://github.com/RazorII/audiointake/blob/main/SUPPORT.md#what-never-goes-in-an-issue).
+
+        Known limits are in the README's [Known limits](https://github.com/RazorII/audiointake/blob/main/README.md#known-limits) and SUPPORT.md's [Known and planned](https://github.com/RazorII/audiointake/blob/main/SUPPORT.md#known-and-planned); they need no new issue unless one behaves differently from what's written there.
+  - type: input
+    id: version
+    attributes:
+      label: audiointake version
+      description: "`audiointake --version`"
+      placeholder: audiointake X.Y.Z
+    validations:
+      required: true
+  - type: input
+    id: language
+    attributes:
+      label: Language or languages spoken
+      description: And the `--lang` you gave, if any.
+      placeholder: German and English, no --lang
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of recording
+      options:
+        - phone or video call
+        - meeting in a room
+        - interview or conversation of two
+        - voice memo, one speaker
+        - lecture or talk
+        - something else
+    validations:
+      required: true
+  - type: input
+    id: length
+    attributes:
+      label: Length and number of speakers
+      placeholder: 40 minutes, 3 speakers
+  - type: dropdown
+    id: problem
+    attributes:
+      label: What's wrong
+      multiple: true
+      options:
+        - wrong words
+        - the speech was read as another language
+        - words under the wrong speaker
+        - too many or too few speakers
+        - a speaker named as someone else
+        - an enrolled speaker not named
+        - a passage missing
+        - a line repeated
+        - something else
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What you saw
+      description: Where in the recording (minutes), what kind of word or speaker went wrong, and the codes in the record's `warnings` and `offers`. For a public recording, say which one and quote freely.
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Before you submit
+      options:
+        - label: I read everything above as it will be posted. It quotes nothing said in a private recording and holds no speaker name, file name or path.
+          required: true

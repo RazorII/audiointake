@@ -1,0 +1,111 @@
+name: Bug report
+description: Something in audiointake is broken, from the install to a transcript or a voiceprint.
+title: "Bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. This issue is public, and an edit doesn't take anything back, so read [what never goes in an issue](https://github.com/RazorII/audiointake/blob/main/SUPPORT.md#what-never-goes-in-an-issue) before you paste: no recordings, no transcripts, no voiceprints, and no speaker names. A `--json` record holds file paths and the names of enrolled speakers, so replace those before you post one. Describe a recording by its kind instead ("a 40-minute video call, three speakers, German"). The title is public too.
+
+        A security or privacy problem, such as transcript text turning up in a record, a log or an error message, goes [privately](https://github.com/RazorII/audiointake/security/advisories/new), not here.
+
+        Before you write, check SUPPORT.md's [Known and planned](https://github.com/RazorII/audiointake/blob/main/SUPPORT.md#known-and-planned) and the README's [What's planned](https://github.com/RazorII/audiointake/blob/main/README.md#whats-planned): what's there is already on our list, so it needs no new issue unless it behaves differently from what's written there.
+  - type: input
+    id: version
+    attributes:
+      label: audiointake version
+      description: "`audiointake --version`. From a checkout, add the commit: `git rev-parse --short HEAD`."
+      placeholder: audiointake X.Y.Z
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      description: "`sw_vers -productVersion`"
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: Mac, chip and memory
+      description: |
+        `sysctl -n hw.model machdep.cpu.brand_string` and `echo "$(( $(sysctl -n hw.memsize) / 1073741824 )) GB"`.
+      placeholder: Mac14,2, Apple M2, 16 GB
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How you installed it
+      options:
+        - uv tool install of the release wheel, as the README says
+        - through the Claude Code plugin
+        - a checkout of the repository
+    validations:
+      required: true
+  - type: input
+    id: packs
+    attributes:
+      label: Language packs
+      description: "`audiointake packs list`"
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where it went wrong
+      multiple: true
+      options:
+        - install, setup or doctor
+        - transcribe (it stopped, failed or hung)
+        - speaker labels
+        - speaker names, enroll or voices
+        - apply, relabel or notes
+        - the Claude Code plugin
+        - uninstall
+        - something else
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: "What you ran, the exit code (`echo $?` straight after), and the codes in the record's `errors`, `warnings` and `offers`. Codes are safe to post; paths and names are not."
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: From a fresh state if you can. A recording anyone can get that shows the problem is best, such as an AMI meeting or a FLEURS sentence (say which one), because then we can run it ourselves.
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: audiointake doctor
+      description: |
+        What `audiointake doctor` prints. If you send `--json`, replace your home folder first: `audiointake doctor --json | sed -e "s|$HOME|~|g"`, then read it through.
+      render: text
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: What you already tried, and anything that changed just before (a macOS update, a new pack, a moved folder). No screenshots of transcripts or notes.
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Before you submit
+      options:
+        - label: I read everything above as it will be posted. It holds no recording, transcript or voiceprint, no speaker name, and none of my file names, folder names or paths.
+          required: true
