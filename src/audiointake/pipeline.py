@@ -630,7 +630,8 @@ def _decode_source(path: Path, info: Mapping[str, Any], rt: Runtime, work: Path,
     if n is None:
         return path
     copy = work / (name or AUDIO_COPY)
-    copy.parent.mkdir(exist_ok=True)
+    if name:
+        fsutil.private_dir(copy.parent)            # enroll's numbered folder for this clip, inside work
     c = proc.run(argv.audio_stream_copy(rt.tools.ffmpeg, path, n, copy), env=rt.env,
                  timeout=_timeout("ffmpeg", info.get("duration_s")), allowed=_allowed(rt), stdout="discard")
     if c.ok and copy.is_file() and copy.stat().st_size > 0:
