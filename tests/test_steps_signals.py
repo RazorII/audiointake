@@ -103,7 +103,7 @@ def test_the_thai_worker_takes_its_diarizer_with_it(tmp_path):
 
 def test_the_module_command_line_takes_its_recogniser_and_work_folder_with_it(tmp_path):
     root = tmp_path / "rig"
-    _sleeper(root / "bin" / "parakeet-mlx", tmp_path / "pid")
+    _sleeper(root / "bin" / "python", tmp_path / "pid")          # the recogniser runs as the tool Python (the guard)
     audio = tmp_path / "in.m4a"
     audio.write_bytes(b"x")
     tmpdir = tmp_path / "tmp"
@@ -116,7 +116,8 @@ def test_the_module_command_line_takes_its_recogniser_and_work_folder_with_it(tm
         import audiointake.setup
         root = Path({str(root)!r})
         rt = build.fake_runtime(root, ffprobe=False)
-        rt = dataclasses.replace(rt, models={{"ultra": Model("ultra", "parakeet-ultra-mlx", root / "m", "0" * 40)}})
+        rt = dataclasses.replace(rt, models={{"ultra": Model("ultra", "parakeet-ultra-mlx", root / "m", "0" * 40)}},
+                                 tools=dataclasses.replace(rt.tools, python=root / "bin" / "python"))
         mod = types.ModuleType("audiointake.setup.runtime")
         mod.resolve = lambda **kw: (rt, [])
         sys.modules["audiointake.setup.runtime"] = mod

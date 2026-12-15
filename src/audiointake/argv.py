@@ -22,6 +22,7 @@ LOUDNORM = "loudnorm=I=-16:TP=-1.5:LRA=11"
 DIAR_VARIANT = "offline"
 DIAR_THRESHOLD = "0.4"
 DIAR_WAV_SUFFIX = ".16k.wav"     # the diarizer names each RTTM line after the wav's stem: <stem>.16k
+PARAKEET_GUARD = "audiointake.steps.parakeet_guard"   # parakeet-mlx's command line with its stft fixed
 
 
 def _abs(p: PathLike, what: str) -> str:
@@ -109,6 +110,17 @@ def audio_stream_copy(ffmpeg: PathLike, audio: PathLike, stream: int, out: PathL
     return [_abs(ffmpeg, "ffmpeg"), "-nostdin", "-y", "-v", "error", "-i", _abs(audio, "audio"),
             "-map", f"0:a:{stream}", "-c", "copy", "-map_metadata", "-1", "-map_chapters", "-1", "-f", "matroska",
             _abs(out, "out")]
+
+
+def parakeet(python: PathLike, audio: PathLike, model: PathLike, outdir: PathLike, template: str) -> list[str]:
+    """parakeet-mlx on one file, JSON out, a fixed output name, through ``steps/parakeet_guard.py`` (its stft
+    never reads past the audio): the tool environment's Python, isolated, with no bytecode and in UTF-8 mode, as
+    the run environment's ``PYTHONUTF8`` gave parakeet-mlx's own script."""
+    if not template or "/" in template or "\x00" in template:
+        raise ValueError(f"template must be a plain file name: {template!r}")
+    return [_abs(python, "python"), "-I", "-B", "-X", "utf8", "-m", PARAKEET_GUARD, _abs(audio, "audio"),
+            "--model", _abs(model, "model"), "--output-format", "json", "--output-dir", _abs(outdir, "outdir"),
+            "--output-template", template]
 
 
 def diarize(fluidaudiocli: PathLike, wav: PathLike, rttm: PathLike, *, models: PathLike) -> list[str]:

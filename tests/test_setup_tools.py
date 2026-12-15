@@ -182,7 +182,7 @@ def test_smoke_commands_run_the_programs_a_run_uses(kind, tmp_path):
     cmd, expect = smoke._command(kind, tmp_path / "m", tmp_path / "t.wav", tmp_path, tmp_path / "bin")
     assert expect == tmp_path / "smoke.json"
     if kind == "parakeet":
-        assert cmd[0].endswith("parakeet-mlx") and "--model" in cmd
+        assert cmd[1:7] == ["-I", "-B", "-X", "utf8", "-m", "audiointake.steps.parakeet_guard"] and "--model" in cmd
     elif kind == "campplus":
         assert cmd[1:5] == ["-I", "-B", "-m", "audiointake.setup.smoke"]
     else:

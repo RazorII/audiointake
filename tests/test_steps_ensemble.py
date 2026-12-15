@@ -32,15 +32,10 @@ def record(folder, name):
         f.write(json.dumps({"argv": sys.argv[1:], "env": dict(os.environ)}) + "\n")
 '''
 
-FAKE_PARAKEET = RECORDER + r'''
-a = sys.argv[1:]
-model, d, t = a[a.index("--model") + 1], a[a.index("--output-dir") + 1], a[a.index("--output-template") + 1]
-record(model, "calls.jsonl")
-if os.path.exists(os.path.join(model, "fail")):
-    sys.exit(1)
-os.makedirs(d, exist_ok=True)
-with open(os.path.join(model, "result.json"), encoding="utf-8") as src, open(os.path.join(d, t + ".json"), "w", encoding="utf-8") as dst:
-    dst.write(src.read())
+FAKE_PARAKEET = r'''
+import sys
+print("parakeet-mlx ran without the stft guard", file=sys.stderr)
+sys.exit(9)
 '''
 
 FAKE_WHISPER = RECORDER + r'''
@@ -70,8 +65,19 @@ with open(os.path.join(here, "template.wav"), "rb") as src, open(sys.argv[-1], "
 
 FAKE_PYTHON = RECORDER + r'''
 here = os.path.dirname(os.path.abspath(__file__))
-record(here, "thai-calls.jsonl")
 a = sys.argv[1:]
+GUARD = ["-I", "-B", "-X", "utf8", "-m", "audiointake.steps.parakeet_guard"]
+if a[:len(GUARD)] == GUARD:                              # parakeet-mlx, through the stft guard
+    p = a[len(GUARD):]
+    model, d, t = p[p.index("--model") + 1], p[p.index("--output-dir") + 1], p[p.index("--output-template") + 1]
+    record(model, "calls.jsonl")
+    if os.path.exists(os.path.join(model, "fail")):
+        sys.exit(1)
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(model, "result.json"), encoding="utf-8") as src, open(os.path.join(d, t + ".json"), "w", encoding="utf-8") as dst:
+        dst.write(src.read())
+    sys.exit(0)
+record(here, "thai-calls.jsonl")
 assert a[:5] == ["-I", "-B", "-m", "audiointake.steps.thai", "run"], a
 out = a[8]
 res = os.path.join(here, "thai-result.json")
@@ -360,7 +366,7 @@ def test_children_timeouts_follow_the_duration(rig, monkeypatch):
     real = proc.run
 
     def spy(argv, **kw):
-        seen.append((Path(argv[0]).name, kw["timeout"]))
+        seen.append((argv[argv.index("-m") + 1] if "-m" in argv else Path(argv[0]).name, kw["timeout"]))
         return real(argv, **kw)
     monkeypatch.setattr(proc, "run", spy)
     rig.result("ultra", "asr-g1a.json"); rig.result("v3", "asr-g1b.json")
@@ -368,7 +374,8 @@ def test_children_timeouts_follow_the_duration(rig, monkeypatch):
                                                        encoding="utf-8")
     rt = rig.runtime(keys=("ultra", "v3", "whisper"), routes={"thai_screen"})
     rig.run(rt, duration_s=1000.0)
-    assert dict(seen) == {"parakeet-mlx": 3000.0, "ffmpeg": 250.0, "python": 3000.0}
+    assert dict(seen) == {"audiointake.steps.parakeet_guard": 3000.0, "ffmpeg": 250.0,
+                          "audiointake.steps.thai": 3000.0}
     seen.clear()
     rig.run(rt)
     assert {t for _, t in seen} == {ensemble.NO_DURATION_TIMEOUT}

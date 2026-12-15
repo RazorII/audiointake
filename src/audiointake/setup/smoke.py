@@ -35,8 +35,7 @@ def wav_header(n_bytes: int, *, rate: int = 16000, channels: int = 1, bits: int 
 
 def _command(kind: str, model: Path, wav: Path, out: Path, scripts: Path) -> tuple[list[str], Path]:
     if kind == "parakeet":
-        return ([str(scripts / "parakeet-mlx"), str(wav), "--model", str(model), "--output-format", "json",
-                 "--output-dir", str(out), "--output-template", "smoke"], out / "smoke.json")
+        return (argv.parakeet(sys.executable, wav, model, out, "smoke"), out / "smoke.json")   # as a run reads it
     if kind in ("whisper", "whisper_lid", "typhoon"):
         lang = "th" if kind == "typhoon" else "hu"
         return ([str(scripts / "mlx_whisper"), str(wav), "--model", str(model), "--language", lang,

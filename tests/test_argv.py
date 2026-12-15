@@ -78,6 +78,18 @@ def test_ffmpeg_info():
     assert argv.ffmpeg_info(FF, AUDIO) == [FF, "-hide_banner", "-nostdin", "-i", AUDIO]
 
 
+def test_parakeet_runs_through_the_stft_guard():
+    assert argv.parakeet("/t/python", WAV, "/m/ultra", "/w/tmp", "primary") == [
+        "/t/python", "-I", "-B", "-X", "utf8", "-m", "audiointake.steps.parakeet_guard", WAV, "--model", "/m/ultra",
+        "--output-format", "json", "--output-dir", "/w/tmp", "--output-template", "primary"]
+
+
+@pytest.mark.parametrize("bad", ["", "a/b", "a\x00b"])
+def test_parakeet_template_is_a_plain_name(bad):
+    with pytest.raises(ValueError):
+        argv.parakeet("/t/python", WAV, "/m/ultra", "/w/tmp", bad)
+
+
 def test_diarize():
     assert argv.diarize(FA, WAV, "/w/a.diar.rttm", models="/m/nemotron") == [
         FA, "nemotron3-diarize", WAV, "--variant", "offline", "--threshold", "0.4", "--output", "/w/a.diar.rttm",

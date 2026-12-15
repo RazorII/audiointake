@@ -85,7 +85,7 @@ PLANNED = {f"audiointake.{m}" for m in (
     "steps steps.ensemble steps.thai steps.speaker_id steps.merge_speakers steps.slim_asr steps.rttm "
     "setup setup.manifest setup.store setup.download setup.convert setup.fluidaudio setup.swiftpm "
     "setup.smoke setup.runtime setup.ffmpeg").split()}
-MLX_CHECKED = ("audiointake.steps.thai", "audiointake.setup.convert")
+MLX_CHECKED = ("audiointake.steps.thai", "audiointake.setup.convert", "audiointake.steps.parakeet_guard")
 
 # Built so that this file doesn't hold the strings it looks for.
 HOME_MAC = "/" + "Users/"

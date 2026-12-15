@@ -369,10 +369,9 @@ def thai(base, thai_json, out, *, log: Log = _stderr):
 
 # --- transcribe (the single entry point) ---------------------------------------------------
 
-def parakeet_argv(cli, audio, model_path, outdir, name) -> list[str]:
-    """parakeet-mlx on one file, JSON out, a fixed output name."""
-    return [os.fspath(cli), os.fspath(audio), "--model", os.fspath(model_path), "--output-format", "json",
-            "--output-dir", os.fspath(outdir), "--output-template", name]
+def parakeet_argv(python, audio, model_path, outdir, name) -> list[str]:
+    """parakeet-mlx on one file, JSON out, a fixed output name, through the stft guard (``argv.parakeet``)."""
+    return A.parakeet(python, audio, model_path, outdir, name)
 
 
 def whisper_vote_argv(cli, wav, model_path, language, outdir) -> list[str]:
@@ -442,7 +441,7 @@ def transcribe(audio: Path, outdir: Path, template: str, fmt: str, rt: Runtime, 
     summary = ThaiSummary(False)
     with tempfile.TemporaryDirectory(prefix="asr-ensemble.", dir=out) as tmp:
         def asr(m, name):
-            r = proc.run(parakeet_argv(rt.tools.parakeet_cli, audio, m.path, tmp, name), env=rt.env,
+            r = proc.run(parakeet_argv(rt.tools.python, audio, m.path, tmp, name), env=rt.env,
                          timeout=timeout("parakeet"), allowed=allowed, stdout="discard")
             j = Path(tmp) / f"{name}.json"
             if r.ok and j.exists():
