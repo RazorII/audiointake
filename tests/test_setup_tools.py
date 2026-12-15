@@ -133,7 +133,7 @@ def test_the_fallback_is_linked_only_when_its_pin_matches(tmp_path, monkeypatch)
 
 
 def test_the_fallback_pin_is_the_wheel_check():
-    assert (ffm.FALLBACK_VERSION, ffm.FALLBACK_NAME, ffm.FALLBACK_SIZE) == ("0.8.1", "ffmpeg-macos-aarch64-v9.0",
+    assert (ffm.FALLBACK_VERSION, ffm.FALLBACK_NAME, ffm.FALLBACK_SIZE) == ("0.8.2", "ffmpeg-macos-aarch64-v9.0",
                                                                              52_070_376)
     assert ffm.FALLBACK_SHA256.startswith("591260c9")
 

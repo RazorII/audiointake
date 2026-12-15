@@ -17,7 +17,7 @@ from pathlib import Path
 from .. import platforms, proc
 
 FALLBACK_PACKAGE = "imageio_ffmpeg"
-FALLBACK_VERSION = "0.8.1"
+FALLBACK_VERSION = "0.8.2"
 FALLBACK_NAME = "ffmpeg-macos-aarch64-v9.0"
 FALLBACK_SIZE = 52_070_376
 FALLBACK_SHA256 = "591260c945d0eef150e3bf82b0ef988bd36a9cecc18ff05d6679617159f0a95e"
