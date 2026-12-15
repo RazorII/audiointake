@@ -42,7 +42,8 @@ primary model fails, ffmpeg first decodes the recording to nowhere (`argv.decode
 error): if that fails too, the code is `decode_failed` instead. `audio` is the recording itself, except when
 ffmpeg's own choice of its audio stream is Apple Positional Audio, which ffmpeg can't decode, and another audio
 stream isn't: the pipeline then passes a copy of that other stream (`argv.audio_stream_copy`, no re-encoding), and
-the diarizer's wav is made from the same copy.
+the diarizer's wav is made from the same copy. `apply --choice` and `enroll` read such a recording the same
+way; `enroll`'s copy of a clip keeps the clip's file name, in a numbered folder of its own.
 
 - **Gap fill.** Ultra's text is kept; v3's words are inserted only where Ultra has nothing, at a mean confidence of
   at least 0.5, each filled run as its own sentence so the diarizer labels it by who spoke at that moment.

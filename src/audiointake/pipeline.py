@@ -617,15 +617,20 @@ def _steps(path: Path, stem: str, sha: str, info: Mapping[str, Any], o: Options,
     return res
 
 
-def _decode_source(path: Path, info: Mapping[str, Any], rt: Runtime, work: Path, log: Callable[[str], None]) -> Path:
+def _decode_source(path: Path, info: Mapping[str, Any], rt: Runtime, work: Path, log: Callable[[str], None],
+                   name: str | None = None) -> Path:
     """The file the steps decode: ``path`` itself, unless the probe gave a ``decode_stream`` (ffmpeg's own choice of
     audio stream is one it can't decode). Then that audio stream is copied as it is, without re-encoding, into
     ``work`` (``argv.audio_stream_copy``) and the copy is returned; a copy that fails or comes out empty is
-    ``decode_failed`` for the recording."""
+    ``decode_failed`` for the recording. ``name`` names the copy instead of ``AUDIO_COPY``: ``enroll``'s clips keep
+    their own file names in ``work``'s numbered folders, since the engine names each clip by its file name in
+    messages and voiceprint sources. ffmpeg reads the copy by its content, whatever its name says (checked with the
+    bundled ffmpeg on 2026-12-15: a Matroska copy named ``.mp4`` opens as Matroska)."""
     n = info.get("decode_stream")
     if n is None:
         return path
-    copy = work / AUDIO_COPY
+    copy = work / (name or AUDIO_COPY)
+    copy.parent.mkdir(exist_ok=True)
     c = proc.run(argv.audio_stream_copy(rt.tools.ffmpeg, path, n, copy), env=rt.env,
                  timeout=_timeout("ffmpeg", info.get("duration_s")), allowed=_allowed(rt), stdout="discard")
     if c.ok and copy.is_file() and copy.stat().st_size > 0:
@@ -1448,19 +1453,25 @@ def enroll_clips(name: str, clips: Sequence[str | os.PathLike[str]], *, lang: st
     rec = _enroll_record(name, [p.name for p in paths])
     work: Path | None = None
     try:
+        infos = []
         for p in paths:
             check_input(p)
-            if not probe_mod.probe(p, rt.tools, env=rt.env, workdir=rt.work_root)["has_audio"]:
+            info = probe_mod.probe(p, rt.tools, env=rt.env, workdir=rt.work_root)
+            if not info["has_audio"]:
                 raise UsageError("unsupported_input", file=p.name)
+            infos.append(info)
         folder = voices.ensure_folder(voices_dir)
         _enroll_guard(folder, name, rt)
         eng = engine()
         model = _campplus(rt)
         work = _work(rt, "enroll")
         kw = _with_kw(eng.enroll_clips, work_dir=work)
+        # a clip whose default audio stream is Apple Positional Audio is read from a copy, as transcribe reads it
+        reads = [_decode_source(p, info, rt, work / f"{i:03d}", lambda _line: None, name=p.name)
+                 for i, (p, info) in enumerate(zip(paths, infos), 1)]
 
         def call() -> Any:
-            return eng.enroll_clips(name, paths, lang.upper() if lang else None, folder, model, rt.tools.ffmpeg,
+            return eng.enroll_clips(name, reads, lang.upper() if lang else None, folder, model, rt.tools.ffmpeg,
                                     rt.env, force, **kw)
 
         def refusal(exc: Exception) -> list[Problem]:

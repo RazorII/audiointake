@@ -126,6 +126,25 @@ def test_enroll_clips_saves_and_says_how_to_remove(fx, tmp_path, capsys):
     assert obj["saved"].startswith("Saved.")
 
 
+
+def test_enroll_clips_read_a_default_apac_stream_from_a_copy(fx, tmp_path, capsys, monkeypatch):
+    from audiointake import proc
+    seen: list[list[str]] = []
+    real = proc.run
+    monkeypatch.setattr(proc, "run", lambda cmd, *a, **kw: (seen.append([os.fspath(x) for x in cmd]),
+                                                           real(cmd, *a, **kw))[1])
+    plain = audio(tmp_path / "reading.m4a")
+    a = audio(tmp_path / "Room 4.mp4", channels=[2, 2], streams=[{"codec": "alac", "default": False},
+                                                                  {"codec": "apple_apac", "default": True}])
+    code, obj, _ = cli_json(capsys, "enroll", A, plain, a)
+    assert code == 0, obj
+    copies = [c for c in seen if "copy" in c]
+    assert len(copies) == 1 and copies[0][copies[0].index("-i") + 1] == str(a)
+    copy = Path(copies[0][-1])
+    assert copy.name == "Room 4.mp4" and copy.parent.name == "002" and copy != a   # the clip's own name, its own folder
+    assert not any(c[c.index("-i") + 1] == str(a) for c in seen if "-i" in c and c is not copies[0]
+                   and "-show_entries" not in c and "-hide_banner" not in c)     # nothing else decodes the clip itself
+
 REFUSALS = [("two_voices", "two_voices"), ("mixed_voices", "mixed_voices"),
             ("matches_someone_else", "matches_someone_else"), ("not_matching_print", "not_matching_print"),
             ("two_voices,not_matching_print", "not_matching_print"),
