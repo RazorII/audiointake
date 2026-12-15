@@ -47,10 +47,10 @@ mkdir -p ~/.local/bin && curl -fsSL -o ~/.local/bin/audiointake-0.1.4-py3-none-a
 
 If none of the three works, run the same command without `--force`. Either way, say so in one line first: "Installing audiointake 0.1.4 with uv into ~/.local (about 1.2 GB with its Python libraries)." Give the command a 10-minute timeout, and run it once more if it times out: uv can sit on a slow download without giving up. A wheel that doesn't match the fingerprint is deleted before anything is installed. The wheel needs no git, so a Mac without Apple's developer tools installs it too.
 
-**No uv** (neither `uv` nor `~/.local/bin/uv` runs): install uv 0.13.5 from its GitHub release, checked against its pinned SHA-256, into `~/.local/bin`, and say so in one line ("Installing uv, the tool audiointake is installed with, into ~/.local/bin."):
+**No uv** (neither `uv` nor `~/.local/bin/uv` runs): install uv 0.13.15 from its GitHub release, checked against its pinned SHA-256, into `~/.local/bin`, and say so in one line ("Installing uv, the tool audiointake is installed with, into ~/.local/bin."):
 
 ```
-mkdir -p ~/.local/bin && curl -fsSL -o ~/.local/bin/uv-aarch64-apple-darwin.tar.gz https://github.com/astral-sh/uv/releases/download/0.13.5/uv-aarch64-apple-darwin.tar.gz && echo "743f85035a1996ecb350659e01cd9faea9709829be09b1b4b03c73eaf3c9cd73  $HOME/.local/bin/uv-aarch64-apple-darwin.tar.gz" | shasum -a 256 -c - && tar -xzf ~/.local/bin/uv-aarch64-apple-darwin.tar.gz -C ~/.local/bin --strip-components 1 uv-aarch64-apple-darwin/uv uv-aarch64-apple-darwin/uvx && rm ~/.local/bin/uv-aarch64-apple-darwin.tar.gz || { rm -f ~/.local/bin/uv-aarch64-apple-darwin.tar.gz; echo "uv wasn't installed"; false; }
+mkdir -p ~/.local/bin && curl -fsSL -o ~/.local/bin/uv-aarch64-apple-darwin.tar.gz https://github.com/astral-sh/uv/releases/download/0.13.15/uv-aarch64-apple-darwin.tar.gz && echo "fd5de59c5e2bb987ee79ecfc4176973a0ad0befa8a8833e2dbf09a17678a6c21  $HOME/.local/bin/uv-aarch64-apple-darwin.tar.gz" | shasum -a 256 -c - && tar -xzf ~/.local/bin/uv-aarch64-apple-darwin.tar.gz -C ~/.local/bin --strip-components 1 uv-aarch64-apple-darwin/uv uv-aarch64-apple-darwin/uvx && rm ~/.local/bin/uv-aarch64-apple-darwin.tar.gz || { rm -f ~/.local/bin/uv-aarch64-apple-darwin.tar.gz; echo "uv wasn't installed"; false; }
 ```
 
 A download that doesn't match the fingerprint is deleted before anything is unpacked. Then use `~/.local/bin/uv` for the install above. Never install uv any other way, and never pipe a download into a shell.

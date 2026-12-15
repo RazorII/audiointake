@@ -33,11 +33,11 @@ jobs:
           python-version: "3.12"
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
-          version: "0.13.5"   # the uv the plugin's skill installs
+          version: "0.13.15"   # the uv the plugin's skill installs
       - name: Environment
         run: |
           uv venv --python 3.12 "$RUNNER_TEMP/probe"
-          uv pip install --python "$RUNNER_TEMP/probe/bin/python" "mlx==0.32.3" "coremltools==9.0" "numpy==2.5.3"
+          uv pip install --python "$RUNNER_TEMP/probe/bin/python" "mlx==0.32.5" "coremltools==9.0" "numpy==2.5.5"
       - name: MLX and Core ML
         run: |
           "$RUNNER_TEMP/probe/bin/python" - <<'PY'
