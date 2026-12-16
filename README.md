@@ -40,7 +40,7 @@ uv tool install --python 3.14 https://github.com/RazorII/audiointake/releases/do
 audiointake setup
 ```
 
-The install needs no git: uv fetches the wheel attached to the release. The release page lists the wheel's SHA-256, and the Claude plugin checks its download against it before installing. `audiointake setup` checks the Mac, downloads the core models, builds the speaker program and transcribes 30 seconds of a public test recording to prove it all works. `audiointake setup --plan` says first what it would download and how long that takes, and writes nothing. To update later, run the install line for the new version with `--force` (`uv tool upgrade` keeps the old version's pin).
+The install needs no git: uv fetches the wheel attached to the release. The release can't be changed once it's published, and its page lists the wheel's SHA-256 if you want to check your download. `audiointake setup` checks the Mac, downloads the core models, builds the speaker program and transcribes 30 seconds of a public test recording to prove it all works. `audiointake setup --plan` says first what it would download and how long that takes, and writes nothing. To update later, run the install line for the new version with `--force` (`uv tool upgrade` keeps the old version's pin).
 
 If the shell says `audiointake` isn't found, uv put it in `~/.local/bin`, which isn't on your PATH yet: `uv tool update-shell` fixes that.
 
@@ -168,7 +168,7 @@ claude plugin marketplace add RazorII/claude-plugins
 claude plugin install audiointake@razorii
 ```
 
-The plugin installs audiointake on first use if it isn't there yet, pinned to the release the plugin belongs to. What it runs and downloads is listed in [claude-plugin/README.md](claude-plugin/README.md).
+Install audiointake first, as in [Install](#install): the plugin doesn't install it, and if it's missing, Claude points you back there. What the plugin runs and downloads is listed in [claude-plugin/README.md](claude-plugin/README.md).
 
 ## Development
 

@@ -9,6 +9,7 @@ The core models read English, Spanish, German and 22 more European languages, an
 ## Requirements
 
 - Claude Code on a Mac with Apple silicon (M1 or later) and macOS 14 Sonoma or newer, used on the Mac or from your phone through Remote Control. It doesn't run in claude.ai's cloud sandbox, on an Intel Mac, on Windows or on Linux, because the speech models run on the Mac's own GPU.
+- audiointake 0.1.4 or newer, installed as [its README says](https://github.com/RazorII/audiointake#install). The plugin doesn't install it.
 - Nothing else to install for audio: audiointake brings its own ffmpeg, and uses one you already have (Homebrew's, say) first.
 - About 4.1 GB of downloads the first time, for the core models, which keep about 4.0 GB on disk; about 1.2 GB more for audiointake's Python libraries. The Hungarian pack adds about 3.1 GB. The Thai pack downloads about 6.2 GB (9.3 GB without the Hungarian pack) and keeps about 3.1 GB of it (6.2 GB without the Hungarian pack).
 - Apple's Command Line Tools for speaker labels: a small program is built on your Mac the first time. Without them you still get transcripts, without speaker labels, until they're installed.
@@ -16,15 +17,15 @@ The core models read English, Spanish, German and 22 more European languages, an
 ## What the plugin runs, installs and connects to
 
 - **The plugin is one skill**: a guide that tells Claude how to use the `audiointake` command. It has no hooks, no MCP servers and no background processes.
-- **It runs one command, `audiointake`**, MIT licensed, source at [github.com/RazorII/audiointake](https://github.com/RazorII/audiointake). If it isn't installed, Claude downloads the wheel of the release this plugin belongs to from that release on GitHub, checks it against the SHA-256 written into the skill, `befd0503043933a1b4996a9925cd1f941535ae2d8002726b3e5bd3bb073b1786`, and installs it with uv. A wheel that doesn't match is deleted before anything is installed. The command: `mkdir -p ~/.local/bin && curl -fsSL -o ~/.local/bin/audiointake-0.1.4-py3-none-any.whl https://github.com/RazorII/audiointake/releases/download/v0.1.4/audiointake-0.1.4-py3-none-any.whl && echo "befd0503043933a1b4996a9925cd1f941535ae2d8002726b3e5bd3bb073b1786  $HOME/.local/bin/audiointake-0.1.4-py3-none-any.whl" | shasum -a 256 -c - && uv tool install --force --python 3.14 ~/.local/bin/audiointake-0.1.4-py3-none-any.whl && rm ~/.local/bin/audiointake-0.1.4-py3-none-any.whl || { rm -f ~/.local/bin/audiointake-0.1.4-py3-none-any.whl; echo "audiointake wasn't installed"; false; }`. If uv itself is missing, Claude first installs uv 0.13.15 from its GitHub release, checked the same way against a SHA-256 fingerprint written into the skill. Both go into `~/.local` (uv keeps its download cache in `~/.cache/uv`). Claude says so in one line before it does either.
+- **It runs one command, `audiointake`**, MIT licensed, source at [github.com/RazorII/audiointake](https://github.com/RazorII/audiointake). The plugin doesn't install it: if it's missing, Claude tells you and points you to the install steps in audiointake's README.
 - **It may start Apple's installer for the Command Line Tools** (`xcode-select --install`) when speaker labels need them. That opens Apple's own window on your Mac; you install or cancel there.
 - **For a recording that's in iCloud Drive but not on your Mac yet**, Claude runs `brctl download` on that one file, so macOS fetches it from your iCloud Drive like Finder's Download Now.
 - **Transcribing never goes online.** The models run on your Mac from files already downloaded, and `audiointake transcribe` makes no network connection at all.
 - **To write notes, Claude reads the transcript**, so its text goes to Anthropic as part of your conversation. Say "just transcribe" and Claude won't open it. Even then, Claude sees what the command prints: file names, how long each recording is, and the names of speakers it recognised.
 - **It connects to these hosts and no others**, only while installing, setting up, or adding a language pack you asked for:
-  - `github.com`, and `objects.githubusercontent.com` and `release-assets.githubusercontent.com`, where GitHub serves its files from: the audiointake wheel, uv, the speaker program's source (FluidAudio) and the prebuilt library it links.
-  - `pypi.org` and `files.pythonhosted.org`: the Python libraries audiointake needs, installed once by uv.
-  - `releases.astral.sh`: Python 3.14 itself, when the Mac has none and uv fetches it (from Astral's mirror; only if that fails, from GitHub).
+  - `github.com`, and `objects.githubusercontent.com` and `release-assets.githubusercontent.com`, where GitHub serves its files from: where audiointake is installed from, the speaker program's source (FluidAudio) and the prebuilt library it links.
+  - `pypi.org` and `files.pythonhosted.org`: the Python libraries audiointake needs, when you install audiointake with uv.
+  - `releases.astral.sh`: Python 3.14 itself, when the Mac has none and uv fetches it while you install audiointake (from Astral's mirror; only if that fails, from GitHub).
   - `huggingface.co` and its download hosts under `hf.co`: the speech, language, diarization and speaker-recognition models.
   - `groups.inf.ed.ac.uk`: 30 seconds of a public test recording from the AMI Meeting Corpus, fetched once during setup to check that everything works.
 

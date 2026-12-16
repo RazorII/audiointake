@@ -13,4 +13,4 @@ audiointake runs on your own Mac and sends nothing anywhere (see [PRIVACY.md](PR
 - **An overwritten file**: audiointake replacing a file it didn't write, or one changed since it wrote it, without `--overwrite`.
 - **A file name or record field that ends up inside a command** the Claude skill builds. Acting on an offer is meant to be built from record ids, label ids and the user's own words only.
 
-Fixes go out as a new release. Each release attaches one file, the wheel `audiointake-X.Y.Z-py3-none-any.whl`, and the wheel's SHA-256 is written into the plugin's skill before the release is cut, so the skill installs that wheel only when its download matches. A published release is never edited: GitHub's immutable releases lock its tag and the wheel attached to it, so a fix is always the next version, and the plugin's skill installs that version.
+Fixes go out as a new release. Each release attaches one file, the wheel `audiointake-X.Y.Z-py3-none-any.whl`, and the release page lists its SHA-256. A published release is never edited: GitHub's immutable releases lock its tag and the wheel attached to it, so a fix is always the next version.

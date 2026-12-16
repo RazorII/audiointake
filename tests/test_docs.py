@@ -11,7 +11,7 @@
 * **Every code is explained** in SKILL.md and docs/decision-record.md, each in backticks; in SKILL.md each error
   under the heading of its exit, and the warnings, notes and offers under theirs. SKILL.md relays every offer in
   core's words: ``errors.OFFERS``' templates appear in it verbatim, and so do the messages it gives before
-  anything is installed (``platform_not_apple_silicon``, ``macos_too_old``).
+  anything else (``platform_not_apple_silicon``, ``macos_too_old``).
 * **Consent, word for word**: the skill's line before an enroll and its line after one, and the
   README's first-screen paragraph on voiceprints. The README's first screen, before its first ``##`` heading,
   says what stays on the Mac, what Claude sees, that voiceprints are biometric data, and that it records nothing.
@@ -486,10 +486,12 @@ def test_the_skill_relays_cores_rendered_words():
     assert "Fill `{" not in skill, "the record already carries core's words, filled in"
 
 
-def test_the_skill_announces_installing_audiointake_and_gives_it_a_timeout():
+def test_the_skill_finds_audiointake_and_points_to_the_readme_to_install_it():
+    # The plugin installs nothing (tests/test_plugin_folder.py): a missing or old audiointake is the user's to install.
     find = _flat(titled_section(_read(SKILL), "2. Find audiointake"))
-    assert "Installing audiointake 0.1.4 with uv into ~/.local (about 1.2 GB with its Python libraries)." in find
-    assert "10-minute timeout" in find
+    assert "This plugin doesn't install audiointake." in find
+    assert "point them to the install steps at https://github.com/RazorII/audiointake#install, and stop." in find
+    assert "Installing audiointake" not in find
     assert find.index("`audiointake --version`") < find.index("`~/.local/bin/audiointake --version`")
 
 

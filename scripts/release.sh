@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
 # Tag an audiointake release, push it, publish it as an immutable GitHub release with its wheel, and prove it.
 #
-# The plugin's skill installs audiointake from the wheel attached to this version's GitHub release,
-# and checks the download against a SHA-256 written into the skill before uv installs it. So a
-# release ships exactly one asset, audiointake-X.Y.Z-py3-none-any.whl, and that file must be the
-# wheel the skill pins: a release without it, or with any other file under that name, breaks every
-# new install. The pin is written before the release exists (tools/pin_wheel.py --write, committed
-# on its own), because the build backend is pinned exactly and one commit builds the same wheel byte
-# for byte. `git push --follow-tags` skips lightweight tags, so a tag can stay local without anyone
+# audiointake is installed from the wheel attached to this version's GitHub release: the release
+# attaches the wheel built from the tagged commit, and the release page lists its SHA-256. So a
+# release ships exactly one asset, audiointake-X.Y.Z-py3-none-any.whl: a release without it, or with
+# any other file under that name, breaks every new install. The build backend is pinned exactly, so
+# one commit builds the same wheel byte for byte, and immutable releases lock the wheel once it's
+# published. `git push --follow-tags` skips lightweight tags, so a tag can stay local without anyone
 # noticing.
 #
 # Before anything is tagged this script refuses unless:
@@ -24,23 +23,23 @@
 #     skipped, including the run with the network denied;
 #   - Gate 3: GitHub's immutable releases are on for the repo, so a published release, its tag and
 #     its wheel can never change;
-#   - Gate 4: the wheel built from HEAD (tools/pin_wheel.py --check, which builds it from a clean
-#     export of HEAD) is the one the skill and the plugin README pin: its SHA-256 is hashed again
-#     here, from the very file this script uploads, and compared with both pins;
+#   - Gate 4: the wheel builds from HEAD (tools/build_wheel.py, which builds it from a clean export
+#     of HEAD) under this version's name; that build, the very file this script uploads, is the
+#     wheel the release attaches, at the SHA-256 the release page lists;
 #   - Gate 5: the release scan (RELEASE_SCAN) finds nothing in that wheel.
 # Then it makes the annotated tag (a rerun accepts this release's own annotated tag at HEAD), checks
 # the tagger like the commits, pushes the branch and the tag in one --atomic push, and checks the
 # tag is on GitHub. Then, in GitHub's documented order for immutable releases: it creates the
 # release as a draft, uploads the wheel, checks that the draft holds exactly that one asset at the
-# pinned digest, publishes it, and checks that the published release is immutable with the same
-# digest. A rerun resumes: a draft without the wheel gets it, a draft with the wheel at the pinned
-# digest is published, and a published release is only checked. A draft holding anything else
+# digest of the wheel it built, publishes it, and checks that the published release is immutable
+# with the same digest. A rerun resumes: a draft without the wheel gets it, a draft with the wheel at
+# that digest is published, and a published release is only checked. A draft holding anything else
 # stops the release until that asset is deleted on GitHub. A published release is never edited to
 # change what it ships: a mistake is fixed by the next patch version.
 #
 # usage: RELEASE_SCAN='<command> [args...]' scripts/release.sh X.Y.Z
 # Environment: PYTHON (default python3) has audiointake[test] installed; uv is on PATH (or UV names
-# it) for tools/pin_wheel.py's build. RELEASE_SCAN is required: the maintainer's release scan, a
+# it) for tools/build_wheel.py's build. RELEASE_SCAN is required: the maintainer's release scan, a
 # command (split on whitespace, never globbed; one line) that is run with the built wheel as its
 # last argument (a relative command path is taken from where you start the script). A non-zero exit
 # stops the release before anything is tagged. Without RELEASE_SCAN, or when its command isn't
@@ -99,18 +98,14 @@ emails="$( { git log --format='%ae%n%ce' "$range"; echo "$cfg_email"; } | sort -
 [ "$emails" = "$noreply" ] || { echo "commits and the tag must carry $noreply (git config user.email $noreply); found: $(echo $emails)" >&2; exit 1; }
 
 cat > "$work/helper.py" <<'PY'
-"""release.sh's helper: read pytest's report, the wheel and its pins, and GitHub's answers."""
+"""release.sh's helper: read pytest's report, the wheel, and GitHub's answers."""
 import hashlib
 import json
-import re
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 SLUG = "RazorII/audiointake"
-PINNED = ("claude-plugin/skills/audiointake/SKILL.md", "claude-plugin/README.md")
-# The skill's check line, which the plugin README shows too: echo "<sha256>  $HOME/.local/bin/<wheel>" | shasum ...
-PIN = re.compile(r'echo "([0-9a-f]{64})  \$HOME/\.local/bin/(audiointake-[0-9.]+-py3-none-any\.whl)" \| shasum -a 256 -c -')
 
 
 def die(msg):
@@ -128,20 +123,11 @@ def no_skips(report, rc):
 
 
 def wheel(folder, name):
-    """The folder holds exactly this release's wheel, pinned by the skill and the plugin README; prints its SHA-256."""
+    """The folder holds exactly this release's wheel; prints its SHA-256."""
     built = sorted(p.name for p in Path(folder).glob("*.whl"))
     if built != [name]:
-        die(f"tools/pin_wheel.py built {built}, expected [{name!r}]")
-    sha = hashlib.sha256((Path(folder) / name).read_bytes()).hexdigest()
-    for doc in PINNED:
-        if not Path(doc).is_file():
-            die(f"{doc} is missing: the skill's pin is read from it")
-        pins = set(PIN.findall(Path(doc).read_text(encoding="utf-8")))
-        if pins != {(sha, name)}:
-            found = ", ".join(f"{s} for {n}" for s, n in sorted(pins)) or "nothing"
-            die(f"{doc} pins {found}; the built wheel is {sha} for {name}. "
-                "Run python3 tools/pin_wheel.py --write and commit the pin")
-    print(sha)
+        die(f"tools/build_wheel.py built {built}, expected [{name!r}]")
+    print(hashlib.sha256((Path(folder) / name).read_bytes()).hexdigest())
 
 
 def gh_answer(path, err, rc, what):
@@ -174,7 +160,7 @@ def immutable(path, err, rc):
 
 
 def assets(release, sha, name):
-    """What keeps the release from holding exactly the wheel at its pinned digest, and whether GitHub
+    """What keeps the release from holding exactly the wheel at the digest it built, and whether GitHub
     hasn't given the wheel a digest yet."""
     attached = release.get("assets") or []
     ours = [a for a in attached if a.get("name") == name]
@@ -184,7 +170,7 @@ def assets(release, sha, name):
     elif ours[0].get("digest") is None:
         pending = True
     elif ours[0].get("digest") != f"sha256:{sha}":
-        problems.append(f"{name} has digest {ours[0].get('digest')}, the skill pins sha256:{sha}")
+        problems.append(f"{name} has digest {ours[0].get('digest')}, the built wheel is sha256:{sha}")
     problems += [f"{a.get('name')} is attached, and only {name} belongs there"
                  for a in attached if a.get("name") != name]
     return problems, pending
@@ -262,13 +248,13 @@ rc=0
 gh api "repos/$slug/immutable-releases" > "$work/immutable.json" 2> "$work/immutable.err" || rc=$?
 helper immutable "$work/immutable.json" "$work/immutable.err" "$rc"
 
-# Gate 4: the wheel. pin_wheel.py builds it from a clean export of HEAD and exits 1 when the skill or
-# the plugin README pins another; the helper hashes the copy it kept, which is the file uploaded
-# below, and compares it with both pins again.
-"$py" tools/pin_wheel.py --check --out "$work/dist" > "$work/pin.txt"
+# Gate 4: the wheel. build_wheel.py builds it from a clean export of HEAD, and that build is the
+# wheel the release attaches; the helper checks its name and hashes the copy it kept, which is the
+# file uploaded below.
+"$py" tools/build_wheel.py --out "$work/dist" > "$work/build.txt"
 sha="$(helper wheel "$work/dist" "$name")"
 wheel="$work/dist/$name"
-echo "$name is the wheel the skill pins, sha256:$sha"
+echo "$name is the wheel this release attaches, sha256:$sha"
 
 # Gate 5: the release scan on the wheel this release ships.
 "${scan[@]}" "$wheel" || { echo "the release scan stopped the release: see its findings above" >&2; exit 1; }
@@ -292,7 +278,7 @@ if [ "$tagger_name" != "$publisher" ] || [ "$tagger_email" != "$noreply" ]; then
 fi
 
 # --atomic: main and the tag land together or not at all, so a refused tag can't leave main published
-# without its release (installs pin to the release's wheel).
+# without its release (installs come from the release's wheel).
 git push --atomic origin HEAD "refs/tags/$tag"
 git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null || { echo "$tag did not reach GitHub" >&2; exit 1; }
 echo "$tag is on GitHub"

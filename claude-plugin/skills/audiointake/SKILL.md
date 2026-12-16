@@ -13,7 +13,7 @@ This skill needs **audiointake 0.1.4 or newer**. It runs only in Claude Code on 
 
 ## 1. Where it runs: check first
 
-Before installing anything, run this one command:
+Before anything else, run this one command:
 
 ```
 uname -s; sysctl -n hw.optional.arm64 2>/dev/null; sw_vers -productVersion 2>/dev/null
@@ -31,29 +31,15 @@ uname -s; sysctl -n hw.optional.arm64 2>/dev/null; sw_vers -productVersion 2>/de
 
 Never transcribe with another tool, and never upload the audio anywhere.
 
-## 2. Find audiointake, or install it
+## 2. Find audiointake
 
-uv puts the command in `~/.local/bin`, which often isn't on the shell's PATH. So look before installing:
+uv puts the command in `~/.local/bin`, which often isn't on the shell's PATH. So look in all three places:
 
 1. `audiointake --version`
 2. `~/.local/bin/audiointake --version`
 3. `"$(uv tool dir --bin)/audiointake" --version`, when uv is installed
 
-Use the first that works for every command below, written the same way (`audiointake …` or `~/.local/bin/audiointake …`): those are the two forms the permission rules in the plugin's README allow. If it reports a version older than 0.1.4, install this release over it (a plain `uv tool upgrade` doesn't move an install to a new release). The command downloads this release's wheel from its GitHub release into `~/.local/bin`, checks it against its pinned SHA-256, installs that file with uv and deletes it:
-
-```
-mkdir -p ~/.local/bin && curl -fsSL -o ~/.local/bin/audiointake-0.1.4-py3-none-any.whl https://github.com/RazorII/audiointake/releases/download/v0.1.4/audiointake-0.1.4-py3-none-any.whl && echo "befd0503043933a1b4996a9925cd1f941535ae2d8002726b3e5bd3bb073b1786  $HOME/.local/bin/audiointake-0.1.4-py3-none-any.whl" | shasum -a 256 -c - && uv tool install --force --python 3.14 ~/.local/bin/audiointake-0.1.4-py3-none-any.whl && rm ~/.local/bin/audiointake-0.1.4-py3-none-any.whl || { rm -f ~/.local/bin/audiointake-0.1.4-py3-none-any.whl; echo "audiointake wasn't installed"; false; }
-```
-
-If none of the three works, run the same command without `--force`. Either way, say so in one line first: "Installing audiointake 0.1.4 with uv into ~/.local (about 1.2 GB with its Python libraries)." Give the command a 10-minute timeout, and run it once more if it times out: uv can sit on a slow download without giving up. A wheel that doesn't match the fingerprint is deleted before anything is installed. The wheel needs no git, so a Mac without Apple's developer tools installs it too.
-
-**No uv** (neither `uv` nor `~/.local/bin/uv` runs): install uv 0.13.15 from its GitHub release, checked against its pinned SHA-256, into `~/.local/bin`, and say so in one line ("Installing uv, the tool audiointake is installed with, into ~/.local/bin."):
-
-```
-mkdir -p ~/.local/bin && curl -fsSL -o ~/.local/bin/uv-aarch64-apple-darwin.tar.gz https://github.com/astral-sh/uv/releases/download/0.13.15/uv-aarch64-apple-darwin.tar.gz && echo "fd5de59c5e2bb987ee79ecfc4176973a0ad0befa8a8833e2dbf09a17678a6c21  $HOME/.local/bin/uv-aarch64-apple-darwin.tar.gz" | shasum -a 256 -c - && tar -xzf ~/.local/bin/uv-aarch64-apple-darwin.tar.gz -C ~/.local/bin --strip-components 1 uv-aarch64-apple-darwin/uv uv-aarch64-apple-darwin/uvx && rm ~/.local/bin/uv-aarch64-apple-darwin.tar.gz || { rm -f ~/.local/bin/uv-aarch64-apple-darwin.tar.gz; echo "uv wasn't installed"; false; }
-```
-
-A download that doesn't match the fingerprint is deleted before anything is unpacked. Then use `~/.local/bin/uv` for the install above. Never install uv any other way, and never pipe a download into a shell.
+Use the first that works for every command below, written the same way (`audiointake …` or `~/.local/bin/audiointake …`): those are the two forms the permission rules in the plugin's README allow. This plugin doesn't install audiointake. If none of them works, or the version is older than 0.1.4, tell the user that this skill needs audiointake 0.1.4 or newer, point them to the install steps at https://github.com/RazorII/audiointake#install, and stop.
 
 Then run `audiointake doctor --json` once per conversation.
 
@@ -69,7 +55,7 @@ If setup exits 3, its `prerequisites` and `errors` say why:
 
 - **`clt_missing`**: speaker labels need Apple's Command Line Tools, and they aren't installed; the models are fine. Run `xcode-select --install` once (it opens Apple's installer window on the Mac, where the user installs or cancels them), and say so in one line: "Speaker labels need Apple's Command Line Tools; I've opened their installer on your Mac. I'll transcribe now without speaker labels and add them afterwards if the tools are in by then." Transcribe at once: each record carries `no_speaker_labels` and a `speakers` offer. After the batch, if `xcode-select -p` now prints a folder, run `audiointake setup --json`, then `audiointake apply <record id> --choice speakers --json` for each record of this conversation with a `speakers` offer, and rebuild their notes as in section 8. If the tools still aren't in, the summary says the speaker labels can be added once they are: the user only has to say so.
 - **`xcode_license`**: give core's message for it and carry on; recordings are transcribed without speaker labels.
-- **`ffmpeg_missing`**: the Mac has no ffmpeg of its own and the copy that comes with audiointake didn't pass its check, so the install is damaged. Reinstall audiointake with `--force` (section 2) and run `audiointake setup --json` again. If it still says `ffmpeg_missing`, the user installs ffmpeg in Terminal, because it needs their Mac password; tell them how, then stop. With Homebrew already on the Mac (`/opt/homebrew/bin/brew` exists), the paste is `brew install ffmpeg`. Without it, point them to https://brew.sh, whose page gives Homebrew's own installer, and then `brew install ffmpeg`. Never quote Homebrew's installer line yourself.
+- **`ffmpeg_missing`**: the Mac has no ffmpeg of its own and the copy that comes with audiointake didn't pass its check, so the install is damaged. Tell the user to install audiointake again as its README says (https://github.com/RazorII/audiointake#install), and stop. If they've done that and it still says `ffmpeg_missing`, they install ffmpeg themselves in Terminal, because it needs their Mac password: point them to Homebrew's page for ffmpeg, https://formulae.brew.sh/formula/ffmpeg, and stop. Never quote an install command yourself.
 - **Anything else**: explain it in plain words (section 9), then stop.
 
 ## 4. Turn the request into flags
@@ -219,7 +205,7 @@ The input or command it names didn't run; the rest of the batch did.
 
 ### Exit 3: setup
 
-- `platform_not_macos`, `platform_not_apple_silicon`, `platform_rosetta`, `macos_too_old`: this computer can't run it (section 1). `platform_rosetta` means audiointake was installed with an Intel Python: reinstall it with section 2's command, which checks the wheel and asks uv for Python 3.14 for Apple silicon.
+- `platform_not_macos`, `platform_not_apple_silicon`, `platform_rosetta`, `macos_too_old`: this computer can't run it (section 1). `platform_rosetta` means audiointake was installed with an Intel Python: tell the user to install it again as its README says (https://github.com/RazorII/audiointake#install), from a Terminal that isn't running under Rosetta, and stop.
 - `not_set_up`: the models aren't downloaded yet (section 3).
 - `ffmpeg_missing`: neither the Mac nor audiointake's own copy has a usable ffmpeg (section 3).
 - `clt_missing`: Apple's Command Line Tools aren't installed, so the speaker program can't be built (section 3).

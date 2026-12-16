@@ -1,36 +1,33 @@
 """The command, the plugin and the skill carry one version, and a release can only go out whole.
 
-Claude Code only hands out a new copy of a plugin when its version changes, and the skill upgrades the command
-when it's older than the version the skill names. So all three move together on every release: plugin.json's
-``version``, the skill's "audiointake X or newer" and its install line's wheel, and the README's install line, all
-equal ``audiointake.__version__``. Every install is the wheel attached to this version's GitHub release, never a
-source archive or a git URL. The skill and the plugin README pin that wheel by one SHA-256, and the skill checks the
-download against it before uv installs it; the root README, which the wheel's metadata embeds, carries no hash.
-Whether the pin is the wheel this commit builds is scripts/release.sh's gate (tools/pin_wheel.py --check), not a
-unit test's. The skill installs uv from one pinned release with a pinned SHA-256 (a ``network`` test checks it
-against the checksum uv publishes).
+Claude Code only hands out a new copy of a plugin when its version changes, so the plugin's version moves with the
+command's on every release: plugin.json's ``version`` and the README's install line equal ``audiointake.__version__``.
+The skill doesn't install the command: it and the plugin README name the oldest audiointake the skill works with,
+which never leads the release. Every install is the wheel attached to this version's GitHub release, never a source
+archive or a git URL, and only the root README shows it. The root README, which the wheel's metadata embeds, carries
+no hash: the release page lists the wheel's SHA-256. That the release attaches the wheel this commit builds is
+scripts/release.sh's gate (tools/build_wheel.py), not a unit test's.
 
 The rest checks the release machinery itself, never against GitHub:
 
 * the workflows keep their purpose (test.yml's suite, offline and ci-ok jobs; install-smoke, by hand only,
-  installs the release's wheel the way the skill does, checked against the skill's pin at that tag; resolve runs
-  weekly, wheels only; mlx-probe by hand only);
+  installs the release's wheel the way the README does, checked against the SHA-256 the release lists; resolve
+  runs weekly, wheels only; mlx-probe by hand only);
 * CODEOWNERS and the pull-request template;
-* ``scripts/release.sh`` runs against a fake ``git``, ``gh``, ``scripts/models-local.sh``, ``tools/pin_wheel.py``
+* ``scripts/release.sh`` runs against a fake ``git``, ``gh``, ``scripts/models-local.sh``, ``tools/build_wheel.py``
   and release scan in a temporary repo. Without a RELEASE_SCAN command it can find (unset, empty, more than one
   line, no command, not found) it runs nothing at all. It refuses to tag on every gate: a version that isn't
   X.Y.Z or isn't ``__version__``, a dirty tree, a checkout that isn't on main, an unset git identity, any author,
   committer or config name or email other than RazorII's noreply identity on the commits GitHub's main doesn't
   have yet (all commits when there is no main; a failure to ask GitHub stops instead of counting as "no main"), a
   main this checkout lacks, a skipped or failed repo-level test, a failed models gate, immutable releases off (a
-  404 or ``enabled: false``), a gh failure reported as itself, a failed ``pin_wheel.py --check``, a wheel of
-  another name, a skill or plugin README that pins anything but the built wheel, a failed release scan, a tag
-  elsewhere or a lightweight one, and a tagger other than RazorII's noreply identity; after the tag, a failed
-  push, a tag that didn't reach GitHub, more than one release for the tag, a draft that holds anything but the
-  wheel at its pinned digest (left by an earlier run, or uploaded wrong), and a published release that isn't
-  immutable or doesn't hold the wheel. The release goes out in GitHub's order for immutable releases (draft,
-  upload, check the digest, publish, check again), and a rerun accepts its own annotated tag at HEAD and resumes
-  from a draft without the wheel, a draft with it, or a published release;
+  404 or ``enabled: false``), a gh failure reported as itself, a failed wheel build, a wheel of another name, a
+  failed release scan, a tag elsewhere or a lightweight one, and a tagger other than RazorII's noreply identity;
+  after the tag, a failed push, a tag that didn't reach GitHub, more than one release for the tag, a draft that
+  holds anything but the wheel at the digest it built (left by an earlier run, or uploaded wrong), and a published
+  release that isn't immutable or doesn't hold the wheel. The release goes out in GitHub's order for immutable
+  releases (draft, upload, check the digest, publish, check again), and a rerun accepts its own annotated tag at
+  HEAD and resumes from a draft without the wheel, a draft with it, or a published release;
 * ``scripts/dev-install.sh`` makes the environment at ``$VIRTUAL_ENV`` (never inside the source folder) and
   installs editable with ``[test]``, or with ``--tool`` installs the tool the way a user gets it.
 
@@ -65,14 +62,10 @@ SLUG = "RazorII/audiointake"
 NOREPLY = "1577315+RazorII@users.noreply.github.com"
 WHEEL_URL = re.compile(r"https://github\.com/RazorII/audiointake/releases/download/v(\d+\.\d+\.\d+)/"
                        r"audiointake-(\d+\.\d+\.\d+)-py3-none-any\.whl")
-WHEEL_SHA = re.compile(r'echo "([0-9a-f]{64})  \$HOME/\.local/bin/(audiointake-\d+\.\d+\.\d+-py3-none-any\.whl)" '
-                       r'\| shasum -a 256 -c -')
 HEX64 = re.compile(r"(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])")
 # A source archive (GitHub's /archive/ URLs, served from codeload) or a git install: neither is the checked wheel.
 NOT_THE_WHEEL = re.compile(r"github\.com/[^/\s]+/[^/\s]+/archive/|codeload\.github\.com|git\+https?://|"
                            r"github\.com/RazorII/audiointake(?:\.git)?@")
-UV_URL = re.compile(r"https://github\.com/astral-sh/uv/releases/download/(\d+\.\d+\.\d+)/uv-aarch64-apple-darwin\.tar\.gz")
-SHA_LINE = re.compile(r'echo "([0-9a-f]{64})  \$HOME/\.local/bin/uv-aarch64-apple-darwin\.tar\.gz" \| shasum -a 256 -c -')
 
 
 def _strict() -> bool:
@@ -95,11 +88,29 @@ def test_plugin_version_matches_package():
     assert manifest["version"] == __version__
 
 
-def test_skill_names_the_current_version():
+def _version(v: str) -> tuple[int, ...]:
+    return tuple(int(x) for x in v.split("."))
+
+
+def test_the_skill_and_the_plugin_readme_name_one_minimum_version():
+    """The plugin doesn't install audiointake: section 2 of the skill tells the user which audiointake it needs, and
+    the plugin README says the same. That minimum moves only when the skill needs a newer audiointake, so it may
+    trail the release, but never lead it."""
     skill = _need(SKILL).read_text(encoding="utf-8")
-    named = (set(re.findall(r"audiointake (\d+\.\d+\.\d+) or newer", skill)) | set(re.findall(r"older than (\d+\.\d+\.\d+)", skill))
-             | set(re.findall(r"Installing audiointake (\d+\.\d+\.\d+)", skill)))
-    assert named == {__version__}, named
+    plugin = _need(PLUGIN / "README.md").read_text(encoding="utf-8")
+    find = re.search(r"^## 2\. Find audiointake\n(.*?)(?=^## 3\. )", skill, flags=re.S | re.M)
+    assert find, "SKILL.md has no '## 2. Find audiointake' section"
+    older = set(re.findall(r"older than (\d+\.\d+\.\d+)", find.group(1)))
+    newer = set(re.findall(r"(\d+\.\d+\.\d+) or newer", find.group(1)))
+    assert older and newer, (older, newer)
+    in_skill = set(re.findall(r"audiointake (\d+\.\d+\.\d+) or newer", skill)) | set(
+        re.findall(r"older than (\d+\.\d+\.\d+)", skill))
+    in_plugin = set(re.findall(r"audiointake (\d+\.\d+\.\d+) or newer", plugin))
+    assert in_plugin, "the plugin README doesn't say which audiointake it needs"
+    named = older | newer | in_skill | in_plugin
+    assert len(named) == 1, named
+    (minimum,) = named
+    assert _version(minimum) <= _version(__version__), (minimum, __version__)
 
 
 def _wheel() -> str:
@@ -110,15 +121,12 @@ def _wheel_url() -> str:
     return f"https://github.com/{SLUG}/releases/download/v{__version__}/{_wheel()}"
 
 
-def _pins(text: str) -> set[str]:
-    """The SHA-256s on the lines that name this version's wheel."""
-    return {h for line in text.splitlines() if _wheel() in line for h in HEX64.findall(line)}
-
-
 @pytest.mark.parametrize("doc", [SKILL, README, PLUGIN / "README.md"], ids=["SKILL", "README", "plugin-README"])
 def test_every_install_line_is_this_releases_wheel(doc: Path):
     text = _need(doc).read_text(encoding="utf-8")
-    assert set(WHEEL_URL.findall(text)) == {(__version__, __version__)}, f"{doc.name}: {WHEEL_URL.findall(text)}"
+    # Only the root README installs audiointake; the plugin points there (tests/test_plugin_folder.py).
+    want = {(__version__, __version__)} if doc == README else set()
+    assert set(WHEEL_URL.findall(text)) == want, f"{doc.name}: {WHEEL_URL.findall(text)}"
     assert "git+" not in text, f"{doc.name}: a git+ install needs git, which a Mac without the developer tools lacks"
     assert not NOT_THE_WHEEL.search(text), f"{doc.name}: an install from a source archive or the git way"
     for line in text.splitlines():
@@ -126,71 +134,20 @@ def test_every_install_line_is_this_releases_wheel(doc: Path):
             assert "--python 3.14" in line, f"{doc.name}: an install line without --python 3.14: {line.strip()}"
 
 
-def test_the_skill_and_the_plugin_readme_pin_the_wheel_by_one_sha256_and_the_readme_by_none():
-    skill, plugin, readme = (_need(p).read_text(encoding="utf-8") for p in (SKILL, PLUGIN / "README.md", README))
-    pins = _pins(skill)
-    assert len(pins) == 1 and _pins(plugin) == pins, (pins, _pins(plugin))
-    assert {name for _sha, name in WHEEL_SHA.findall(skill)} == {_wheel()}
-    assert {sha for sha, _name in WHEEL_SHA.findall(skill)} == pins
+def test_the_readme_installs_the_wheel_and_carries_no_sha256():
+    readme = _need(README).read_text(encoding="utf-8")
     # The wheel's metadata embeds the root README, so it can never hold the wheel's own hash.
     assert f"uv tool install --python 3.14 {_wheel_url()}" in readme
     assert not HEX64.search(readme), "the root README carries a SHA-256"
-
-
-def test_the_skill_checks_the_wheel_before_uv_installs_it():
-    skill = _need(SKILL).read_text(encoding="utf-8")
-    (block,) = [b for b in re.findall(r"```\n(.*?)```", skill, flags=re.S) if _wheel() in b]
-    local = f"~/.local/bin/{_wheel()}"                   # it keeps its wheel file name, which uv reads
-    assert f"curl -fsSL -o {local} {_wheel_url()}" in block
-    assert block.index("curl ") < block.index("shasum -a 256 -c -") < block.index("uv tool install"), block
-    assert f"uv tool install --force --python 3.14 {local}" in block
-    _ok, failed = block.split(" || ", 1)
-    assert f"rm -f {local}" in failed and "false" in failed, "a bad download is deleted, and the command fails"
-    assert "A wheel that doesn't match the fingerprint is deleted before anything is installed." in skill
-    assert block.strip() in (PLUGIN / "README.md").read_text(encoding="utf-8"), "the plugin README shows the command"
 
 
 def test_no_install_anywhere_is_a_source_archive_or_git():
     files = [README, PLUGIN / "README.md", SKILL, ROOT / "PRIVACY.md", ROOT / "CONTRIBUTING.md",
              *sorted((ROOT / "docs").glob("*.md")), *sorted((ROOT / "src").rglob("*.py")),
              *sorted(WORKFLOWS.glob("*.yml")), *sorted(SCRIPTS.glob("*.sh")), *sorted((ROOT / "tools").glob("*.py"))]
-    hits = [f"{p.relative_to(ROOT)}: {m.group(0)}" for p in files if p.is_file()
+    hits = [f"{p.relative_to(ROOT).as_posix()}: {m.group(0)}" for p in files if p.is_file()
             for m in NOT_THE_WHEEL.finditer(p.read_text(encoding="utf-8"))]
     assert hits == []
-
-
-def _skill_uv() -> tuple[str, str]:
-    skill = _need(SKILL).read_text(encoding="utf-8")
-    versions, shas = set(UV_URL.findall(skill)), set(SHA_LINE.findall(skill))
-    assert len(versions) == 1 and len(shas) == 1, (versions, shas)
-    return versions.pop(), shas.pop()
-
-
-def test_the_skill_installs_uv_from_one_pinned_release():
-    version, sha = _skill_uv()
-    skill = SKILL.read_text(encoding="utf-8")
-    assert re.fullmatch(r"\d+\.\d+\.\d+", version) and re.fullmatch(r"[0-9a-f]{64}", sha)
-    block = next(b for b in re.findall(r"```\n(.*?)```", skill, flags=re.S) if "astral-sh/uv" in b)
-    # Check, then unpack: the fingerprint is checked before tar runs, and a bad download is deleted.
-    assert block.index("shasum -a 256 -c -") < block.index("tar -xzf"), block
-    assert "rm -f ~/.local/bin/uv-aarch64-apple-darwin.tar.gz" in block
-    assert not re.search(r"\|\s*(?:sh|bash|zsh)\b", skill), "never pipe a download into a shell"
-
-
-@pytest.mark.network
-def test_the_skills_uv_checksum_is_the_one_uv_publishes():
-    import urllib.request
-
-    version, sha = _skill_uv()
-    url = f"https://github.com/astral-sh/uv/releases/download/{version}/uv-aarch64-apple-darwin.tar.gz.sha256"
-    try:
-        with urllib.request.urlopen(url, timeout=30) as r:
-            published = r.read().decode("ascii").split()[0]
-    except OSError as exc:                                  # URLError, a timeout, no route: no network here
-        if _strict():
-            pytest.fail(f"couldn't read uv's published checksum ({exc}); a release needs this check")
-        pytest.skip(f"no network to read uv's published checksum ({exc})")
-    assert published == sha
 
 
 # --- the workflows keep their purpose
@@ -233,7 +190,7 @@ def test_ci_ok_sums_up_both_jobs_through_env():
     assert '[ "$SUITE" = success ] && [ "$OFFLINE" = success ]' in step["run"]
 
 
-def test_install_smoke_installs_the_release_wheel_the_skills_way_by_hand_only():
+def test_install_smoke_installs_the_release_wheel_the_readmes_way_by_hand_only():
     wf = _wf("install-smoke.yml")
     assert list(wf["on"]) == ["workflow_dispatch"]
     assert wf["on"]["workflow_dispatch"]["inputs"]["tag"]["required"] is True
@@ -241,20 +198,26 @@ def test_install_smoke_installs_the_release_wheel_the_skills_way_by_hand_only():
     assert job["env"]["TAG"] == "${{ inputs.tag }}"
     steps = job["steps"]
     check = next(i for i, s in enumerate(steps) if '[[ "$TAG" =~ ^v[0-9]+\\.[0-9]+\\.[0-9]+$ ]]' in str(s.get("run", "")))
-    (checkout,) = [i for i, s in enumerate(steps) if str(s.get("uses", "")).startswith("actions/checkout@")]
-    assert check < checkout, "the tag is checked before anything uses it"
-    # The tag is checked out only to read the skill's pin at that tag; nothing of the checkout is installed.
-    assert steps[checkout]["with"] == {"ref": "${{ inputs.tag }}", "persist-credentials": False}
+    (step,) = [i for i, s in enumerate(steps) if "uv tool install" in str(s.get("run", ""))]
+    assert check < step, "the tag is checked before anything uses it"
+    # Nothing is checked out: the job installs only what the release attaches, checked against the SHA-256 the
+    # release lists, which it reads with the job's read-only token.
+    assert not [s for s in steps if str(s.get("uses", "")).startswith("actions/checkout@")]
+    assert steps[step].get("env") == {"GH_TOKEN": "${{ github.token }}"}
     runs = _runs(job)
     local = '~/.local/bin/"$wheel"'
     assert 'wheel="audiointake-${TAG#v}-py3-none-any.whl"' in runs
-    assert 'open("claude-plugin/skills/audiointake/SKILL.md", encoding="utf-8")' in runs
-    assert "if len(pins) != 1:" in runs, "the skill at the tag must pin exactly one SHA-256 for the wheel"
+    digest = ('gh api "repos/RazorII/audiointake/releases/tags/$TAG" '
+              '--jq ".assets[] | select(.name == \\"$wheel\\") | .digest"')
+    assert f"{digest} | sed -n 's/^sha256://p' | grep -xE '[0-9a-f]{{64}}' | sort -u" in runs
+    assert "the $TAG release must list exactly one SHA-256 for $wheel" in runs
+    assert "claude-plugin/" not in runs, "install-smoke doesn't read the plugin"
     curl = f'curl -fsSL -o {local} "https://github.com/RazorII/audiointake/releases/download/$TAG/$wheel"'
     shasum = 'echo "$pin  $HOME/.local/bin/$wheel" | shasum -a 256 -c -'
     install = f"uv tool install --force --python 3.14 {local}"
     assert curl in runs and shasum in runs and install in runs
-    assert runs.index(curl) < runs.index(shasum) < runs.index(install), "the wheel is checked before uv installs it"
+    assert runs.index(digest) < runs.index(curl) < runs.index(shasum) < runs.index(install), (
+        "the wheel is checked against the release's SHA-256 before uv installs it")
     assert runs.count("uv tool install") == 1
     assert not NOT_THE_WHEEL.search(runs), "install-smoke installs the wheel, not a source archive"
     assert "audiointake --version" in runs and "audiointake doctor --json" in runs
@@ -331,15 +294,15 @@ def test_release_sh_is_gdocouts_core_with_the_design_gates():
                  'git ls-remote --exit-code --heads origin main',
                  'usage: RELEASE_SCAN=\'<command> [args...]\' scripts/release.sh X.Y.Z',
                  'read -ra scan <<< "$RELEASE_SCAN"',
-                 '"$py" tools/pin_wheel.py --check --out "$work/dist"',
+                 '"$py" tools/build_wheel.py --out "$work/dist"',
                  '"${scan[@]}" "$wheel"',
                  'repos/$slug/releases?per_page=100',
                  'gh release upload "$tag" "$wheel" --repo "$slug"',
                  'gh release edit "$tag" --repo "$slug" --draft=false'):
         assert line in text, line
-    # Nothing is uploaded over an asset, and nothing goes out before the scan and the pin have passed.
+    # Nothing is uploaded over an asset, and nothing goes out before the build and the scan have passed.
     assert "--clobber" not in text
-    assert (text.index("tools/pin_wheel.py --check") < text.index('"${scan[@]}" "$wheel"')
+    assert (text.index("tools/build_wheel.py --out") < text.index('"${scan[@]}" "$wheel"')
             < text.index('git tag -a "$tag"') < text.index("gh release create"))
     assert text.index("gh release upload") < text.index("--draft=false")
     low = text.lower()
@@ -525,19 +488,18 @@ else:
     sys.exit(99)
 '''
 
-# tools/pin_wheel.py --check --out DIR: "builds" a wheel into DIR. Whether the docs pin it is the helper's own
-# check in release.sh, so this stub never looks at them; FAKE_PIN_RC plays a pin_wheel.py that refused.
-STUB_PIN = r'''
+# tools/build_wheel.py --out DIR: "builds" a wheel into DIR; FAKE_BUILD_RC plays a build that failed.
+STUB_BUILD = r'''
 import hashlib, os, sys
 from pathlib import Path
 a = sys.argv[1:]
 with open(os.environ["FAKE_LOG"], "a", encoding="utf-8") as log:
-    log.write("pin_wheel " + " ".join(a) + "\n")
-assert a[:2] == ["--check", "--out"] and len(a) == 3, a
-if os.environ.get("FAKE_PIN_RC", "0") != "0":
-    print("pin_wheel: claude-plugin/README.md pins another wheel", file=sys.stderr)
-    sys.exit(int(os.environ["FAKE_PIN_RC"]))
-out = Path(a[2])
+    log.write("build_wheel " + " ".join(a) + "\n")
+assert a[:1] == ["--out"] and len(a) == 2, a
+if os.environ.get("FAKE_BUILD_RC", "0") != "0":
+    print("build_wheel: uv failed: exit status 1", file=sys.stderr)
+    sys.exit(int(os.environ["FAKE_BUILD_RC"]))
+out = Path(a[1])
 out.mkdir(parents=True, exist_ok=True)
 name = os.environ.get("FAKE_WHEEL_NAME", "audiointake-0.2.0-py3-none-any.whl")
 data = os.environ.get("FAKE_WHEEL_BYTES", "the audiointake 0.2.0 wheel").encode()
@@ -599,17 +561,10 @@ SHA = hashlib.sha256(WHEEL_BYTES).hexdigest()
 OTHER = "0" * 64
 
 
-def _pinned(sha: str = SHA, name: str = WHEEL) -> str:
-    """A skill or plugin README whose install command pins ``name`` at ``sha``."""
-    return (f"Install:\n\n```\ncurl -fsSL -o ~/.local/bin/{name} https://example.com/{name} && "
-            f'echo "{sha}  $HOME/.local/bin/{name}" | shasum -a 256 -c - && uv tool install ~/.local/bin/{name}\n```\n')
-
-
 class FakeRelease:
-    """A temporary repo with release.sh, fake git, gh, pin_wheel.py and release scan, and a state file they share."""
+    """A temporary repo with release.sh, fake git, gh, build_wheel.py and release scan, and a state file they share."""
 
     VERSION = "0.2.0"
-    DOCS = {"skill": "claude-plugin/skills/audiointake/SKILL.md", "plugin README": "claude-plugin/README.md"}
 
     def __init__(self, tmp: Path) -> None:
         self.tmp = tmp
@@ -618,7 +573,7 @@ class FakeRelease:
         self.log = tmp / "calls.log"
         self.state_path = tmp / "state.json"
         self.bin.mkdir()
-        for d in ("src/audiointake", "scripts", "tests", "tools", "claude-plugin/skills/audiointake"):
+        for d in ("src/audiointake", "scripts", "tests", "tools"):
             (self.root / d).mkdir(parents=True)
         (self.root / "src/audiointake/__init__.py").write_text(
             f'__version__ = "{self.VERSION}"          # the only version source; release.sh greps this exact line\n',
@@ -627,9 +582,7 @@ class FakeRelease:
         _shell(self.root / "scripts/models-local.sh", 'echo "models-local" >> "$FAKE_LOG"\nexit "${FAKE_MODELS_RC:-0}"\n')
         for name in ("test_release", "test_docs", "test_plugin_folder", "test_workflows"):
             (self.root / "tests" / f"{name}.py").write_text(STUB_TEST.replace("{name}", name), encoding="utf-8")
-        (self.root / "tools/pin_wheel.py").write_text(STUB_PIN, encoding="utf-8")
-        for doc in self.DOCS.values():
-            (self.root / doc).write_text(_pinned(), encoding="utf-8")
+        (self.root / "tools/build_wheel.py").write_text(STUB_BUILD, encoding="utf-8")
         _tool(self.bin, "git", FAKE_GIT)
         _tool(self.bin, "gh", FAKE_GH)
         _shell(self.bin / "scan", STUB_SCAN)
@@ -701,7 +654,7 @@ def test_release_happy_path(rel: FakeRelease):
                                        "git log --format=%an%n%cn FETCH_HEAD..HEAD",
                                        "pytest test_docs strict=1", "models-local",
                                        "gh api repos/RazorII/audiointake/immutable-releases",
-                                       "pin_wheel --check --out ", "scan --strict ",
+                                       "build_wheel --out ", "scan --strict ",
                                        "git tag -a v0.2.0 -m audiointake 0.2.0", "git for-each-ref",
                                        "git push --atomic origin HEAD refs/tags/v0.2.0",
                                        "git ls-remote --exit-code --tags origin refs/tags/v0.2.0",
@@ -753,34 +706,16 @@ def test_a_failed_release_scan_tags_nothing(rel: FakeRelease):
 
 
 @posix
-def test_a_failed_pin_check_tags_nothing(rel: FakeRelease):
-    proc = rel.run(FAKE_PIN_RC="1")
-    assert proc.returncode != 0 and "pin_wheel: claude-plugin/README.md pins another wheel" in proc.stderr
-    assert not rel.ran("scan ") and not rel.tagged()
-
-
-@posix
-@pytest.mark.parametrize("doc, text, says", [
-    ("skill", _pinned(OTHER), f"pins {OTHER} for {WHEEL}; the built wheel is {SHA}"),
-    ("plugin README", _pinned(OTHER), f"pins {OTHER} for {WHEEL}; the built wheel is {SHA}"),
-    ("skill", _pinned() + _pinned(OTHER), f"pins {OTHER} for {WHEEL}, {SHA} for {WHEEL}; the built wheel"),
-    ("skill", _pinned(SHA, "audiointake-0.1.9-py3-none-any.whl"),
-     f"pins {SHA} for audiointake-0.1.9-py3-none-any.whl; the built wheel is {SHA} for {WHEEL}"),
-    ("plugin README", "No install command here.\n", "pins nothing; the built wheel"),
-], ids=["skill-other-sha", "plugin-readme-other-sha", "skill-two-shas", "skill-other-wheel", "plugin-readme-no-pin"])
-def test_the_uploaded_wheel_is_hashed_again_against_both_pins(rel: FakeRelease, doc: str, text: str, says: str):
-    # The stub pin_wheel.py passes whatever the docs say: this is release.sh's own check of the file it uploads.
-    (rel.root / rel.DOCS[doc]).write_text(text, encoding="utf-8")
-    proc = rel.run()
-    assert proc.returncode != 0 and f"{rel.DOCS[doc]} {says}" in proc.stderr, proc.stderr
-    assert "tools/pin_wheel.py --write" in proc.stderr
+def test_a_failed_wheel_build_tags_nothing(rel: FakeRelease):
+    proc = rel.run(FAKE_BUILD_RC="1")
+    assert proc.returncode != 0 and "build_wheel: uv failed" in proc.stderr
     assert not rel.ran("scan ") and not rel.tagged()
 
 
 @posix
 def test_a_wheel_of_another_name_tags_nothing(rel: FakeRelease):
     proc = rel.run(FAKE_WHEEL_NAME="audiointake-0.1.9-py3-none-any.whl")
-    assert proc.returncode != 0 and "tools/pin_wheel.py built ['audiointake-0.1.9-py3-none-any.whl']" in proc.stderr
+    assert proc.returncode != 0 and "tools/build_wheel.py built ['audiointake-0.1.9-py3-none-any.whl']" in proc.stderr
     assert not rel.tagged()
 
 
@@ -1058,7 +993,7 @@ def test_a_rerun_publishes_a_draft_that_holds_the_wheel(rel: FakeRelease):
 
 @posix
 @pytest.mark.parametrize("assets, says", [
-    ([(WHEEL, f"sha256:{OTHER}")], f"{WHEEL} has digest sha256:{OTHER}, the skill pins sha256:{SHA}"),
+    ([(WHEEL, f"sha256:{OTHER}")], f"{WHEEL} has digest sha256:{OTHER}, the built wheel is sha256:{SHA}"),
     ([(WHEEL, f"sha256:{SHA}"), ("notes.txt", "sha256:" + "1" * 64)],
      f"notes.txt is attached, and only {WHEEL} belongs there"),
     ([("audiointake-0.2.0.tar.gz", "sha256:" + "1" * 64)], f"{WHEEL} isn't attached"),

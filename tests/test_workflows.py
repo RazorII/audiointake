@@ -7,8 +7,7 @@
   variable, so nothing a workflow is handed (an input, a ref, a job's result) is ever pasted into a script.
 * Every workflow's token is read-only (``contents: read``) and no job asks for more; no workflow runs on
   ``pull_request_target``, reads a stored secret, or keeps the checkout's credentials.
-* Every workflow runs one uv version, the one the plugin's skill installs: each ``astral-sh/setup-uv`` step
-  names it exactly.
+* Every workflow runs one uv version: each ``astral-sh/setup-uv`` step names it exactly.
 * ``.gitattributes`` turns line-ending conversion off for every file, so a checkout is byte for byte the repo.
 * **The offline job proves a whole run, not just its edges.** test.yml's ``offline`` job runs the
   ``cli_subprocess`` tests under ``sandbox-exec`` with the network denied. One of them is here: a transcription,
@@ -31,13 +30,11 @@ ROOT = Path(__file__).resolve().parents[1]
 TESTS = ROOT / "tests"
 WORKFLOWS = ROOT / ".github" / "workflows"
 FILES = sorted(WORKFLOWS.glob("*.yml"))
-SKILL = ROOT / "claude-plugin" / "skills" / "audiointake" / "SKILL.md"
 
 USES_LINE = re.compile(r"^\s*(?:-\s+)?uses:\s*(?P<ref>\S+)(?P<rest>.*)$")
 PINNED = re.compile(r"^(?P<action>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_./-]+)?)@(?P<sha>[0-9a-f]{40})$")
 TAG_COMMENT = re.compile(r"^\s+#\s*(?P<tag>v\d+(?:\.\d+){0,2})\s*$")
 UV_VERSION = re.compile(r"^\d+\.\d+\.\d+$")
-SKILL_UV = re.compile(r"github\.com/astral-sh/uv/releases/download/(\d+\.\d+\.\d+)/uv-aarch64-apple-darwin\.tar\.gz")
 
 
 def _uses_lines(files: list[Path] = FILES) -> list[tuple[str, int, str, str]]:
@@ -178,13 +175,6 @@ def test_every_workflow_runs_one_uv_version():
     found = _uv_versions()
     assert found, "no setup-uv step"
     assert len(found) == 1, f"workflows run more than one uv version: {found}"
-
-
-def test_the_skill_installs_the_uv_the_workflows_run():
-    if not SKILL.is_file():
-        pytest.skip("SKILL.md isn't written yet")
-    pins = set(SKILL_UV.findall(SKILL.read_text(encoding="utf-8")))
-    assert pins == set(_uv_versions()), f"the skill installs uv {sorted(pins)}, the workflows run {sorted(_uv_versions())}"
 
 
 def test_every_file_checks_out_byte_for_byte():

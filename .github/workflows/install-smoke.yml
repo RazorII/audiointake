@@ -1,16 +1,16 @@
 name: install-smoke
 
-# Installs a published release the way the plugin's skill does: it downloads the wheel attached to
-# the release, checks it with `shasum -a 256 -c` against the SHA-256 that the skill at that tag
-# pins, and installs that file with `uv tool install --python 3.14`, which needs no git on the Mac.
-# Then it checks that the command reports the tag's version and that `audiointake doctor --json`
-# exits 3 with `not_set_up`: a fresh install with no models yet. The tag is checked out only to read
-# its skill; nothing of the checkout is installed.
+# Installs a published release the way the README tells a user to: it downloads the wheel attached
+# to the release, checks it with `shasum -a 256 -c` against the SHA-256 the release lists for it
+# (GitHub's asset digest, locked once the release is immutable), and installs that file with
+# `uv tool install --python 3.14`, which needs no git on the Mac. Then it checks that the command
+# reports the tag's version and that `audiointake doctor --json` exits 3 with `not_set_up`: a fresh
+# install with no models yet. Nothing is checked out: the job installs only what the release
+# attaches, and reads the release's digest with the job's read-only token.
 #
-# Safety: started by hand only (workflow_dispatch), with a read-only token, no stored secrets, and a
-# checkout that keeps no credentials. The tag reaches the shell only through an environment
-# variable, and the checkout only after it matches vX.Y.Z. Action versions are pinned to commit
-# SHAs (tests/test_workflows.py).
+# Safety: started by hand only (workflow_dispatch), with a read-only token and no stored secrets.
+# The tag reaches the shell only through an environment variable, and is used only after it matches
+# vX.Y.Z. Action versions are pinned to commit SHAs (tests/test_workflows.py).
 
 on:
   workflow_dispatch:
@@ -40,29 +40,18 @@ jobs:
       - name: Check the input
         run: |
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::not a release tag: $TAG"; exit 1; }
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.tag }}
-          persist-credentials: false
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
-          version: "0.13.15"   # the uv the plugin's skill installs
-      - name: Install the release's wheel, checked against the skill's pin
+          version: "0.13.15"   # one uv for every workflow (tests/test_workflows.py)
+      - name: Install the release's wheel, checked against the SHA-256 the release lists
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           wheel="audiointake-${TAG#v}-py3-none-any.whl"
-          pin="$(python3 -I - "$wheel" <<'PY'
-          import re, sys
-          wheel = sys.argv[1]
-          with open("claude-plugin/skills/audiointake/SKILL.md", encoding="utf-8") as f:
-              skill = f.read()
-          pins = set(re.findall(r'echo "([0-9a-f]{64})  \$HOME/\.local/bin/' + re.escape(wheel)
-                                + r'" \| shasum -a 256 -c -', skill))
-          if len(pins) != 1:
-              sys.exit(f"the skill at this tag pins {sorted(pins)} for {wheel}, not one SHA-256")
-          print(pins.pop())
-          PY
-          )"
-          echo "the skill pins $wheel at sha256:$pin"
+          pins="$(gh api "repos/RazorII/audiointake/releases/tags/$TAG" --jq ".assets[] | select(.name == \"$wheel\") | .digest" | sed -n 's/^sha256://p' | grep -xE '[0-9a-f]{64}' | sort -u)"
+          [ "$(printf '%s\n' "$pins" | grep -c .)" = 1 ] || { echo "::error::the $TAG release must list exactly one SHA-256 for $wheel"; exit 1; }
+          pin="$pins"
+          echo "the $TAG release lists $wheel at sha256:$pin"
           mkdir -p ~/.local/bin
           curl -fsSL -o ~/.local/bin/"$wheel" "https://github.com/RazorII/audiointake/releases/download/$TAG/$wheel"
           echo "$pin  $HOME/.local/bin/$wheel" | shasum -a 256 -c -
