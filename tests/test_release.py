@@ -20,7 +20,8 @@ The rest checks the release machinery itself, never against GitHub:
   X.Y.Z or isn't ``__version__``, a dirty tree, a checkout that isn't on main, an unset git identity, any author,
   committer or config name or email other than RazorII's noreply identity on the commits GitHub's main doesn't
   have yet (all commits when there is no main; a failure to ask GitHub stops instead of counting as "no main"), a
-  main this checkout lacks, a skipped or failed repo-level test, a failed models gate, immutable releases off (a
+  main this checkout lacks, a version with no entry in ``docs/benchmarks/history.json``, a benchmark chart or
+  table not drawn from it as it stands, a skipped or failed repo-level test, a failed models gate, immutable releases off (a
   404 or ``enabled: false``), a gh failure reported as itself, a failed wheel build, a wheel of another name, a
   failed release scan, a tag elsewhere or a lightweight one, and a tagger other than RazorII's noreply identity;
   after the tag, a failed push, a tag that didn't reach GitHub, more than one release for the tag, a draft that
@@ -310,6 +311,16 @@ def test_release_sh_is_gdocouts_core_with_the_design_gates():
         assert word not in low, word
 
 
+def test_release_sh_checks_the_benchmark_history_before_gate_1_and_the_tag():
+    text = (SCRIPTS / "release.sh").read_text(encoding="utf-8")
+    check = '"$py" scripts/bench_history.py check --version "$v" || exit 1'
+    render = '"$py" scripts/bench_history.py render --check || exit 1'
+    assert text.count(check) == 1 and text.count(render) == 1
+    assert text.index(check) < text.index("# Gate 1:") and text.index(render) < text.index("# Gate 1:")
+    assert text.index(render) < text.index('git tag -a "$tag"')
+    assert (SCRIPTS / "bench_history.py").is_file()
+
+
 # --- release.sh against fakes
 
 FAKE_GIT = r'''
@@ -579,6 +590,8 @@ class FakeRelease:
             f'__version__ = "{self.VERSION}"          # the only version source; release.sh greps this exact line\n',
             encoding="utf-8")
         shutil.copy(SCRIPTS / "release.sh", self.root / "scripts/release.sh")
+        shutil.copy(SCRIPTS / "bench_history.py", self.root / "scripts/bench_history.py")
+        self.write_bench_history([{"version": self.VERSION, "date": "2026-01-02", "no_run": "made-up reason"}])
         _shell(self.root / "scripts/models-local.sh", 'echo "models-local" >> "$FAKE_LOG"\nexit "${FAKE_MODELS_RC:-0}"\n')
         for name in ("test_release", "test_docs", "test_plugin_folder", "test_workflows"):
             (self.root / "tests" / f"{name}.py").write_text(STUB_TEST.replace("{name}", name), encoding="utf-8")
@@ -607,6 +620,21 @@ class FakeRelease:
                               cwd=self.tmp, env=e, capture_output=True, text=True, timeout=300)
         self.state = json.loads(self.state_path.read_text(encoding="utf-8"))
         return proc
+
+    def write_bench_history(self, entries: list[dict[str, Any]], *, render: bool = True) -> None:
+        """docs/benchmarks/history.json with these entries; with ``render``, the chart and the page's table drawn
+        from it, as scripts/bench_history.py render leaves them."""
+        bench = self.root / "docs" / "benchmarks"
+        bench.mkdir(parents=True, exist_ok=True)
+        (bench / "history.json").write_text(json.dumps({"schema": 1, "tool": "audiointake", "entries": entries},
+                                                       indent=2) + "\n", encoding="utf-8")
+        page = self.root / "docs" / "benchmarks.md"
+        if not page.exists():
+            page.write_text("# Benchmarks\n\n<!-- bench-history:start -->\n<!-- bench-history:end -->\n",
+                            encoding="utf-8")
+        if render:
+            subprocess.run([sys.executable, "scripts/bench_history.py", "render"], cwd=self.root, check=True,
+                           capture_output=True, text=True)
 
     def calls(self) -> list[str]:
         return self.log.read_text(encoding="utf-8").splitlines() if self.log.exists() else []
@@ -717,6 +745,25 @@ def test_a_wheel_of_another_name_tags_nothing(rel: FakeRelease):
     proc = rel.run(FAKE_WHEEL_NAME="audiointake-0.1.9-py3-none-any.whl")
     assert proc.returncode != 0 and "tools/build_wheel.py built ['audiointake-0.1.9-py3-none-any.whl']" in proc.stderr
     assert not rel.tagged()
+
+
+@posix
+def test_release_refuses_to_tag_without_a_benchmark_entry_for_the_version(rel: FakeRelease):
+    rel.write_bench_history([{"version": "0.1.9", "date": "2026-01-01", "no_run": "made-up reason"}])
+    proc = rel.run()
+    assert proc.returncode != 0 and "has no entry for 0.2.0" in proc.stderr, proc.stderr
+    assert not rel.tagged() and not rel.changed_a_release()
+    assert not any(c.startswith("models-local") or c.endswith("strict=1") for c in rel.calls())
+
+
+@posix
+def test_release_refuses_to_tag_when_the_benchmark_page_is_stale(rel: FakeRelease):
+    rel.write_bench_history([{"version": "0.2.0", "date": "2026-01-02", "no_run": "another made-up reason"}],
+                            render=False)
+    proc = rel.run()
+    assert proc.returncode != 0 and "out of date" in proc.stderr, proc.stderr
+    assert not rel.tagged() and not rel.changed_a_release()
+    assert not any(c.startswith("models-local") or c.endswith("strict=1") for c in rel.calls())
 
 
 @posix

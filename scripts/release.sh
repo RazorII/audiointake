@@ -17,6 +17,8 @@
 #     are RazorII's, with RazorII's GitHub noreply address as both author and committer email. What
 #     GitHub's main already has stays as it is: a contributor's merged pull request keeps its own
 #     names, under the merge commit GitHub wrote. This checkout must contain GitHub's main;
+#   - docs/benchmarks/history.json has an entry for this version (a run, or no_run with the reason),
+#     and the chart and the table in docs/benchmarks.md are drawn from it as it stands;
 #   - Gate 1: the repo-level tests pass in strict mode with nothing skipped (a missing document or a
 #     left-over TBD marker fails instead of skipping);
 #   - Gate 2: scripts/models-local.sh passes on this Mac: the real models end to end, nothing
@@ -96,6 +98,11 @@ names="$( { git log --format='%an%n%cn' "$range"; echo "$cfg_name"; } | sort -u)
 [ "$names" = "$publisher" ] || { echo "commits and the tag must be by $publisher (git config user.name $publisher); found: $(echo $names)" >&2; exit 1; }
 emails="$( { git log --format='%ae%n%ce' "$range"; echo "$cfg_email"; } | sort -u)"
 [ "$emails" = "$noreply" ] || { echo "commits and the tag must carry $noreply (git config user.email $noreply); found: $(echo $emails)" >&2; exit 1; }
+
+# The benchmark history: this version has an entry (a run, or no_run with the reason), and the chart and
+# the table in docs/benchmarks.md are drawn from history.json as it stands.
+"$py" scripts/bench_history.py check --version "$v" || exit 1
+"$py" scripts/bench_history.py render --check || exit 1
 
 cat > "$work/helper.py" <<'PY'
 """release.sh's helper: read pytest's report, the wheel, and GitHub's answers."""
