@@ -1,13 +1,13 @@
 {
  "tool": "audiointake",
  "version": "0.1.4",
- "date": "2026-12-16",
+ "date": "2026-12-17",
  "mac": {
   "id": "mac17-8",
   "description": "MacBook Pro, Apple M5 Pro, 64 GB"
  },
  "bench": {
-  "commit": "16d5fd7a6232f71a8940ec50dfb2f174fef50828"
+  "commit": "c0546d66b1d73778e7e4c7f079c4a23c36c6d2f1"
  },
  "install": {
   "cli": "audiointake 0.1.4",
@@ -25,7 +25,7 @@
   },
   "route": "e2e",
   "clips_sha256": "aad25447929de18c314be352951a1d9f369b2347e8706e02cc67ac150ca8e2f4",
-  "seconds": 1032.68,
+  "seconds": 973.887,
   "langs": {
    "de_de": {
     "kind": "WER",
@@ -1048,8 +1048,8 @@
   "meetings": {
    "ES2004a": {
     "audio_s": 1049.355,
-    "seconds": 29.874,
-    "rtf": 0.028469,
+    "seconds": 30.156,
+    "rtf": 0.028738,
     "word": [
      1754,
      1827
@@ -1071,8 +1071,8 @@
    },
    "IS1009a": {
     "audio_s": 838.997,
-    "seconds": 24.247,
-    "rtf": 0.0289,
+    "seconds": 24.248,
+    "rtf": 0.028902,
     "word": [
      1391,
      1423
@@ -1094,8 +1094,8 @@
    },
    "TS3003a": {
     "audio_s": 1505.643,
-    "seconds": 35.309,
-    "rtf": 0.023451,
+    "seconds": 35.928,
+    "rtf": 0.023862,
     "word": [
      1931,
      1954
@@ -1117,8 +1117,8 @@
    },
    "EN2002a": {
     "audio_s": 2142.709,
-    "seconds": 61.309,
-    "rtf": 0.028613,
+    "seconds": 63.139,
+    "rtf": 0.029467,
     "word": [
      4082,
      4172
@@ -1154,8 +1154,8 @@
    "edits": 6740,
    "wer": 41.2459,
    "audio_s": 5536.704,
-   "seconds": 150.738,
-   "rtf": 0.027225
+   "seconds": 153.471,
+   "rtf": 0.027719
   }
  },
  "metrics": {
@@ -1165,6 +1165,6 @@
   "fleurs_th_cer": 6.33,
   "ami_wer": 41.25,
   "ami_right_speaker": 97.67,
-  "ami_rtf": 0.0272
+  "ami_rtf": 0.0277
  }
 }

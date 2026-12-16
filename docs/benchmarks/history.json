@@ -14,7 +14,7 @@
     },
     {
       "version": "0.1.2",
-      "date": "2026-12-16",
+      "date": "2026-12-17",
       "mac": {
         "id": "mac17-8",
         "description": "MacBook Pro, Apple M5 Pro, 64 GB"
@@ -23,7 +23,7 @@
         "id": "google/fleurs",
         "revision": "d5f215a493cfee7cb1c6cf53fca907904cd02f61"
       },
-      "run": "docs/benchmarks/run-0.1.2-2026-12-16.json",
+      "run": "docs/benchmarks/run-0.1.2-2026-12-17.json",
       "metrics": {
         "fleurs_de_wer": {
           "label": "Word error rate, FLEURS German",
@@ -53,7 +53,7 @@
     },
     {
       "version": "0.1.2",
-      "date": "2026-12-16",
+      "date": "2026-12-17",
       "mac": {
         "id": "mac17-8",
         "description": "MacBook Pro, Apple M5 Pro, 64 GB"
@@ -62,7 +62,7 @@
         "id": "ami",
         "revision": "6cf864f147a63963"
       },
-      "run": "docs/benchmarks/run-0.1.2-2026-12-16.json",
+      "run": "docs/benchmarks/run-0.1.2-2026-12-17.json",
       "metrics": {
         "ami_wer": {
           "label": "Word error rate, AMI meetings",
@@ -78,7 +78,7 @@
         },
         "ami_rtf": {
           "label": "Real-time factor, AMI meetings",
-          "value": 0.0275,
+          "value": 0.0268,
           "unit": "",
           "better": "lower"
         }
@@ -91,7 +91,7 @@
     },
     {
       "version": "0.1.4",
-      "date": "2026-12-16",
+      "date": "2026-12-17",
       "mac": {
         "id": "mac17-8",
         "description": "MacBook Pro, Apple M5 Pro, 64 GB"
@@ -100,7 +100,7 @@
         "id": "google/fleurs",
         "revision": "d5f215a493cfee7cb1c6cf53fca907904cd02f61"
       },
-      "run": "docs/benchmarks/run-0.1.4-2026-12-16.json",
+      "run": "docs/benchmarks/run-0.1.4-2026-12-17.json",
       "metrics": {
         "fleurs_de_wer": {
           "label": "Word error rate, FLEURS German",
@@ -130,7 +130,7 @@
     },
     {
       "version": "0.1.4",
-      "date": "2026-12-16",
+      "date": "2026-12-17",
       "mac": {
         "id": "mac17-8",
         "description": "MacBook Pro, Apple M5 Pro, 64 GB"
@@ -139,7 +139,7 @@
         "id": "ami",
         "revision": "6cf864f147a63963"
       },
-      "run": "docs/benchmarks/run-0.1.4-2026-12-16.json",
+      "run": "docs/benchmarks/run-0.1.4-2026-12-17.json",
       "metrics": {
         "ami_wer": {
           "label": "Word error rate, AMI meetings",
@@ -155,7 +155,7 @@
         },
         "ami_rtf": {
           "label": "Real-time factor, AMI meetings",
-          "value": 0.0272,
+          "value": 0.0277,
           "unit": "",
           "better": "lower"
         }
@@ -163,7 +163,7 @@
     },
     {
       "version": "0.1.5",
-      "date": "2026-12-16",
+      "date": "2026-12-17",
       "mac": {
         "id": "mac17-8",
         "description": "MacBook Pro, Apple M5 Pro, 64 GB"
@@ -172,7 +172,7 @@
         "id": "google/fleurs",
         "revision": "d5f215a493cfee7cb1c6cf53fca907904cd02f61"
       },
-      "run": "docs/benchmarks/run-0.1.5-2026-12-16.json",
+      "run": "docs/benchmarks/run-0.1.5-2026-12-17.json",
       "metrics": {
         "fleurs_de_wer": {
           "label": "Word error rate, FLEURS German",
@@ -202,7 +202,7 @@
     },
     {
       "version": "0.1.5",
-      "date": "2026-12-16",
+      "date": "2026-12-17",
       "mac": {
         "id": "mac17-8",
         "description": "MacBook Pro, Apple M5 Pro, 64 GB"
@@ -211,7 +211,7 @@
         "id": "ami",
         "revision": "6cf864f147a63963"
       },
-      "run": "docs/benchmarks/run-0.1.5-2026-12-16.json",
+      "run": "docs/benchmarks/run-0.1.5-2026-12-17.json",
       "metrics": {
         "ami_wer": {
           "label": "Word error rate, AMI meetings",
@@ -227,7 +227,7 @@
         },
         "ami_rtf": {
           "label": "Real-time factor, AMI meetings",
-          "value": 0.0284,
+          "value": 0.028,
           "unit": "",
           "better": "lower"
         }
@@ -251,7 +251,7 @@
         "version": "0.44.1",
         "url": "https://github.com/silverstein/minutes"
       },
-      "date": "2026-12-16",
+      "date": "2026-12-17",
       "mac": {
         "id": "mac17-8",
         "description": "MacBook Pro, Apple M5 Pro, 64 GB"
@@ -260,7 +260,7 @@
         "id": "google/fleurs",
         "revision": "d5f215a493cfee7cb1c6cf53fca907904cd02f61"
       },
-      "run": "docs/benchmarks/run-minutes-0.44.1-2026-12-16.json",
+      "run": "docs/benchmarks/run-minutes-0.44.1-2026-12-17.json",
       "how": "`minutes process`, its route for a single recording, with its default settings, which ran Parakeet v3 (parakeet-tdt-0.6b-v3-int8, through sherpa-onnx); no language named, network blocked; Thai not run: Parakeet v3 is made for 25 European languages, and Thai isn't one",
       "metrics": {
         "fleurs_de_wer": {
@@ -290,7 +290,7 @@
         "version": "0.44.1",
         "url": "https://github.com/silverstein/minutes"
       },
-      "date": "2026-12-16",
+      "date": "2026-12-17",
       "mac": {
         "id": "mac17-8",
         "description": "MacBook Pro, Apple M5 Pro, 64 GB"
@@ -299,7 +299,7 @@
         "id": "ami",
         "revision": "6cf864f147a63963"
       },
-      "run": "docs/benchmarks/run-minutes-0.44.1-2026-12-16.json",
+      "run": "docs/benchmarks/run-minutes-0.44.1-2026-12-17.json",
       "how": "`minutes process -t meeting`, its meeting route, with its default settings, which ran Parakeet v3 (parakeet-tdt-0.6b-v3-int8, through sherpa-onnx) for speech and pyannote-rs for speakers; summaries off, network blocked, one warm-up file first; each meeting timed from start to exit, model loading included",
       "metrics": {
         "ami_wer": {
@@ -310,7 +310,7 @@
         },
         "ami_rtf": {
           "label": "Real-time factor, AMI meetings",
-          "value": 0.0339,
+          "value": 0.0281,
           "unit": "",
           "better": "lower"
         }

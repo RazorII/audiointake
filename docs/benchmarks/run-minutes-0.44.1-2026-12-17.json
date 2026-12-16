@@ -5,13 +5,13 @@
   "version": "0.44.1",
   "url": "https://github.com/silverstein/minutes"
  },
- "date": "2026-12-16",
+ "date": "2026-12-17",
  "mac": {
   "id": "mac17-8",
   "description": "MacBook Pro, Apple M5 Pro, 64 GB"
  },
  "bench": {
-  "commit": "16d5fd7a6232f71a8940ec50dfb2f174fef50828"
+  "commit": "c0546d66b1d73778e7e4c7f079c4a23c36c6d2f1"
  },
  "install": {
   "cli": "minutes 0.44.1",
@@ -47,7 +47,7 @@
   },
   "route": "minutes process",
   "clips_sha256": "aad25447929de18c314be352951a1d9f369b2347e8706e02cc67ac150ca8e2f4",
-  "seconds": 256.526,
+  "seconds": 241.842,
   "carried_lines": 0,
   "langs": {
    "de_de": {
@@ -812,8 +812,8 @@
   "meetings": {
    "ES2004a": {
     "audio_s": 1049.355,
-    "seconds": 35.074,
-    "rtf": 0.033424,
+    "seconds": 27.849,
+    "rtf": 0.026539,
     "lines": 75,
     "carried_lines": 0,
     "speaker_labels": 3,
@@ -826,8 +826,8 @@
    },
    "IS1009a": {
     "audio_s": 838.997,
-    "seconds": 28.915,
-    "rtf": 0.034464,
+    "seconds": 24.217,
+    "rtf": 0.028864,
     "lines": 55,
     "carried_lines": 0,
     "speaker_labels": 4,
@@ -840,8 +840,8 @@
    },
    "TS3003a": {
     "audio_s": 1505.643,
-    "seconds": 42.837,
-    "rtf": 0.028451,
+    "seconds": 34.621,
+    "rtf": 0.022994,
     "lines": 167,
     "carried_lines": 0,
     "speaker_labels": 5,
@@ -854,8 +854,8 @@
    },
    "EN2002a": {
     "audio_s": 2142.709,
-    "seconds": 80.666,
-    "rtf": 0.037647,
+    "seconds": 68.913,
+    "rtf": 0.032161,
     "lines": 192,
     "carried_lines": 0,
     "speaker_labels": 4,
@@ -872,8 +872,8 @@
    "edits": 6785,
    "wer": 41.5213,
    "audio_s": 5536.704,
-   "seconds": 187.493,
-   "rtf": 0.033864
+   "seconds": 155.6,
+   "rtf": 0.028103
   }
  },
  "metrics": {
@@ -884,7 +884,7 @@
   },
   "ami": {
    "ami_wer": 41.52,
-   "ami_rtf": 0.0339
+   "ami_rtf": 0.0281
   }
  },
  "how": {

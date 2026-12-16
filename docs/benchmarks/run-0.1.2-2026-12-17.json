@@ -1,16 +1,16 @@
 {
  "tool": "audiointake",
- "version": "0.1.5",
- "date": "2026-12-16",
+ "version": "0.1.2",
+ "date": "2026-12-17",
  "mac": {
   "id": "mac17-8",
   "description": "MacBook Pro, Apple M5 Pro, 64 GB"
  },
  "bench": {
-  "commit": "16d5fd7a6232f71a8940ec50dfb2f174fef50828"
+  "commit": "c0546d66b1d73778e7e4c7f079c4a23c36c6d2f1"
  },
  "install": {
-  "cli": "audiointake 0.1.5",
+  "cli": "audiointake 0.1.2",
   "python": "3.14.8",
   "packs": {
    "core": 1,
@@ -25,7 +25,7 @@
   },
   "route": "e2e",
   "clips_sha256": "aad25447929de18c314be352951a1d9f369b2347e8706e02cc67ac150ca8e2f4",
-  "seconds": 1142.173,
+  "seconds": 968.342,
   "langs": {
    "de_de": {
     "kind": "WER",
@@ -1048,8 +1048,8 @@
   "meetings": {
    "ES2004a": {
     "audio_s": 1049.355,
-    "seconds": 30.391,
-    "rtf": 0.028962,
+    "seconds": 29.185,
+    "rtf": 0.027812,
     "word": [
      1754,
      1827
@@ -1071,8 +1071,8 @@
    },
    "IS1009a": {
     "audio_s": 838.997,
-    "seconds": 24.728,
-    "rtf": 0.029473,
+    "seconds": 23.532,
+    "rtf": 0.028047,
     "word": [
      1391,
      1423
@@ -1094,15 +1094,15 @@
    },
    "TS3003a": {
     "audio_s": 1505.643,
-    "seconds": 37.86,
-    "rtf": 0.025145,
+    "seconds": 34.791,
+    "rtf": 0.023107,
     "word": [
-     1932,
-     1955
+     1931,
+     1954
     ],
     "sentence": [
-     1841,
-     1955
+     1840,
+     1954
     ],
     "wer": {
      "ref": 2808,
@@ -1117,8 +1117,8 @@
    },
    "EN2002a": {
     "audio_s": 2142.709,
-    "seconds": 64.055,
-    "rtf": 0.029894,
+    "seconds": 61.123,
+    "rtf": 0.028526,
     "word": [
      4082,
      4172
@@ -1141,21 +1141,21 @@
   },
   "pooled": {
    "word": [
-    9159,
-    9377
+    9158,
+    9376
    ],
    "sentence": [
-    8537,
-    9377
+    8536,
+    9376
    ],
-   "right_speaker": 97.6752,
-   "sentence_rule": 91.0419,
+   "right_speaker": 97.6749,
+   "sentence_rule": 91.041,
    "ref": 16341,
    "edits": 6740,
    "wer": 41.2459,
    "audio_s": 5536.704,
-   "seconds": 157.034,
-   "rtf": 0.028362
+   "seconds": 148.631,
+   "rtf": 0.026845
   }
  },
  "metrics": {
@@ -1164,7 +1164,7 @@
   "fleurs_hu_wer": 13.92,
   "fleurs_th_cer": 6.33,
   "ami_wer": 41.25,
-  "ami_right_speaker": 97.68,
-  "ami_rtf": 0.0284
+  "ami_right_speaker": 97.67,
+  "ami_rtf": 0.0268
  }
 }
