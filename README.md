@@ -140,7 +140,7 @@ The models are pinned, so these numbers stay true until a version that changes a
 
 [![audiointake benchmarks across releases](docs/benchmarks/history.svg)](docs/benchmarks.md)
 
-The latest numbers, the data and how to rerun them: [docs/benchmarks.md](docs/benchmarks.md).
+The latest numbers, the data and how to rerun them: [docs/benchmarks.md](docs/benchmarks.md). The dashed lines are [Minutes](https://github.com/silverstein/minutes) 0.44.1, an open-source app that records and transcribes meetings on the device, on the same clips and meetings with its default settings: [how it was run](docs/benchmarks.md#other-tools-on-the-same-test).
 
 AMI's word error rate sits far above FLEURS' because the test is much harder. A FLEURS clip is one sentence read aloud. Each AMI meeting is four people in conversation (in three of the meetings, a design team acting out set roles; the fourth, an ordinary meeting), recorded by one microphone of an eight-microphone array in the room rather than by headsets, and in 18 % of their speech time two or more people talk at once. The AMI transcripts also count every filler and broken-off word, such as "uh", "um" and "mm-hmm", about 5 % of their words, and a transcript that leaves one out is charged an error.
 
@@ -152,8 +152,9 @@ AMI's word error rate sits far above FLEURS' because the test is much harder. A 
 | 0.1.2 | 3.45% | 2.6% | 13.92% | 6.33% | 41.25% | 97.67% | 0.0275 |
 | 0.1.1 (no run) |  |  |  |  |  |  |  |
 | 0.1.0 (no run) |  |  |  |  |  |  |  |
+| [Minutes](https://github.com/silverstein/minutes) 0.44.1 (other tool) | 4.08% | 2.83% | 16.37% | – | 41.52% | – | 0.0301 |
 
-↓ lower is better, ↑ higher is better. German: Word error rate, FLEURS German. Spanish: Word error rate, FLEURS Spanish. Hungarian: Word error rate, FLEURS Hungarian. Thai: Character error rate, FLEURS Thai. AMI WER: Word error rate, AMI meetings. AMI speaker: Words with the right speaker, AMI meetings. AMI RTF: Real-time factor, AMI meetings. Mac: MacBook Pro, Apple M5 Pro, 64 GB. Why a release has no run: [docs/benchmarks.md](docs/benchmarks.md).
+↓ lower is better, ↑ higher is better. German: Word error rate, FLEURS German. Spanish: Word error rate, FLEURS Spanish. Hungarian: Word error rate, FLEURS Hungarian. Thai: Character error rate, FLEURS Thai. AMI WER: Word error rate, AMI meetings. AMI speaker: Words with the right speaker, AMI meetings. AMI RTF: Real-time factor, AMI meetings. – not measured. Mac: MacBook Pro, Apple M5 Pro, 64 GB. Why a release has no run: [docs/benchmarks.md](docs/benchmarks.md). How each other tool was run: [docs/benchmarks.md](docs/benchmarks.md#other-tools-on-the-same-test).
 <!-- bench-releases:end -->
 
 ## Known limits

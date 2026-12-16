@@ -67,7 +67,7 @@ blocked, and scores its transcripts with the same code: word error rate on FLEUR
 isn't made for isn't run) and on the four AMI meetings, and real-time factor on AMI. A tool whose transcript doesn't
 give a speaker and a time for every word has no figure for words with the right speaker. It writes a run file, puts
 the tool's results in `history.json` under `others`, and redraws the chart and the tables. The tools it can run so
-far: Minutes.
+far: [Minutes](https://github.com/silverstein/minutes).
 
 ## Path fixtures and the language-screen check
 

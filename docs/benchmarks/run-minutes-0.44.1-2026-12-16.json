@@ -1,0 +1,894 @@
+{
+ "tool": {
+  "id": "minutes",
+  "name": "Minutes",
+  "version": "0.44.1",
+  "url": "https://github.com/silverstein/minutes"
+ },
+ "date": "2026-12-16",
+ "mac": {
+  "id": "mac17-8",
+  "description": "MacBook Pro, Apple M5 Pro, 64 GB"
+ },
+ "bench": {
+  "commit": "809df16661d4e0485dcb73d8708449658d59ed45"
+ },
+ "install": {
+  "cli": "minutes 0.44.1",
+  "build": "minutes-macos-arm64-sherpa-shared.tar.gz from the v0.44.1 release, SHA-256 144106435f666bb535e411359550e65a0e11f097c952e0e5cbc5c17bcafa268e",
+  "speech": "sherpa-onnx:parakeet-tdt-0.6b-v3-int8",
+  "speakers": "pyannote-rs",
+  "on_path": [
+   "ffmpeg",
+   "ffprobe"
+  ]
+ },
+ "settings": {
+  "summarization.engine": "none",
+  "summarization.agent_command": "/usr/bin/false",
+  "calendar.enabled": false,
+  "call_detection.enabled": false,
+  "knowledge.enabled": false
+ },
+ "sandbox": "sandbox-exec, network denied",
+ "warm_up": "the first German FLEURS clip",
+ "warnings": {
+  "ERROR ggml_metal_library_init_from_source: error compiling source": 155,
+  "WARN ggml_metal_device_init: - the tensor API is not supported in this environment - disabling": 155,
+  "WARN speaker attribution results — high unknown count may indicate timestamp/segment mismatch unknown=4 matched=163": 1,
+  "WARN speaker attribution results — high unknown count may indicate timestamp/segment mismatch unknown=4 matched=51": 1,
+  "WARN speaker attribution results — high unknown count may indicate timestamp/segment mismatch unknown=5 matched=187": 1,
+  "WARN speaker attribution results — high unknown count may indicate timestamp/segment mismatch unknown=6 matched=69": 1
+ },
+ "fleurs": {
+  "dataset": {
+   "id": "google/fleurs",
+   "revision": "d5f215a493cfee7cb1c6cf53fca907904cd02f61"
+  },
+  "route": "minutes process",
+  "clips_sha256": "aad25447929de18c314be352951a1d9f369b2347e8706e02cc67ac150ca8e2f4",
+  "seconds": 255.182,
+  "carried_lines": 0,
+  "langs": {
+   "de_de": {
+    "kind": "WER",
+    "rate": 4.0798,
+    "units": 1103,
+    "edits": 45,
+    "no_digit_rate": 3.1363,
+    "folded_rate": 4.0798,
+    "clips": {
+     "1662": [
+      21,
+      0
+     ],
+     "1665": [
+      27,
+      3
+     ],
+     "1670": [
+      55,
+      3
+     ],
+     "1687": [
+      16,
+      1
+     ],
+     "1688": [
+      33,
+      0
+     ],
+     "1697": [
+      24,
+      0
+     ],
+     "1704": [
+      16,
+      0
+     ],
+     "1710": [
+      26,
+      1
+     ],
+     "1712": [
+      24,
+      1
+     ],
+     "1721": [
+      18,
+      3
+     ],
+     "1722": [
+      21,
+      1
+     ],
+     "1730": [
+      37,
+      7
+     ],
+     "1742": [
+      16,
+      0
+     ],
+     "1748": [
+      11,
+      0
+     ],
+     "1767": [
+      21,
+      1
+     ],
+     "1770": [
+      16,
+      0
+     ],
+     "1772": [
+      12,
+      0
+     ],
+     "1778": [
+      9,
+      0
+     ],
+     "1786": [
+      21,
+      5
+     ],
+     "1787": [
+      18,
+      0
+     ],
+     "1811": [
+      15,
+      0
+     ],
+     "1812": [
+      30,
+      0
+     ],
+     "1816": [
+      18,
+      1
+     ],
+     "1818": [
+      14,
+      0
+     ],
+     "1821": [
+      11,
+      0
+     ],
+     "1829": [
+      23,
+      0
+     ],
+     "1835": [
+      31,
+      1
+     ],
+     "1836": [
+      34,
+      1
+     ],
+     "1853": [
+      18,
+      1
+     ],
+     "1855": [
+      26,
+      0
+     ],
+     "1857": [
+      23,
+      0
+     ],
+     "1859": [
+      36,
+      0
+     ],
+     "1863": [
+      26,
+      3
+     ],
+     "1864": [
+      31,
+      0
+     ],
+     "1868": [
+      30,
+      0
+     ],
+     "1885": [
+      17,
+      2
+     ],
+     "1901": [
+      26,
+      0
+     ],
+     "1908": [
+      13,
+      0
+     ],
+     "1930": [
+      15,
+      0
+     ],
+     "1935": [
+      20,
+      0
+     ],
+     "1939": [
+      19,
+      2
+     ],
+     "1949": [
+      14,
+      0
+     ],
+     "1958": [
+      22,
+      0
+     ],
+     "1966": [
+      14,
+      4
+     ],
+     "1979": [
+      23,
+      3
+     ],
+     "1990": [
+      34,
+      0
+     ],
+     "1991": [
+      17,
+      0
+     ],
+     "2001": [
+      23,
+      0
+     ],
+     "2002": [
+      19,
+      1
+     ],
+     "2006": [
+      19,
+      0
+     ]
+    },
+    "no_digit_ids": [
+     "1662",
+     "1670",
+     "1687",
+     "1688",
+     "1697",
+     "1742",
+     "1767",
+     "1770",
+     "1772",
+     "1778",
+     "1786",
+     "1787",
+     "1812",
+     "1816",
+     "1818",
+     "1821",
+     "1829",
+     "1836",
+     "1853",
+     "1855",
+     "1857",
+     "1859",
+     "1863",
+     "1868",
+     "1901",
+     "1908",
+     "1930",
+     "1935",
+     "1939",
+     "1949",
+     "1958",
+     "1966",
+     "1979",
+     "1990",
+     "1991",
+     "2001",
+     "2002",
+     "2006"
+    ]
+   },
+   "es_419": {
+    "kind": "WER",
+    "rate": 2.8331,
+    "units": 1306,
+    "edits": 37,
+    "no_digit_rate": 2.0513,
+    "folded_rate": 2.6799,
+    "clips": {
+     "1662": [
+      19,
+      0
+     ],
+     "1665": [
+      33,
+      0
+     ],
+     "1670": [
+      55,
+      3
+     ],
+     "1687": [
+      15,
+      0
+     ],
+     "1688": [
+      37,
+      0
+     ],
+     "1697": [
+      17,
+      0
+     ],
+     "1704": [
+      24,
+      0
+     ],
+     "1710": [
+      23,
+      0
+     ],
+     "1712": [
+      34,
+      1
+     ],
+     "1721": [
+      21,
+      0
+     ],
+     "1722": [
+      30,
+      1
+     ],
+     "1730": [
+      43,
+      3
+     ],
+     "1742": [
+      25,
+      0
+     ],
+     "1748": [
+      15,
+      1
+     ],
+     "1767": [
+      21,
+      0
+     ],
+     "1770": [
+      15,
+      0
+     ],
+     "1772": [
+      15,
+      0
+     ],
+     "1778": [
+      12,
+      0
+     ],
+     "1786": [
+      31,
+      5
+     ],
+     "1787": [
+      25,
+      1
+     ],
+     "1811": [
+      14,
+      6
+     ],
+     "1812": [
+      42,
+      0
+     ],
+     "1816": [
+      24,
+      0
+     ],
+     "1818": [
+      22,
+      1
+     ],
+     "1821": [
+      17,
+      0
+     ],
+     "1829": [
+      30,
+      0
+     ],
+     "1835": [
+      32,
+      0
+     ],
+     "1836": [
+      39,
+      0
+     ],
+     "1853": [
+      17,
+      2
+     ],
+     "1855": [
+      42,
+      1
+     ],
+     "1857": [
+      23,
+      1
+     ],
+     "1859": [
+      39,
+      1
+     ],
+     "1863": [
+      33,
+      1
+     ],
+     "1864": [
+      41,
+      1
+     ],
+     "1868": [
+      31,
+      0
+     ],
+     "1885": [
+      21,
+      4
+     ],
+     "1901": [
+      36,
+      0
+     ],
+     "1908": [
+      11,
+      0
+     ],
+     "1930": [
+      20,
+      0
+     ],
+     "1935": [
+      24,
+      0
+     ],
+     "1939": [
+      25,
+      0
+     ],
+     "1949": [
+      18,
+      0
+     ],
+     "1958": [
+      18,
+      0
+     ],
+     "1966": [
+      21,
+      1
+     ],
+     "1979": [
+      23,
+      1
+     ],
+     "1990": [
+      38,
+      1
+     ],
+     "1991": [
+      19,
+      0
+     ],
+     "2001": [
+      29,
+      1
+     ],
+     "2002": [
+      23,
+      0
+     ],
+     "2006": [
+      24,
+      0
+     ]
+    },
+    "no_digit_ids": [
+     "1662",
+     "1670",
+     "1687",
+     "1688",
+     "1697",
+     "1742",
+     "1767",
+     "1770",
+     "1772",
+     "1778",
+     "1786",
+     "1787",
+     "1812",
+     "1816",
+     "1818",
+     "1821",
+     "1829",
+     "1836",
+     "1853",
+     "1855",
+     "1857",
+     "1859",
+     "1863",
+     "1868",
+     "1901",
+     "1908",
+     "1930",
+     "1935",
+     "1939",
+     "1949",
+     "1958",
+     "1966",
+     "1979",
+     "1990",
+     "1991",
+     "2001",
+     "2002",
+     "2006"
+    ]
+   },
+   "hu_hu": {
+    "kind": "WER",
+    "rate": 16.3725,
+    "units": 1020,
+    "edits": 167,
+    "no_digit_rate": 14.7696,
+    "folded_rate": 16.0784,
+    "clips": {
+     "1660": [
+      18,
+      6
+     ],
+     "1670": [
+      47,
+      5
+     ],
+     "1676": [
+      15,
+      3
+     ],
+     "1677": [
+      13,
+      2
+     ],
+     "1680": [
+      22,
+      4
+     ],
+     "1683": [
+      35,
+      5
+     ],
+     "1684": [
+      16,
+      5
+     ],
+     "1694": [
+      18,
+      1
+     ],
+     "1713": [
+      20,
+      2
+     ],
+     "1721": [
+      16,
+      3
+     ],
+     "1726": [
+      22,
+      7
+     ],
+     "1732": [
+      20,
+      4
+     ],
+     "1735": [
+      55,
+      12
+     ],
+     "1736": [
+      8,
+      2
+     ],
+     "1737": [
+      11,
+      2
+     ],
+     "1738": [
+      20,
+      2
+     ],
+     "1742": [
+      17,
+      1
+     ],
+     "1750": [
+      9,
+      0
+     ],
+     "1754": [
+      19,
+      6
+     ],
+     "1755": [
+      9,
+      0
+     ],
+     "1758": [
+      20,
+      5
+     ],
+     "1761": [
+      17,
+      2
+     ],
+     "1777": [
+      20,
+      5
+     ],
+     "1798": [
+      17,
+      7
+     ],
+     "1801": [
+      17,
+      4
+     ],
+     "1807": [
+      18,
+      2
+     ],
+     "1808": [
+      16,
+      0
+     ],
+     "1809": [
+      23,
+      1
+     ],
+     "1818": [
+      15,
+      2
+     ],
+     "1829": [
+      18,
+      1
+     ],
+     "1835": [
+      28,
+      10
+     ],
+     "1839": [
+      11,
+      3
+     ],
+     "1850": [
+      24,
+      8
+     ],
+     "1869": [
+      24,
+      2
+     ],
+     "1894": [
+      13,
+      0
+     ],
+     "1903": [
+      21,
+      0
+     ],
+     "1904": [
+      14,
+      0
+     ],
+     "1913": [
+      20,
+      3
+     ],
+     "1920": [
+      19,
+      1
+     ],
+     "1936": [
+      39,
+      3
+     ],
+     "1948": [
+      25,
+      6
+     ],
+     "1951": [
+      18,
+      4
+     ],
+     "1960": [
+      31,
+      3
+     ],
+     "1964": [
+      22,
+      4
+     ],
+     "1977": [
+      16,
+      0
+     ],
+     "1984": [
+      22,
+      5
+     ],
+     "1986": [
+      18,
+      2
+     ],
+     "1989": [
+      22,
+      6
+     ],
+     "1999": [
+      17,
+      2
+     ],
+     "2009": [
+      25,
+      4
+     ]
+    },
+    "no_digit_ids": [
+     "1660",
+     "1670",
+     "1676",
+     "1677",
+     "1680",
+     "1683",
+     "1694",
+     "1713",
+     "1726",
+     "1735",
+     "1737",
+     "1738",
+     "1742",
+     "1750",
+     "1754",
+     "1755",
+     "1761",
+     "1777",
+     "1798",
+     "1801",
+     "1807",
+     "1808",
+     "1809",
+     "1818",
+     "1829",
+     "1839",
+     "1869",
+     "1894",
+     "1903",
+     "1913",
+     "1920",
+     "1948",
+     "1960",
+     "1977",
+     "1984",
+     "2009"
+    ]
+   }
+  },
+  "not_run": {
+   "th_th": "Parakeet v3 is made for 25 European languages, and Thai isn't one"
+  }
+ },
+ "ami": {
+  "dataset": {
+   "id": "ami",
+   "revision": "6cf864f147a63963"
+  },
+  "route": "minutes process -t meeting",
+  "meetings": {
+   "ES2004a": {
+    "audio_s": 1049.355,
+    "seconds": 29.357,
+    "rtf": 0.027977,
+    "lines": 75,
+    "carried_lines": 0,
+    "speaker_labels": 3,
+    "wer": {
+     "ref": 2971,
+     "hyp": 1995,
+     "edits": 1280,
+     "wer": 43.0831
+    }
+   },
+   "IS1009a": {
+    "audio_s": 838.997,
+    "seconds": 26.254,
+    "rtf": 0.031293,
+    "lines": 55,
+    "carried_lines": 0,
+    "speaker_labels": 4,
+    "wer": {
+     "ref": 2149,
+     "hyp": 1729,
+     "edits": 672,
+     "wer": 31.2704
+    }
+   },
+   "TS3003a": {
+    "audio_s": 1505.643,
+    "seconds": 39.155,
+    "rtf": 0.026006,
+    "lines": 167,
+    "carried_lines": 0,
+    "speaker_labels": 5,
+    "wer": {
+     "ref": 2808,
+     "hyp": 1983,
+     "edits": 1178,
+     "wer": 41.9516
+    }
+   },
+   "EN2002a": {
+    "audio_s": 2142.709,
+    "seconds": 71.842,
+    "rtf": 0.033529,
+    "lines": 192,
+    "carried_lines": 0,
+    "speaker_labels": 4,
+    "wer": {
+     "ref": 8413,
+     "hyp": 5720,
+     "edits": 3655,
+     "wer": 43.4447
+    }
+   }
+  },
+  "pooled": {
+   "ref": 16341,
+   "edits": 6785,
+   "wer": 41.5213,
+   "audio_s": 5536.704,
+   "seconds": 166.609,
+   "rtf": 0.030092
+  }
+ },
+ "metrics": {
+  "fleurs": {
+   "fleurs_de_wer": 4.08,
+   "fleurs_es_wer": 2.83,
+   "fleurs_hu_wer": 16.37
+  },
+  "ami": {
+   "ami_wer": 41.52,
+   "ami_rtf": 0.0301
+  }
+ },
+ "how": {
+  "fleurs": "`minutes process`, its route for a single recording, with its default settings, which ran Parakeet v3 (parakeet-tdt-0.6b-v3-int8, through sherpa-onnx); no language named, network blocked; Thai not run: Parakeet v3 is made for 25 European languages, and Thai isn't one",
+  "ami": "`minutes process -t meeting`, its meeting route, with its default settings, which ran Parakeet v3 (parakeet-tdt-0.6b-v3-int8, through sherpa-onnx) for speech and pyannote-rs for speakers; summaries off, network blocked, one warm-up file first; each meeting timed from start to exit, model loading included"
+ }
+}
