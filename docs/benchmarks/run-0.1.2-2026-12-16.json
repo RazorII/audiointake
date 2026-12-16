@@ -7,7 +7,7 @@
   "description": "MacBook Pro, Apple M5 Pro, 64 GB"
  },
  "bench": {
-  "commit": "1bf7bed025325b65dd74b0e17a9d593316a58efd"
+  "commit": "16d5fd7a6232f71a8940ec50dfb2f174fef50828"
  },
  "install": {
   "cli": "audiointake 0.1.2",
@@ -25,7 +25,7 @@
   },
   "route": "e2e",
   "clips_sha256": "aad25447929de18c314be352951a1d9f369b2347e8706e02cc67ac150ca8e2f4",
-  "seconds": 1050.84,
+  "seconds": 1021.1,
   "langs": {
    "de_de": {
     "kind": "WER",
@@ -1048,8 +1048,8 @@
   "meetings": {
    "ES2004a": {
     "audio_s": 1049.355,
-    "seconds": 29.997,
-    "rtf": 0.028586,
+    "seconds": 30.082,
+    "rtf": 0.028667,
     "word": [
      1754,
      1827
@@ -1071,8 +1071,8 @@
    },
    "IS1009a": {
     "audio_s": 838.997,
-    "seconds": 24.055,
-    "rtf": 0.028671,
+    "seconds": 24.215,
+    "rtf": 0.028862,
     "word": [
      1391,
      1423
@@ -1094,8 +1094,8 @@
    },
    "TS3003a": {
     "audio_s": 1505.643,
-    "seconds": 35.625,
-    "rtf": 0.023661,
+    "seconds": 35.828,
+    "rtf": 0.023796,
     "word": [
      1931,
      1954
@@ -1117,8 +1117,8 @@
    },
    "EN2002a": {
     "audio_s": 2142.709,
-    "seconds": 62.826,
-    "rtf": 0.029321,
+    "seconds": 62.148,
+    "rtf": 0.029004,
     "word": [
      4082,
      4172
@@ -1154,8 +1154,8 @@
    "edits": 6740,
    "wer": 41.2459,
    "audio_s": 5536.704,
-   "seconds": 152.503,
-   "rtf": 0.027544
+   "seconds": 152.273,
+   "rtf": 0.027503
   }
  },
  "metrics": {

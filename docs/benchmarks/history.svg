@@ -1,29 +1,29 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="720" height="1654" viewBox="0 0 720 1654" role="img" aria-labelledby="t d">
 <title id="t">audiointake benchmarks across releases</title>
-<desc id="d">Releases in version order: 0.1.0, 0.1.1, 0.1.2, 0.1.3, 0.1.4.
+<desc id="d">Releases in version order: 0.1.0, 0.1.1, 0.1.2, 0.1.3, 0.1.4, 0.1.5.
 0.1.0 has no run: the same models and transcription path as 0.1.2, whose run stands for this release; 0.1.0 can no longer be set up, as the speaker model's upstream file was replaced on 2026-11-19.
 0.1.1 has no run: the same models and transcription path as 0.1.2, whose run stands for this release; 0.1.2 changed only the version, an install hint and the pin of its build tool.
 0.1.3 has no run: the same models and transcription path as 0.1.2, whose run stands for this release; 0.1.3 only picks another audio stream when a file's default is Apple Positional Audio, and every clip and meeting here has one stream.
 Dashed lines are other tools on the same test: Minutes 0.44.1 (https://github.com/silverstein/minutes).
 Panel Word error rate, FLEURS German (lower is better, in %).
-  MacBook Pro, Apple M5 Pro, 64 GB · google/fleurs @d5f215a: 0.1.2 3.45, 0.1.4 3.45.
+  MacBook Pro, Apple M5 Pro, 64 GB · google/fleurs @d5f215a: 0.1.2 3.45, 0.1.4 3.45, 0.1.5 3.45.
   Other tool Minutes 0.44.1 · MacBook Pro, Apple M5 Pro, 64 GB · google/fleurs @d5f215a, 2026-12-16: 4.08.
 Panel Word error rate, FLEURS Spanish (lower is better, in %).
-  MacBook Pro, Apple M5 Pro, 64 GB · google/fleurs @d5f215a: 0.1.2 2.6, 0.1.4 2.6.
+  MacBook Pro, Apple M5 Pro, 64 GB · google/fleurs @d5f215a: 0.1.2 2.6, 0.1.4 2.6, 0.1.5 2.6.
   Other tool Minutes 0.44.1 · MacBook Pro, Apple M5 Pro, 64 GB · google/fleurs @d5f215a, 2026-12-16: 2.83.
 Panel Word error rate, FLEURS Hungarian (lower is better, in %).
-  MacBook Pro, Apple M5 Pro, 64 GB · google/fleurs @d5f215a: 0.1.2 13.92, 0.1.4 13.92.
+  MacBook Pro, Apple M5 Pro, 64 GB · google/fleurs @d5f215a: 0.1.2 13.92, 0.1.4 13.92, 0.1.5 13.92.
   Other tool Minutes 0.44.1 · MacBook Pro, Apple M5 Pro, 64 GB · google/fleurs @d5f215a, 2026-12-16: 16.37.
 Panel Character error rate, FLEURS Thai (lower is better, in %).
-  MacBook Pro, Apple M5 Pro, 64 GB · google/fleurs @d5f215a: 0.1.2 6.33, 0.1.4 6.33.
+  MacBook Pro, Apple M5 Pro, 64 GB · google/fleurs @d5f215a: 0.1.2 6.33, 0.1.4 6.33, 0.1.5 6.33.
 Panel Word error rate, AMI meetings (lower is better, in %).
-  MacBook Pro, Apple M5 Pro, 64 GB · ami @6cf864f: 0.1.2 41.25, 0.1.4 41.25.
+  MacBook Pro, Apple M5 Pro, 64 GB · ami @6cf864f: 0.1.2 41.25, 0.1.4 41.25, 0.1.5 41.25.
   Other tool Minutes 0.44.1 · MacBook Pro, Apple M5 Pro, 64 GB · ami @6cf864f, 2026-12-16: 41.52.
 Panel Words with the right speaker, AMI meetings (higher is better, in %).
-  MacBook Pro, Apple M5 Pro, 64 GB · ami @6cf864f: 0.1.2 97.67, 0.1.4 97.67.
+  MacBook Pro, Apple M5 Pro, 64 GB · ami @6cf864f: 0.1.2 97.67, 0.1.4 97.67, 0.1.5 97.68.
 Panel Real-time factor, AMI meetings (lower is better).
-  MacBook Pro, Apple M5 Pro, 64 GB · ami @6cf864f: 0.1.2 0.0275, 0.1.4 0.0275.
-  Other tool Minutes 0.44.1 · MacBook Pro, Apple M5 Pro, 64 GB · ami @6cf864f, 2026-12-16: 0.0301.</desc>
+  MacBook Pro, Apple M5 Pro, 64 GB · ami @6cf864f: 0.1.2 0.0275, 0.1.4 0.0272, 0.1.5 0.0284.
+  Other tool Minutes 0.44.1 · MacBook Pro, Apple M5 Pro, 64 GB · ami @6cf864f, 2026-12-16: 0.0339.</desc>
 <style>svg{font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
 .bg{fill:#fcfcfb}.t1{fill:#0b0b0b}.t2{fill:#52514e}.t3{fill:#898781}.grid{stroke:#e1e0d9}.axis{stroke:#c3c2b7}.ring{stroke:#fcfcfb}.lead{stroke:#898781}.halo{stroke:#fcfcfb;stroke-width:3px;stroke-linejoin:round;paint-order:stroke}.ref{stroke:#52514e}.s1{stroke:#2a78d6}.f1{fill:#2a78d6}.s2{stroke:#eb6834}.f2{fill:#eb6834}.s3{stroke:#1baf7a}.f3{fill:#1baf7a}.s4{stroke:#eda100}.f4{fill:#eda100}.s5{stroke:#e87ba4}.f5{fill:#e87ba4}.s6{stroke:#008300}.f6{fill:#008300}.s7{stroke:#6250d6}.f7{fill:#6250d6}.s8{stroke:#e34948}.f8{fill:#e34948}
 @media (prefers-color-scheme:dark){.bg{fill:#1a1a19}.t1{fill:#f0efec}.t2{fill:#c3c2b7}.t3{fill:#898781}.grid{stroke:#2c2c2a}.axis{stroke:#383835}.ring{stroke:#1a1a19}.lead{stroke:#898781}.halo{stroke:#1a1a19;stroke-width:3px;stroke-linejoin:round;paint-order:stroke}.ref{stroke:#c3c2b7}.s1{stroke:#3987e5}.f1{fill:#3987e5}.s2{stroke:#d95926}.f2{fill:#d95926}.s3{stroke:#199e70}.f3{fill:#199e70}.s4{stroke:#c98500}.f4{fill:#c98500}.s5{stroke:#d55181}.f5{fill:#d55181}.s6{stroke:#0ca30c}.f6{fill:#0ca30c}.s7{stroke:#9085e9}.f7{fill:#9085e9}.s8{stroke:#e66767}.f8{fill:#e66767}}</style>
@@ -50,16 +50,18 @@ Panel Real-time factor, AMI meetings (lower is better).
 <text class="t3" x="48" y="120" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">4.2</text>
 <text class="t3" x="68" y="282" font-size="11" text-anchor="middle">0.1.0</text>
 <text class="t3" x="68" y="295" font-size="10" text-anchor="middle">no run</text>
-<text class="t3" x="200" y="282" font-size="11" text-anchor="middle">0.1.1</text>
-<text class="t3" x="200" y="295" font-size="10" text-anchor="middle">no run</text>
-<text class="t3" x="332" y="282" font-size="11" text-anchor="middle">0.1.2</text>
-<text class="t3" x="464" y="282" font-size="11" text-anchor="middle">0.1.3</text>
-<text class="t3" x="464" y="295" font-size="10" text-anchor="middle">no run</text>
-<text class="t3" x="596" y="282" font-size="11" text-anchor="middle">0.1.4</text>
+<text class="t3" x="173.6" y="282" font-size="11" text-anchor="middle">0.1.1</text>
+<text class="t3" x="173.6" y="295" font-size="10" text-anchor="middle">no run</text>
+<text class="t3" x="279.2" y="282" font-size="11" text-anchor="middle">0.1.2</text>
+<text class="t3" x="384.8" y="282" font-size="11" text-anchor="middle">0.1.3</text>
+<text class="t3" x="384.8" y="295" font-size="10" text-anchor="middle">no run</text>
+<text class="t3" x="490.4" y="282" font-size="11" text-anchor="middle">0.1.4</text>
+<text class="t3" x="596" y="282" font-size="11" text-anchor="middle">0.1.5</text>
 <path class="ref" d="M56,138.5 L608,138.5" fill="none" stroke-width="1.5" stroke-dasharray="6 4"><title>Minutes 0.44.1, MacBook Pro, Apple M5 Pro, 64 GB, 2026-12-16: 4.08%</title></path>
-<path class="s2" d="M332,256.6 L596,256.6" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-<rect class="f2 ring" x="328.5" y="253.1" width="7" height="7" rx="1" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · google/fleurs @d5f215a, 0.1.2: 3.45%</title></rect>
-<rect class="f2 ring" x="592.5" y="253.1" width="7" height="7" rx="1" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · google/fleurs @d5f215a, 0.1.4: 3.45%</title></rect>
+<path class="s2" d="M279.2,256.6 L490.4,256.6 L596,256.6" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect class="f2 ring" x="275.7" y="253.1" width="7" height="7" rx="1" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · google/fleurs @d5f215a, 0.1.2: 3.45%</title></rect>
+<rect class="f2 ring" x="486.9" y="253.1" width="7" height="7" rx="1" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · google/fleurs @d5f215a, 0.1.4: 3.45%</title></rect>
+<rect class="f2 ring" x="592.5" y="253.1" width="7" height="7" rx="1" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · google/fleurs @d5f215a, 0.1.5: 3.45%</title></rect>
 <text class="t1" x="622" y="260.6" font-size="12" font-weight="600">3.45%</text>
 <a href="https://github.com/silverstein/minutes"><text class="t2 halo" x="62" y="133.5" font-size="11">Minutes 0.44.1: 4.08%</text></a>
 </g>
@@ -78,16 +80,18 @@ Panel Real-time factor, AMI meetings (lower is better).
 <text class="t3" x="48" y="344" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">2.9</text>
 <text class="t3" x="68" y="506" font-size="11" text-anchor="middle">0.1.0</text>
 <text class="t3" x="68" y="519" font-size="10" text-anchor="middle">no run</text>
-<text class="t3" x="200" y="506" font-size="11" text-anchor="middle">0.1.1</text>
-<text class="t3" x="200" y="519" font-size="10" text-anchor="middle">no run</text>
-<text class="t3" x="332" y="506" font-size="11" text-anchor="middle">0.1.2</text>
-<text class="t3" x="464" y="506" font-size="11" text-anchor="middle">0.1.3</text>
-<text class="t3" x="464" y="519" font-size="10" text-anchor="middle">no run</text>
-<text class="t3" x="596" y="506" font-size="11" text-anchor="middle">0.1.4</text>
+<text class="t3" x="173.6" y="506" font-size="11" text-anchor="middle">0.1.1</text>
+<text class="t3" x="173.6" y="519" font-size="10" text-anchor="middle">no run</text>
+<text class="t3" x="279.2" y="506" font-size="11" text-anchor="middle">0.1.2</text>
+<text class="t3" x="384.8" y="506" font-size="11" text-anchor="middle">0.1.3</text>
+<text class="t3" x="384.8" y="519" font-size="10" text-anchor="middle">no run</text>
+<text class="t3" x="490.4" y="506" font-size="11" text-anchor="middle">0.1.4</text>
+<text class="t3" x="596" y="506" font-size="11" text-anchor="middle">0.1.5</text>
 <path class="ref" d="M56,366.2 L608,366.2" fill="none" stroke-width="1.5" stroke-dasharray="6 4"><title>Minutes 0.44.1, MacBook Pro, Apple M5 Pro, 64 GB, 2026-12-16: 2.83%</title></path>
-<path class="s2" d="M332,452.5 L596,452.5" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-<rect class="f2 ring" x="328.5" y="449" width="7" height="7" rx="1" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · google/fleurs @d5f215a, 0.1.2: 2.6%</title></rect>
-<rect class="f2 ring" x="592.5" y="449" width="7" height="7" rx="1" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · google/fleurs @d5f215a, 0.1.4: 2.6%</title></rect>
+<path class="s2" d="M279.2,452.5 L490.4,452.5 L596,452.5" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect class="f2 ring" x="275.7" y="449" width="7" height="7" rx="1" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · google/fleurs @d5f215a, 0.1.2: 2.6%</title></rect>
+<rect class="f2 ring" x="486.9" y="449" width="7" height="7" rx="1" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · google/fleurs @d5f215a, 0.1.4: 2.6%</title></rect>
+<rect class="f2 ring" x="592.5" y="449" width="7" height="7" rx="1" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · google/fleurs @d5f215a, 0.1.5: 2.6%</title></rect>
 <text class="t1" x="622" y="456.5" font-size="12" font-weight="600">2.6%</text>
 <a href="https://github.com/silverstein/minutes"><text class="t2 halo" x="62" y="361.2" font-size="11">Minutes 0.44.1: 2.83%</text></a>
 </g>
@@ -106,16 +110,18 @@ Panel Real-time factor, AMI meetings (lower is better).
 <text class="t3" x="48" y="568" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">17</text>
 <text class="t3" x="68" y="730" font-size="11" text-anchor="middle">0.1.0</text>
 <text class="t3" x="68" y="743" font-size="10" text-anchor="middle">no run</text>
-<text class="t3" x="200" y="730" font-size="11" text-anchor="middle">0.1.1</text>
-<text class="t3" x="200" y="743" font-size="10" text-anchor="middle">no run</text>
-<text class="t3" x="332" y="730" font-size="11" text-anchor="middle">0.1.2</text>
-<text class="t3" x="464" y="730" font-size="11" text-anchor="middle">0.1.3</text>
-<text class="t3" x="464" y="743" font-size="10" text-anchor="middle">no run</text>
-<text class="t3" x="596" y="730" font-size="11" text-anchor="middle">0.1.4</text>
+<text class="t3" x="173.6" y="730" font-size="11" text-anchor="middle">0.1.1</text>
+<text class="t3" x="173.6" y="743" font-size="10" text-anchor="middle">no run</text>
+<text class="t3" x="279.2" y="730" font-size="11" text-anchor="middle">0.1.2</text>
+<text class="t3" x="384.8" y="730" font-size="11" text-anchor="middle">0.1.3</text>
+<text class="t3" x="384.8" y="743" font-size="10" text-anchor="middle">no run</text>
+<text class="t3" x="490.4" y="730" font-size="11" text-anchor="middle">0.1.4</text>
+<text class="t3" x="596" y="730" font-size="11" text-anchor="middle">0.1.5</text>
 <path class="ref" d="M56,587.6 L608,587.6" fill="none" stroke-width="1.5" stroke-dasharray="6 4"><title>Minutes 0.44.1, MacBook Pro, Apple M5 Pro, 64 GB, 2026-12-16: 16.37%</title></path>
-<path class="s2" d="M332,679.5 L596,679.5" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-<rect class="f2 ring" x="328.5" y="676" width="7" height="7" rx="1" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · google/fleurs @d5f215a, 0.1.2: 13.92%</title></rect>
-<rect class="f2 ring" x="592.5" y="676" width="7" height="7" rx="1" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · google/fleurs @d5f215a, 0.1.4: 13.92%</title></rect>
+<path class="s2" d="M279.2,679.5 L490.4,679.5 L596,679.5" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect class="f2 ring" x="275.7" y="676" width="7" height="7" rx="1" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · google/fleurs @d5f215a, 0.1.2: 13.92%</title></rect>
+<rect class="f2 ring" x="486.9" y="676" width="7" height="7" rx="1" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · google/fleurs @d5f215a, 0.1.4: 13.92%</title></rect>
+<rect class="f2 ring" x="592.5" y="676" width="7" height="7" rx="1" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · google/fleurs @d5f215a, 0.1.5: 13.92%</title></rect>
 <text class="t1" x="622" y="683.5" font-size="12" font-weight="600">13.92%</text>
 <a href="https://github.com/silverstein/minutes"><text class="t2 halo" x="62" y="582.6" font-size="11">Minutes 0.44.1: 16.37%</text></a>
 </g>
@@ -134,15 +140,17 @@ Panel Real-time factor, AMI meetings (lower is better).
 <text class="t3" x="48" y="792" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">6.8</text>
 <text class="t3" x="68" y="954" font-size="11" text-anchor="middle">0.1.0</text>
 <text class="t3" x="68" y="967" font-size="10" text-anchor="middle">no run</text>
-<text class="t3" x="200" y="954" font-size="11" text-anchor="middle">0.1.1</text>
-<text class="t3" x="200" y="967" font-size="10" text-anchor="middle">no run</text>
-<text class="t3" x="332" y="954" font-size="11" text-anchor="middle">0.1.2</text>
-<text class="t3" x="464" y="954" font-size="11" text-anchor="middle">0.1.3</text>
-<text class="t3" x="464" y="967" font-size="10" text-anchor="middle">no run</text>
-<text class="t3" x="596" y="954" font-size="11" text-anchor="middle">0.1.4</text>
-<path class="s2" d="M332,876.1 L596,876.1" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-<rect class="f2 ring" x="328.5" y="872.6" width="7" height="7" rx="1" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · google/fleurs @d5f215a, 0.1.2: 6.33%</title></rect>
-<rect class="f2 ring" x="592.5" y="872.6" width="7" height="7" rx="1" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · google/fleurs @d5f215a, 0.1.4: 6.33%</title></rect>
+<text class="t3" x="173.6" y="954" font-size="11" text-anchor="middle">0.1.1</text>
+<text class="t3" x="173.6" y="967" font-size="10" text-anchor="middle">no run</text>
+<text class="t3" x="279.2" y="954" font-size="11" text-anchor="middle">0.1.2</text>
+<text class="t3" x="384.8" y="954" font-size="11" text-anchor="middle">0.1.3</text>
+<text class="t3" x="384.8" y="967" font-size="10" text-anchor="middle">no run</text>
+<text class="t3" x="490.4" y="954" font-size="11" text-anchor="middle">0.1.4</text>
+<text class="t3" x="596" y="954" font-size="11" text-anchor="middle">0.1.5</text>
+<path class="s2" d="M279.2,876.1 L490.4,876.1 L596,876.1" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect class="f2 ring" x="275.7" y="872.6" width="7" height="7" rx="1" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · google/fleurs @d5f215a, 0.1.2: 6.33%</title></rect>
+<rect class="f2 ring" x="486.9" y="872.6" width="7" height="7" rx="1" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · google/fleurs @d5f215a, 0.1.4: 6.33%</title></rect>
+<rect class="f2 ring" x="592.5" y="872.6" width="7" height="7" rx="1" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · google/fleurs @d5f215a, 0.1.5: 6.33%</title></rect>
 <text class="t1" x="622" y="880.1" font-size="12" font-weight="600">6.33%</text>
 </g>
 <g role="img" aria-label="Word error rate, AMI meetings (%), ↓ lower is better">
@@ -158,16 +166,18 @@ Panel Real-time factor, AMI meetings (lower is better).
 <text class="t3" x="48" y="1016" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">44</text>
 <text class="t3" x="68" y="1178" font-size="11" text-anchor="middle">0.1.0</text>
 <text class="t3" x="68" y="1191" font-size="10" text-anchor="middle">no run</text>
-<text class="t3" x="200" y="1178" font-size="11" text-anchor="middle">0.1.1</text>
-<text class="t3" x="200" y="1191" font-size="10" text-anchor="middle">no run</text>
-<text class="t3" x="332" y="1178" font-size="11" text-anchor="middle">0.1.2</text>
-<text class="t3" x="464" y="1178" font-size="11" text-anchor="middle">0.1.3</text>
-<text class="t3" x="464" y="1191" font-size="10" text-anchor="middle">no run</text>
-<text class="t3" x="596" y="1178" font-size="11" text-anchor="middle">0.1.4</text>
+<text class="t3" x="173.6" y="1178" font-size="11" text-anchor="middle">0.1.1</text>
+<text class="t3" x="173.6" y="1191" font-size="10" text-anchor="middle">no run</text>
+<text class="t3" x="279.2" y="1178" font-size="11" text-anchor="middle">0.1.2</text>
+<text class="t3" x="384.8" y="1178" font-size="11" text-anchor="middle">0.1.3</text>
+<text class="t3" x="384.8" y="1191" font-size="10" text-anchor="middle">no run</text>
+<text class="t3" x="490.4" y="1178" font-size="11" text-anchor="middle">0.1.4</text>
+<text class="t3" x="596" y="1178" font-size="11" text-anchor="middle">0.1.5</text>
 <path class="ref" d="M56,1074 L608,1074" fill="none" stroke-width="1.5" stroke-dasharray="6 4"><title>Minutes 0.44.1, MacBook Pro, Apple M5 Pro, 64 GB, 2026-12-16: 41.52%</title></path>
-<path class="s1" d="M332,1080.8 L596,1080.8" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-<circle class="f1 ring" cx="332" cy="1080.8" r="4" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · ami @6cf864f, 0.1.2: 41.25%</title></circle>
-<circle class="f1 ring" cx="596" cy="1080.8" r="4" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · ami @6cf864f, 0.1.4: 41.25%</title></circle>
+<path class="s1" d="M279.2,1080.8 L490.4,1080.8 L596,1080.8" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle class="f1 ring" cx="279.2" cy="1080.8" r="4" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · ami @6cf864f, 0.1.2: 41.25%</title></circle>
+<circle class="f1 ring" cx="490.4" cy="1080.8" r="4" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · ami @6cf864f, 0.1.4: 41.25%</title></circle>
+<circle class="f1 ring" cx="596" cy="1080.8" r="4" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · ami @6cf864f, 0.1.5: 41.25%</title></circle>
 <text class="t1" x="622" y="1084.8" font-size="12" font-weight="600">41.25%</text>
 <a href="https://github.com/silverstein/minutes"><text class="t2 halo" x="62" y="1069" font-size="11">Minutes 0.44.1: 41.52%</text></a>
 </g>
@@ -186,43 +196,47 @@ Panel Real-time factor, AMI meetings (lower is better).
 <text class="t3" x="48" y="1240" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">100.0</text>
 <text class="t3" x="68" y="1402" font-size="11" text-anchor="middle">0.1.0</text>
 <text class="t3" x="68" y="1415" font-size="10" text-anchor="middle">no run</text>
-<text class="t3" x="200" y="1402" font-size="11" text-anchor="middle">0.1.1</text>
-<text class="t3" x="200" y="1415" font-size="10" text-anchor="middle">no run</text>
-<text class="t3" x="332" y="1402" font-size="11" text-anchor="middle">0.1.2</text>
-<text class="t3" x="464" y="1402" font-size="11" text-anchor="middle">0.1.3</text>
-<text class="t3" x="464" y="1415" font-size="10" text-anchor="middle">no run</text>
-<text class="t3" x="596" y="1402" font-size="11" text-anchor="middle">0.1.4</text>
-<path class="s1" d="M332,1271 L596,1271" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-<circle class="f1 ring" cx="332" cy="1271" r="4" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · ami @6cf864f, 0.1.2: 97.67%</title></circle>
-<circle class="f1 ring" cx="596" cy="1271" r="4" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · ami @6cf864f, 0.1.4: 97.67%</title></circle>
-<text class="t1" x="622" y="1275" font-size="12" font-weight="600">97.67%</text>
+<text class="t3" x="173.6" y="1402" font-size="11" text-anchor="middle">0.1.1</text>
+<text class="t3" x="173.6" y="1415" font-size="10" text-anchor="middle">no run</text>
+<text class="t3" x="279.2" y="1402" font-size="11" text-anchor="middle">0.1.2</text>
+<text class="t3" x="384.8" y="1402" font-size="11" text-anchor="middle">0.1.3</text>
+<text class="t3" x="384.8" y="1415" font-size="10" text-anchor="middle">no run</text>
+<text class="t3" x="490.4" y="1402" font-size="11" text-anchor="middle">0.1.4</text>
+<text class="t3" x="596" y="1402" font-size="11" text-anchor="middle">0.1.5</text>
+<path class="s1" d="M279.2,1271 L490.4,1271 L596,1270.8" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle class="f1 ring" cx="279.2" cy="1271" r="4" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · ami @6cf864f, 0.1.2: 97.67%</title></circle>
+<circle class="f1 ring" cx="490.4" cy="1271" r="4" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · ami @6cf864f, 0.1.4: 97.67%</title></circle>
+<circle class="f1 ring" cx="596" cy="1270.8" r="4" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · ami @6cf864f, 0.1.5: 97.68%</title></circle>
+<text class="t1" x="622" y="1274.8" font-size="12" font-weight="600">97.68%</text>
 </g>
 <g role="img" aria-label="Real-time factor, AMI meetings, ↓ lower is better">
 <text class="t1" x="16" y="1444" font-size="13" font-weight="600">Real-time factor, AMI meetings</text>
 <text class="t3" x="704" y="1444" font-size="12" text-anchor="end">↓ lower is better</text>
 <line class="axis" x1="56" y1="1610" x2="608" y2="1610" stroke-width="1"/>
-<text class="t3" x="48" y="1614" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">0.027</text>
+<text class="t3" x="48" y="1614" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">0.026</text>
 <line class="grid" x1="56" y1="1572.5" x2="608" y2="1572.5" stroke-width="1"/>
 <text class="t3" x="48" y="1576.5" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">0.028</text>
 <line class="grid" x1="56" y1="1535" x2="608" y2="1535" stroke-width="1"/>
-<text class="t3" x="48" y="1539" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">0.029</text>
+<text class="t3" x="48" y="1539" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">0.030</text>
 <line class="grid" x1="56" y1="1497.5" x2="608" y2="1497.5" stroke-width="1"/>
-<text class="t3" x="48" y="1501.5" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">0.030</text>
+<text class="t3" x="48" y="1501.5" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">0.032</text>
 <line class="grid" x1="56" y1="1460" x2="608" y2="1460" stroke-width="1"/>
-<text class="t3" x="48" y="1464" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">0.031</text>
+<text class="t3" x="48" y="1464" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">0.034</text>
 <text class="t3" x="68" y="1626" font-size="11" text-anchor="middle">0.1.0</text>
 <text class="t3" x="68" y="1639" font-size="10" text-anchor="middle">no run</text>
-<text class="t3" x="200" y="1626" font-size="11" text-anchor="middle">0.1.1</text>
-<text class="t3" x="200" y="1639" font-size="10" text-anchor="middle">no run</text>
-<text class="t3" x="332" y="1626" font-size="11" text-anchor="middle">0.1.2</text>
-<text class="t3" x="464" y="1626" font-size="11" text-anchor="middle">0.1.3</text>
-<text class="t3" x="464" y="1639" font-size="10" text-anchor="middle">no run</text>
-<text class="t3" x="596" y="1626" font-size="11" text-anchor="middle">0.1.4</text>
-<path class="ref" d="M56,1493.8 L608,1493.8" fill="none" stroke-width="1.5" stroke-dasharray="6 4"><title>Minutes 0.44.1, MacBook Pro, Apple M5 Pro, 64 GB, 2026-12-16: 0.0301</title></path>
-<path class="s1" d="M332,1591.2 L596,1591.2" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-<circle class="f1 ring" cx="332" cy="1591.2" r="4" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · ami @6cf864f, 0.1.2: 0.0275</title></circle>
-<circle class="f1 ring" cx="596" cy="1591.2" r="4" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · ami @6cf864f, 0.1.4: 0.0275</title></circle>
-<text class="t1" x="622" y="1595.2" font-size="12" font-weight="600">0.0275</text>
-<a href="https://github.com/silverstein/minutes"><text class="t2 halo" x="62" y="1488.8" font-size="11">Minutes 0.44.1: 0.0301</text></a>
+<text class="t3" x="173.6" y="1626" font-size="11" text-anchor="middle">0.1.1</text>
+<text class="t3" x="173.6" y="1639" font-size="10" text-anchor="middle">no run</text>
+<text class="t3" x="279.2" y="1626" font-size="11" text-anchor="middle">0.1.2</text>
+<text class="t3" x="384.8" y="1626" font-size="11" text-anchor="middle">0.1.3</text>
+<text class="t3" x="384.8" y="1639" font-size="10" text-anchor="middle">no run</text>
+<text class="t3" x="490.4" y="1626" font-size="11" text-anchor="middle">0.1.4</text>
+<text class="t3" x="596" y="1626" font-size="11" text-anchor="middle">0.1.5</text>
+<path class="ref" d="M56,1461.9 L608,1461.9" fill="none" stroke-width="1.5" stroke-dasharray="6 4"><title>Minutes 0.44.1, MacBook Pro, Apple M5 Pro, 64 GB, 2026-12-16: 0.0339</title></path>
+<path class="s1" d="M279.2,1581.9 L490.4,1587.5 L596,1565" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle class="f1 ring" cx="279.2" cy="1581.9" r="4" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · ami @6cf864f, 0.1.2: 0.0275</title></circle>
+<circle class="f1 ring" cx="490.4" cy="1587.5" r="4" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · ami @6cf864f, 0.1.4: 0.0272</title></circle>
+<circle class="f1 ring" cx="596" cy="1565" r="4" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · ami @6cf864f, 0.1.5: 0.0284</title></circle>
+<text class="t1" x="622" y="1569" font-size="12" font-weight="600">0.0284</text>
+<a href="https://github.com/silverstein/minutes"><text class="t2 halo" x="62" y="1456.9" font-size="11">Minutes 0.44.1: 0.0339</text></a>
 </g>
 </svg>

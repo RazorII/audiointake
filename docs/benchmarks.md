@@ -16,8 +16,10 @@ AMI's word error rate sits far above FLEURS' because the test is much harder. A 
 | 0.1.2 | 2026-12-16 | MacBook Pro, Apple M5 Pro, 64 GB | `ami` @`6cf864f147a6` |  |  |  |  | 41.25 | 97.67 | 0.0275 | [`run-0.1.2-2026-12-16.json`](benchmarks/run-0.1.2-2026-12-16.json) |
 | 0.1.2 | 2026-12-16 | MacBook Pro, Apple M5 Pro, 64 GB | `google/fleurs` @`d5f215a493cf` | 3.45 | 2.6 | 13.92 | 6.33 |  |  |  | [`run-0.1.2-2026-12-16.json`](benchmarks/run-0.1.2-2026-12-16.json) |
 | 0.1.3 | 2026-12-04 | no run: the same models and transcription path as 0.1.2, whose run stands for this release; 0.1.3 only picks another audio stream when a file's default is Apple Positional Audio, and every clip and meeting here has one stream |  |  |  |  |  |  |  |  |  |
-| 0.1.4 | 2026-12-16 | MacBook Pro, Apple M5 Pro, 64 GB | `ami` @`6cf864f147a6` |  |  |  |  | 41.25 | 97.67 | 0.0275 | [`run-0.1.4-2026-12-16.json`](benchmarks/run-0.1.4-2026-12-16.json) |
+| 0.1.4 | 2026-12-16 | MacBook Pro, Apple M5 Pro, 64 GB | `ami` @`6cf864f147a6` |  |  |  |  | 41.25 | 97.67 | 0.0272 | [`run-0.1.4-2026-12-16.json`](benchmarks/run-0.1.4-2026-12-16.json) |
 | 0.1.4 | 2026-12-16 | MacBook Pro, Apple M5 Pro, 64 GB | `google/fleurs` @`d5f215a493cf` | 3.45 | 2.6 | 13.92 | 6.33 |  |  |  | [`run-0.1.4-2026-12-16.json`](benchmarks/run-0.1.4-2026-12-16.json) |
+| 0.1.5 | 2026-12-16 | MacBook Pro, Apple M5 Pro, 64 GB | `ami` @`6cf864f147a6` |  |  |  |  | 41.25 | 97.68 | 0.0284 | [`run-0.1.5-2026-12-16.json`](benchmarks/run-0.1.5-2026-12-16.json) |
+| 0.1.5 | 2026-12-16 | MacBook Pro, Apple M5 Pro, 64 GB | `google/fleurs` @`d5f215a493cf` | 3.45 | 2.6 | 13.92 | 6.33 |  |  |  | [`run-0.1.5-2026-12-16.json`](benchmarks/run-0.1.5-2026-12-16.json) |
 
 The chart joins a line only between runs on the same Mac and the same dataset revision (and variant, where one is named), so a changed machine or dataset starts a new line.
 
@@ -27,7 +29,7 @@ Each row is another tool measured on a Mac and a dataset revision the runs above
 
 | Tool | Date | Mac | Dataset | Word error rate, FLEURS German (%) ↓ | Word error rate, FLEURS Spanish (%) ↓ | Word error rate, FLEURS Hungarian (%) ↓ | Word error rate, AMI meetings (%) ↓ | Real-time factor, AMI meetings ↓ | How it was run | Raw run |
 |---|---|---|---|---|---|---|---|---|---|---|
-| [Minutes](https://github.com/silverstein/minutes) 0.44.1 | 2026-12-16 | MacBook Pro, Apple M5 Pro, 64 GB | `ami` @`6cf864f147a6` |  |  |  | 41.52 | 0.0301 | `minutes process -t meeting`, its meeting route, with its default settings, which ran Parakeet v3 (parakeet-tdt-0.6b-v3-int8, through sherpa-onnx) for speech and pyannote-rs for speakers; summaries off, network blocked, one warm-up file first; each meeting timed from start to exit, model loading included | [`run-minutes-0.44.1-2026-12-16.json`](benchmarks/run-minutes-0.44.1-2026-12-16.json) |
+| [Minutes](https://github.com/silverstein/minutes) 0.44.1 | 2026-12-16 | MacBook Pro, Apple M5 Pro, 64 GB | `ami` @`6cf864f147a6` |  |  |  | 41.52 | 0.0339 | `minutes process -t meeting`, its meeting route, with its default settings, which ran Parakeet v3 (parakeet-tdt-0.6b-v3-int8, through sherpa-onnx) for speech and pyannote-rs for speakers; summaries off, network blocked, one warm-up file first; each meeting timed from start to exit, model loading included | [`run-minutes-0.44.1-2026-12-16.json`](benchmarks/run-minutes-0.44.1-2026-12-16.json) |
 | [Minutes](https://github.com/silverstein/minutes) 0.44.1 | 2026-12-16 | MacBook Pro, Apple M5 Pro, 64 GB | `google/fleurs` @`d5f215a493cf` | 4.08 | 2.83 | 16.37 |  |  | `minutes process`, its route for a single recording, with its default settings, which ran Parakeet v3 (parakeet-tdt-0.6b-v3-int8, through sherpa-onnx); no language named, network blocked; Thai not run: Parakeet v3 is made for 25 European languages, and Thai isn't one | [`run-minutes-0.44.1-2026-12-16.json`](benchmarks/run-minutes-0.44.1-2026-12-16.json) |
 <!-- bench-history:end -->
 

@@ -11,7 +11,7 @@
   "description": "MacBook Pro, Apple M5 Pro, 64 GB"
  },
  "bench": {
-  "commit": "809df16661d4e0485dcb73d8708449658d59ed45"
+  "commit": "16d5fd7a6232f71a8940ec50dfb2f174fef50828"
  },
  "install": {
   "cli": "minutes 0.44.1",
@@ -47,7 +47,7 @@
   },
   "route": "minutes process",
   "clips_sha256": "aad25447929de18c314be352951a1d9f369b2347e8706e02cc67ac150ca8e2f4",
-  "seconds": 255.182,
+  "seconds": 256.526,
   "carried_lines": 0,
   "langs": {
    "de_de": {
@@ -812,8 +812,8 @@
   "meetings": {
    "ES2004a": {
     "audio_s": 1049.355,
-    "seconds": 29.357,
-    "rtf": 0.027977,
+    "seconds": 35.074,
+    "rtf": 0.033424,
     "lines": 75,
     "carried_lines": 0,
     "speaker_labels": 3,
@@ -826,8 +826,8 @@
    },
    "IS1009a": {
     "audio_s": 838.997,
-    "seconds": 26.254,
-    "rtf": 0.031293,
+    "seconds": 28.915,
+    "rtf": 0.034464,
     "lines": 55,
     "carried_lines": 0,
     "speaker_labels": 4,
@@ -840,8 +840,8 @@
    },
    "TS3003a": {
     "audio_s": 1505.643,
-    "seconds": 39.155,
-    "rtf": 0.026006,
+    "seconds": 42.837,
+    "rtf": 0.028451,
     "lines": 167,
     "carried_lines": 0,
     "speaker_labels": 5,
@@ -854,8 +854,8 @@
    },
    "EN2002a": {
     "audio_s": 2142.709,
-    "seconds": 71.842,
-    "rtf": 0.033529,
+    "seconds": 80.666,
+    "rtf": 0.037647,
     "lines": 192,
     "carried_lines": 0,
     "speaker_labels": 4,
@@ -872,8 +872,8 @@
    "edits": 6785,
    "wer": 41.5213,
    "audio_s": 5536.704,
-   "seconds": 166.609,
-   "rtf": 0.030092
+   "seconds": 187.493,
+   "rtf": 0.033864
   }
  },
  "metrics": {
@@ -884,7 +884,7 @@
   },
   "ami": {
    "ami_wer": 41.52,
-   "ami_rtf": 0.0301
+   "ami_rtf": 0.0339
   }
  },
  "how": {

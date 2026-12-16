@@ -147,12 +147,13 @@ AMI's word error rate sits far above FLEURS' because the test is much harder. A 
 <!-- bench-releases:start -->
 | Version | German ↓ | Spanish ↓ | Hungarian ↓ | Thai ↓ | AMI WER ↓ | AMI speaker ↑ | AMI RTF ↓ |
 |---|---|---|---|---|---|---|---|
-| 0.1.4 | 3.45% | 2.6% | 13.92% | 6.33% | 41.25% | 97.67% | 0.0275 |
+| 0.1.5 | 3.45% | 2.6% | 13.92% | 6.33% | 41.25% | 97.68% | 0.0284 |
+| 0.1.4 | 3.45% | 2.6% | 13.92% | 6.33% | 41.25% | 97.67% | 0.0272 |
 | 0.1.3 (no run) |  |  |  |  |  |  |  |
 | 0.1.2 | 3.45% | 2.6% | 13.92% | 6.33% | 41.25% | 97.67% | 0.0275 |
 | 0.1.1 (no run) |  |  |  |  |  |  |  |
 | 0.1.0 (no run) |  |  |  |  |  |  |  |
-| [Minutes](https://github.com/silverstein/minutes) 0.44.1 (other tool) | 4.08% | 2.83% | 16.37% | – | 41.52% | – | 0.0301 |
+| [Minutes](https://github.com/silverstein/minutes) 0.44.1 (other tool) | 4.08% | 2.83% | 16.37% | – | 41.52% | – | 0.0339 |
 
 ↓ lower is better, ↑ higher is better. German: Word error rate, FLEURS German. Spanish: Word error rate, FLEURS Spanish. Hungarian: Word error rate, FLEURS Hungarian. Thai: Character error rate, FLEURS Thai. AMI WER: Word error rate, AMI meetings. AMI speaker: Words with the right speaker, AMI meetings. AMI RTF: Real-time factor, AMI meetings. – not measured. Mac: MacBook Pro, Apple M5 Pro, 64 GB. Why a release has no run: [docs/benchmarks.md](docs/benchmarks.md). How each other tool was run: [docs/benchmarks.md](docs/benchmarks.md#other-tools-on-the-same-test).
 <!-- bench-releases:end -->
