@@ -146,7 +146,7 @@ def test_the_shipped_about_has_real_licences():
     assert a_models["ultra"]["licence"] == "CC-BY-4.0" and a_models["nemotron"]["licence"] == "OpenMDW-1.1"
     assert a_models["campplus"]["revision"] == "0743f301363dec56491a490f6d6cbc9d67f9a3bf"
     assert a_models["campplus"]["repo"] == "csukuangfj/speaker-embedding-models"
-    assert a_models["typhoon"]["bytes"] == 3083280590 + 269
+    assert a_models["typhoon"]["bytes"] == 3083280716 + 269
 
 
 def test_doctor_and_a_run_agree_on_an_outdated_pack(installed, toolchain_ok, monkeypatch):

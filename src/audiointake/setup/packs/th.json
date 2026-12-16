@@ -80,8 +80,8 @@
     "output": [
      {
       "path": "weights.safetensors",
-      "size": 3083280590,
-      "sha256": "8fce7f028e1b27c9fef5a0798a843a0ce7e0fd30c0a35c2492bbea2d09eb01b3"
+      "size": 3083280716,
+      "sha256": "77139ac7d6a11dfe9b4ef7ba9c50cc8b4e151585ffbff399192130ae6fb31dbb"
      },
      {
       "path": "config.json",
