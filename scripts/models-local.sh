@@ -34,6 +34,13 @@ if [ -z "${AUDIOINTAKE_TEST_HOME:-}" ]; then
 fi
 
 py="${PYTHON:-python3}"
+# The bench extra's modules are needed by the FLEURS tests: without them one test fails after minutes of model runs.
+missing="$("$py" -I -c 'import importlib.util as u
+print(" ".join(m for m in ("pytest", "jsonschema", "pyarrow", "pythainlp") if u.find_spec(m) is None))')" || missing="python"
+if [ -n "$missing" ]; then
+  echo "$py lacks $missing: install audiointake[test,bench] into it first" >&2
+  exit 1
+fi
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 export AUDIOINTAKE_MODELS_REPORT="${AUDIOINTAKE_MODELS_REPORT:-$work/models-report.jsonl}"
