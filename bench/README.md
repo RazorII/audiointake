@@ -42,6 +42,19 @@ each). `ami_attrib.py` scores each transcript word's speaker against the referen
 speaker by time; `ami_wer.py` scores words against the AMI manual transcripts. `enroll_seconds.py` measures how many
 seconds of speech a voiceprint needs (3, 5, 8, 15, 30 and 60 s), and how often a stranger is named instead.
 
+## Release benchmark
+
+```
+python bench/bench_release.py run --version X.Y.Z --python PY --cli CLI --fleurs WORK --ami AMI --home HOME --cache CACHE --scratch DIR --mac-id ID --mac-description TEXT
+python bench/bench_release.py no-run --version X.Y.Z --date YYYY-MM-DD --reason TEXT
+python bench/bench_release.py datasets
+```
+
+`bench_release.py` measures one installed release the same way every time (the FLEURS whole-transcription route on
+German, Spanish, Hungarian and Thai, and the four AMI meetings above) and records it in `docs/benchmarks/`: the run
+file, its two entries in `history.json`, the chart and the table. What it measures, and how to install and set up a
+release for it: [docs/benchmarks.md](../docs/benchmarks.md).
+
 ## Path fixtures and the language-screen check
 
 ```

@@ -136,6 +136,12 @@ Measured through audiointake itself, on public test speech, on a Mac with Apple 
 
 The models are pinned, so these numbers stay true until a version that changes a pin, which says so and measures again. Memory and speed haven't been measured yet on a Mac with 16 GB of memory or less; on such a Mac, setup and doctor say so (`memory_unmeasured`), and long recordings may be slow.
 
+## Benchmarks
+
+![audiointake benchmarks across releases](docs/benchmarks/history.svg)
+
+The latest numbers, the data and how to rerun them: [docs/benchmarks.md](docs/benchmarks.md).
+
 ## Known limits
 
 - **Thai's neighbours.** Within 10 seconds of confirmed Thai, speech that Whisper's language identification hears as Vietnamese, Chinese, Cantonese, Japanese, Korean, Malay, Indonesian, Javanese, Sundanese, Tagalog, Lao, Khmer or Burmese counts as Thai, because Whisper often mistakes short stretches of Thai for one of those. In a recording that mixes Thai with one of these languages, some of that language may be transcribed as Thai. A turn in which both Parakeet models clearly hear the same English words stays English.
@@ -156,7 +162,6 @@ Nothing here has a date yet. What the next release will hold is in [What's next]
 - A German route like the Hungarian one, where Whisper large-v3 votes on German speech. It helps most on dialect and phone audio.
 - Memory and speed measured on Macs with 16 GB, the Hungarian and Thai routes included.
 - Newer versions of the speech libraries, once a byte-for-byte comparison shows what they change in a transcript.
-- A benchmarks page with each release's numbers and their history.
 - Later: a better or faster Thai model, after a comparison.
 
 ## Use it with Claude
