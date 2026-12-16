@@ -67,11 +67,13 @@ Panel Real-time factor, AMI meetings (lower is better).
 <text class="t1" x="16" y="324" font-size="13" font-weight="600">Word error rate, FLEURS Spanish (%)</text>
 <text class="t3" x="704" y="324" font-size="12" text-anchor="end">↓ lower is better</text>
 <line class="axis" x1="56" y1="490" x2="608" y2="490" stroke-width="1"/>
-<text class="t3" x="48" y="494" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">2.6</text>
-<line class="grid" x1="56" y1="440" x2="608" y2="440" stroke-width="1"/>
-<text class="t3" x="48" y="444" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">2.7</text>
-<line class="grid" x1="56" y1="390" x2="608" y2="390" stroke-width="1"/>
-<text class="t3" x="48" y="394" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">2.8</text>
+<text class="t3" x="48" y="494" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">2.5</text>
+<line class="grid" x1="56" y1="452.5" x2="608" y2="452.5" stroke-width="1"/>
+<text class="t3" x="48" y="456.5" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">2.6</text>
+<line class="grid" x1="56" y1="415" x2="608" y2="415" stroke-width="1"/>
+<text class="t3" x="48" y="419" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">2.7</text>
+<line class="grid" x1="56" y1="377.5" x2="608" y2="377.5" stroke-width="1"/>
+<text class="t3" x="48" y="381.5" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">2.8</text>
 <line class="grid" x1="56" y1="340" x2="608" y2="340" stroke-width="1"/>
 <text class="t3" x="48" y="344" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">2.9</text>
 <text class="t3" x="68" y="506" font-size="11" text-anchor="middle">0.1.0</text>
@@ -82,12 +84,12 @@ Panel Real-time factor, AMI meetings (lower is better).
 <text class="t3" x="464" y="506" font-size="11" text-anchor="middle">0.1.3</text>
 <text class="t3" x="464" y="519" font-size="10" text-anchor="middle">no run</text>
 <text class="t3" x="596" y="506" font-size="11" text-anchor="middle">0.1.4</text>
-<path class="ref" d="M56,375 L608,375" fill="none" stroke-width="1.5" stroke-dasharray="6 4"><title>Minutes 0.44.1, MacBook Pro, Apple M5 Pro, 64 GB, 2026-12-16: 2.83%</title></path>
-<path class="s2" d="M332,490 L596,490" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-<rect class="f2 ring" x="328.5" y="486.5" width="7" height="7" rx="1" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · google/fleurs @d5f215a, 0.1.2: 2.6%</title></rect>
-<rect class="f2 ring" x="592.5" y="486.5" width="7" height="7" rx="1" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · google/fleurs @d5f215a, 0.1.4: 2.6%</title></rect>
-<text class="t1" x="622" y="494" font-size="12" font-weight="600">2.6%</text>
-<a href="https://github.com/silverstein/minutes"><text class="t2 halo" x="62" y="370" font-size="11">Minutes 0.44.1: 2.83%</text></a>
+<path class="ref" d="M56,366.2 L608,366.2" fill="none" stroke-width="1.5" stroke-dasharray="6 4"><title>Minutes 0.44.1, MacBook Pro, Apple M5 Pro, 64 GB, 2026-12-16: 2.83%</title></path>
+<path class="s2" d="M332,452.5 L596,452.5" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect class="f2 ring" x="328.5" y="449" width="7" height="7" rx="1" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · google/fleurs @d5f215a, 0.1.2: 2.6%</title></rect>
+<rect class="f2 ring" x="592.5" y="449" width="7" height="7" rx="1" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · google/fleurs @d5f215a, 0.1.4: 2.6%</title></rect>
+<text class="t1" x="622" y="456.5" font-size="12" font-weight="600">2.6%</text>
+<a href="https://github.com/silverstein/minutes"><text class="t2 halo" x="62" y="361.2" font-size="11">Minutes 0.44.1: 2.83%</text></a>
 </g>
 <g role="img" aria-label="Word error rate, FLEURS Hungarian (%), ↓ lower is better">
 <text class="t1" x="16" y="548" font-size="13" font-weight="600">Word error rate, FLEURS Hungarian (%)</text>
@@ -147,15 +149,13 @@ Panel Real-time factor, AMI meetings (lower is better).
 <text class="t1" x="16" y="996" font-size="13" font-weight="600">Word error rate, AMI meetings (%)</text>
 <text class="t3" x="704" y="996" font-size="12" text-anchor="end">↓ lower is better</text>
 <line class="axis" x1="56" y1="1162" x2="608" y2="1162" stroke-width="1"/>
-<text class="t3" x="48" y="1166" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">41.2</text>
-<line class="grid" x1="56" y1="1124.5" x2="608" y2="1124.5" stroke-width="1"/>
-<text class="t3" x="48" y="1128.5" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">41.3</text>
-<line class="grid" x1="56" y1="1087" x2="608" y2="1087" stroke-width="1"/>
-<text class="t3" x="48" y="1091" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">41.4</text>
-<line class="grid" x1="56" y1="1049.5" x2="608" y2="1049.5" stroke-width="1"/>
-<text class="t3" x="48" y="1053.5" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">41.5</text>
+<text class="t3" x="48" y="1166" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">38</text>
+<line class="grid" x1="56" y1="1112" x2="608" y2="1112" stroke-width="1"/>
+<text class="t3" x="48" y="1116" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">40</text>
+<line class="grid" x1="56" y1="1062" x2="608" y2="1062" stroke-width="1"/>
+<text class="t3" x="48" y="1066" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">42</text>
 <line class="grid" x1="56" y1="1012" x2="608" y2="1012" stroke-width="1"/>
-<text class="t3" x="48" y="1016" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">41.6</text>
+<text class="t3" x="48" y="1016" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">44</text>
 <text class="t3" x="68" y="1178" font-size="11" text-anchor="middle">0.1.0</text>
 <text class="t3" x="68" y="1191" font-size="10" text-anchor="middle">no run</text>
 <text class="t3" x="200" y="1178" font-size="11" text-anchor="middle">0.1.1</text>
@@ -164,28 +164,26 @@ Panel Real-time factor, AMI meetings (lower is better).
 <text class="t3" x="464" y="1178" font-size="11" text-anchor="middle">0.1.3</text>
 <text class="t3" x="464" y="1191" font-size="10" text-anchor="middle">no run</text>
 <text class="t3" x="596" y="1178" font-size="11" text-anchor="middle">0.1.4</text>
-<path class="ref" d="M56,1042 L608,1042" fill="none" stroke-width="1.5" stroke-dasharray="6 4"><title>Minutes 0.44.1, MacBook Pro, Apple M5 Pro, 64 GB, 2026-12-16: 41.52%</title></path>
-<path class="s1" d="M332,1143.3 L596,1143.3" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-<circle class="f1 ring" cx="332" cy="1143.3" r="4" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · ami @6cf864f, 0.1.2: 41.25%</title></circle>
-<circle class="f1 ring" cx="596" cy="1143.3" r="4" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · ami @6cf864f, 0.1.4: 41.25%</title></circle>
-<text class="t1" x="622" y="1147.3" font-size="12" font-weight="600">41.25%</text>
-<a href="https://github.com/silverstein/minutes"><text class="t2 halo" x="62" y="1037" font-size="11">Minutes 0.44.1: 41.52%</text></a>
+<path class="ref" d="M56,1074 L608,1074" fill="none" stroke-width="1.5" stroke-dasharray="6 4"><title>Minutes 0.44.1, MacBook Pro, Apple M5 Pro, 64 GB, 2026-12-16: 41.52%</title></path>
+<path class="s1" d="M332,1080.8 L596,1080.8" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle class="f1 ring" cx="332" cy="1080.8" r="4" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · ami @6cf864f, 0.1.2: 41.25%</title></circle>
+<circle class="f1 ring" cx="596" cy="1080.8" r="4" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · ami @6cf864f, 0.1.4: 41.25%</title></circle>
+<text class="t1" x="622" y="1084.8" font-size="12" font-weight="600">41.25%</text>
+<a href="https://github.com/silverstein/minutes"><text class="t2 halo" x="62" y="1069" font-size="11">Minutes 0.44.1: 41.52%</text></a>
 </g>
 <g role="img" aria-label="Words with the right speaker, AMI meetings (%), ↑ higher is better">
 <text class="t1" x="16" y="1220" font-size="13" font-weight="600">Words with the right speaker, AMI meetings (%)</text>
 <text class="t3" x="704" y="1220" font-size="12" text-anchor="end">↑ higher is better</text>
 <line class="axis" x1="56" y1="1386" x2="608" y2="1386" stroke-width="1"/>
-<text class="t3" x="48" y="1390" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">92.5</text>
-<line class="grid" x1="56" y1="1356" x2="608" y2="1356" stroke-width="1"/>
-<text class="t3" x="48" y="1360" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">95.0</text>
-<line class="grid" x1="56" y1="1326" x2="608" y2="1326" stroke-width="1"/>
-<text class="t3" x="48" y="1330" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">97.5</text>
-<line class="grid" x1="56" y1="1296" x2="608" y2="1296" stroke-width="1"/>
-<text class="t3" x="48" y="1300" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">100.0</text>
-<line class="grid" x1="56" y1="1266" x2="608" y2="1266" stroke-width="1"/>
-<text class="t3" x="48" y="1270" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">102.5</text>
+<text class="t3" x="48" y="1390" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">90.0</text>
+<line class="grid" x1="56" y1="1348.5" x2="608" y2="1348.5" stroke-width="1"/>
+<text class="t3" x="48" y="1352.5" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">92.5</text>
+<line class="grid" x1="56" y1="1311" x2="608" y2="1311" stroke-width="1"/>
+<text class="t3" x="48" y="1315" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">95.0</text>
+<line class="grid" x1="56" y1="1273.5" x2="608" y2="1273.5" stroke-width="1"/>
+<text class="t3" x="48" y="1277.5" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">97.5</text>
 <line class="grid" x1="56" y1="1236" x2="608" y2="1236" stroke-width="1"/>
-<text class="t3" x="48" y="1240" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">105.0</text>
+<text class="t3" x="48" y="1240" font-size="11" text-anchor="end" style="font-variant-numeric:tabular-nums">100.0</text>
 <text class="t3" x="68" y="1402" font-size="11" text-anchor="middle">0.1.0</text>
 <text class="t3" x="68" y="1415" font-size="10" text-anchor="middle">no run</text>
 <text class="t3" x="200" y="1402" font-size="11" text-anchor="middle">0.1.1</text>
@@ -194,10 +192,10 @@ Panel Real-time factor, AMI meetings (lower is better).
 <text class="t3" x="464" y="1402" font-size="11" text-anchor="middle">0.1.3</text>
 <text class="t3" x="464" y="1415" font-size="10" text-anchor="middle">no run</text>
 <text class="t3" x="596" y="1402" font-size="11" text-anchor="middle">0.1.4</text>
-<path class="s1" d="M332,1324 L596,1324" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-<circle class="f1 ring" cx="332" cy="1324" r="4" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · ami @6cf864f, 0.1.2: 97.67%</title></circle>
-<circle class="f1 ring" cx="596" cy="1324" r="4" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · ami @6cf864f, 0.1.4: 97.67%</title></circle>
-<text class="t1" x="622" y="1328" font-size="12" font-weight="600">97.67%</text>
+<path class="s1" d="M332,1271 L596,1271" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle class="f1 ring" cx="332" cy="1271" r="4" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · ami @6cf864f, 0.1.2: 97.67%</title></circle>
+<circle class="f1 ring" cx="596" cy="1271" r="4" stroke-width="2"><title>MacBook Pro, Apple M5 Pro, 64 GB · ami @6cf864f, 0.1.4: 97.67%</title></circle>
+<text class="t1" x="622" y="1275" font-size="12" font-weight="600">97.67%</text>
 </g>
 <g role="img" aria-label="Real-time factor, AMI meetings, ↓ lower is better">
 <text class="t1" x="16" y="1444" font-size="13" font-weight="600">Real-time factor, AMI meetings</text>
