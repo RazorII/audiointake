@@ -127,6 +127,18 @@ def cmd_enroll(d: Path, voices: Path, model: Path) -> int:
     return 0
 
 
+def transcribe_argv(cli: list[str], wav: Path, out: Path, voices: Path | None = None) -> list[str]:
+    """The `audiointake transcribe` call for one meeting; bench_release.py makes the same call."""
+    vflag = ["--voices", str(voices)] if voices else ["--no-names"]
+    return [*cli, "transcribe", str(wav), "--format", "sidecars,json", "--outdir", str(out), *vflag, "--overwrite",
+            "--json"]
+
+
+def turn_items(transcript: dict) -> list[list]:
+    """A transcript's turns as [start, end, label or "none", text]: what ami_wer.py and timeline_attrib.py read."""
+    return [[t["start"], t["end"], t["label"] or "none", t["text"]] for t in transcript.get("turns", [])]
+
+
 def cmd_run(d: Path, out: Path, voices: Path | None, cli: list[str]) -> int:
     import ami_attrib
     import timeline_attrib
@@ -136,16 +148,15 @@ def cmd_run(d: Path, out: Path, voices: Path | None, cli: list[str]) -> int:
     for m in A_SESSIONS:
         wav = d / f"{m}.Array1-01.wav"
         stem = f"{m}.Array1-01"
-        vflag = ["--voices", str(voices)] if voices else ["--no-names"]
-        r = subprocess.run([*cli, "transcribe", str(wav), "--format", "sidecars,json", "--outdir", str(out),
-                            *vflag, "--overwrite", "--json"], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        r = subprocess.run(transcribe_argv(cli, wav, out, voices), capture_output=True, text=True,
+                           stdin=subprocess.DEVNULL)
         if r.returncode:
             print(f"{m}: audiointake exited {r.returncode}"); return 1
         res = ami_attrib.score(str(out / f"{stem}.asr.json"), str(out / f"{stem}.diar.rttm"), str(d / "ref" / f"{m}.rttm"))
         for k in pooled:
             pooled[k][0] += res[k][0]; pooled[k][1] += res[k][1]
         tj = json.loads((out / f"{stem} (transcript).json").read_text(encoding="utf-8"))
-        items = [[t["start"], t["end"], t["label"] or "none", t["text"]] for t in tj.get("turns", [])]
+        items = turn_items(tj)
         (out / f"{m}.items.json").write_text(json.dumps(items, ensure_ascii=False))
         timeline_attrib.score(str(d / "ref" / f"{m}.rttm"), str(out / f"{m}.items.json"), m)
         if voices:

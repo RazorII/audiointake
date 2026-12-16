@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "tool": "audiointake",
+  "entries": [
+    {
+      "version": "0.1.0",
+      "date": "2026-11-17",
+      "no_run": "the same models and transcription path as 0.1.2, whose run stands for this release; 0.1.0 can no longer be set up, as the speaker model's upstream file was replaced on 2026-11-19"
+    },
+    {
+      "version": "0.1.1",
+      "date": "2026-11-28",
+      "no_run": "the same models and transcription path as 0.1.2, whose run stands for this release; 0.1.2 changed only the version, an install hint and the build"
+    },
+    {
+      "version": "0.1.3",
+      "date": "2026-12-04",
+      "no_run": "the same models and transcription path as 0.1.2, whose run stands for this release; 0.1.3 only picks another audio stream when a file's default is Apple Positional Audio, and every clip and meeting here has one stream"
+    }
+  ]
+}

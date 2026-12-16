@@ -1,0 +1,41 @@
+# Benchmarks
+
+How well each release of audiointake transcribes, how often it puts the right speaker on a word, and how fast it works, measured the same way for every release. Each release is installed the way a user installs it, set up in a data folder of its own, and transcribes the same public clips and meetings, so a change between two releases is a change in audiointake, not in the test.
+
+![Word error rates on FLEURS and AMI, words with the right speaker and the real-time factor on AMI, by release](benchmarks/history.svg)
+
+<!-- bench-history:start -->
+| Version | Date | Mac | Dataset | Raw run |
+|---|---|---|---|---|
+| 0.1.0 | 2026-11-17 | no run: the same models and transcription path as 0.1.2, whose run stands for this release; 0.1.0 can no longer be set up, as the speaker model's upstream file was replaced on 2026-11-19 |  |  |
+| 0.1.1 | 2026-11-28 | no run: the same models and transcription path as 0.1.2, whose run stands for this release; 0.1.2 changed only the version, an install hint and the build |  |  |
+| 0.1.3 | 2026-12-04 | no run: the same models and transcription path as 0.1.2, whose run stands for this release; 0.1.3 only picks another audio stream when a file's default is Apple Positional Audio, and every clip and meeting here has one stream |  |  |
+
+The chart joins a line only between runs on the same Mac and the same dataset revision (and variant, where one is named), so a changed machine or dataset starts a new line.
+<!-- bench-history:end -->
+
+## What is measured
+
+- **FLEURS.** 50 fixed test clips each of German, Spanish (Latin American), Hungarian and Thai from google/fleurs: one read sentence per clip. The Spanish clips are translations of the same sentences as German's. Each clip goes through the whole transcription step as `audiointake transcribe` runs it, language screen and Thai screen included, with the release's own Python (`python -m audiointake.steps.ensemble transcribe`), and with no language named. So a Hungarian clip takes the route a recording takes when nobody passes `--lang hu`.
+- **AMI.** Four test meetings of the AMI Meeting Corpus (ES2004a, IS1009a, TS3003a, EN2002a; 92 minutes, one far-field microphone, four people each), one at a time, each with `audiointake transcribe MEETING --format sidecars,json --no-names`.
+- **Word error rate.** The edit distance between the transcript's words and the reference's, over the reference's word count, pooled over a test's clips or meetings (all errors over all words). Words are compared in lower case without punctuation; FLEURS keeps accents. Thai is scored by character in spoken form: its letters, marks and digits, with numbers written out as words, so a digit and the spoken number compare equal. On AMI the reference is the AMI manual transcripts in time order, and the transcript's words are its turns in order.
+- **Words with the right speaker.** Each transcript word's speaker is compared with the reference speaker whose turn covers the middle of that word (BUTSpeechFIT's word-aligned reference). audiointake's speakers are matched one to one with the reference speakers by the most time they share. A word that no single reference speaker covers, in overlapping speech or a pause, isn't judged. The figure is the share of judged words with the right speaker, pooled over the four meetings, each word given its speaker by that release's own rule.
+- **Real-time factor.** The seconds the four `transcribe` commands took, from start to exit with model loading included, over the four meetings' seconds of audio. Lower is faster: 0.026 is a minute of audio in about 1.6 seconds.
+- **The datasets.** FLEURS is fetched at a fixed dataset commit, each language's test file checked against its SHA-256, and its entries name `google/fleurs` at that commit. The AMI meetings' audio, the reference speakers at a fixed BUTSpeechFIT commit and the AMI manual transcripts are each pinned by SHA-256 in `bench/ami.py`. The AMI entries name `ami` at the first 16 hex digits of the SHA-256 of those pins, one line each; `python bench/bench_release.py datasets` prints the lines. A changed pin changes the revision and starts a new line on the chart.
+- **The Mac.** Each entry names the Mac it ran on. Runs on another Mac start their own line.
+
+A release that changed nothing a run touches is listed with the reason instead of numbers.
+
+## Measuring a release
+
+From a checkout of this repo, with the development environment installed with the bench extras (`scripts/dev-install.sh --extras test,bench`) and uv on the path. First install the release in a folder of its own, with its dependencies as they stood when it was published (PUBLISHED is the time its tag was made, as `git for-each-ref --format='%(taggerdate:iso-strict)' refs/tags/vX.Y.Z` prints it), and set it up with the Hungarian and Thai packs in a data folder of its own. Then fetch the clips and the meetings, and run it:
+
+```
+UV_TOOL_DIR=~/bench/X.Y.Z/tools UV_TOOL_BIN_DIR=~/bench/X.Y.Z/bin uv tool install --python 3.14 --exclude-newer PUBLISHED https://github.com/RazorII/audiointake/releases/download/vX.Y.Z/audiointake-X.Y.Z-py3-none-any.whl
+AUDIOINTAKE_HOME=~/bench/X.Y.Z/home AUDIOINTAKE_CACHE=~/bench/X.Y.Z/cache ~/bench/X.Y.Z/bin/audiointake setup --pack hu --pack th
+python bench/fleurs.py prep ~/bench/fleurs de_de es_419 hu_hu th_th
+python bench/ami.py fetch ~/bench/ami --annotations
+python bench/bench_release.py run --version X.Y.Z --python ~/bench/X.Y.Z/tools/audiointake/bin/python --cli ~/bench/X.Y.Z/bin/audiointake --fleurs ~/bench/fleurs --ami ~/bench/ami --home ~/bench/X.Y.Z/home --cache ~/bench/X.Y.Z/cache --scratch ~/bench/X.Y.Z/work --mac-id ID --mac-description "MacBook Pro, Apple M5 Pro, 64 GB"
+```
+
+`--mac-id` is a short lowercase id for the Mac, the same for every run on it (`mac17-8` for a Mac17,8). `run` checks everything before any model starts: that the release's command and its Python both say X.Y.Z, that the core, Hungarian and Thai packs are installed, verified and current, that the AMI meetings and references match their pins, and that the FLEURS clips are all there and are the ones earlier runs read. `--preflight` stops there. Then it transcribes, scores, writes the run file and its two entries in `history.json` (one for FLEURS, one for AMI) and redraws the chart and the table. It writes nothing when a step fails, a route reports a failure, or a meeting's record isn't done. Every program it starts gets the release's data folder and cache, works offline, and runs in the scratch folder, which must be new or empty and outside the checkout. A release not published yet is installed from the wheel `tools/build_wheel.py` builds for it. `no-run` adds a release without a run, with the reason. The release script refuses to tag a version that has no entry, or while the chart isn't drawn from `history.json` as it stands.
