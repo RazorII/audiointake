@@ -161,5 +161,14 @@
         }
       }
     }
-  ]
+  ],
+  "short_labels": {
+    "fleurs_de_wer": "German",
+    "fleurs_es_wer": "Spanish",
+    "fleurs_hu_wer": "Hungarian",
+    "fleurs_th_cer": "Thai",
+    "ami_wer": "AMI WER",
+    "ami_right_speaker": "AMI speaker",
+    "ami_rtf": "AMI RTF"
+  }
 }

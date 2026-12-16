@@ -4,6 +4,8 @@ How well each release of audiointake transcribes, how often it puts the right sp
 
 ![Word error rates on FLEURS and AMI, words with the right speaker and the real-time factor on AMI, by release](benchmarks/history.svg)
 
+AMI's word error rate sits far above FLEURS' because the test is much harder. A FLEURS clip is one sentence read aloud. Each AMI meeting is four people in conversation (in three of the meetings, a design team acting out set roles; the fourth, an ordinary meeting), recorded by one microphone of an eight-microphone array in the room rather than by headsets, and in 18 % of their speech time two or more people talk at once. The AMI transcripts also count every filler and broken-off word, such as "uh", "um" and "mm-hmm", about 5 % of their words, and a transcript that leaves one out is charged an error.
+
 <!-- bench-history:start -->
 | Version | Date | Mac | Dataset | Word error rate, FLEURS German (%) ↓ | Word error rate, FLEURS Spanish (%) ↓ | Word error rate, FLEURS Hungarian (%) ↓ | Character error rate, FLEURS Thai (%) ↓ | Word error rate, AMI meetings (%) ↓ | Words with the right speaker, AMI meetings (%) ↑ | Real-time factor, AMI meetings ↓ | Raw run |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -43,3 +45,13 @@ python bench/bench_release.py run --version X.Y.Z --python ~/bench/X.Y.Z/tools/a
 ```
 
 `--mac-id` is a short lowercase id for the Mac, the same for every run on it (`mac17-8` for a Mac17,8). `run` checks everything before any model starts: that the release's command and its Python both say X.Y.Z, that the core, Hungarian and Thai packs are installed, verified and current, that the AMI meetings and references match their pins, and that the FLEURS clips are all there and are the ones earlier runs read. `--preflight` stops there. Then it transcribes, scores, writes the run file and its two entries in `history.json` (one for FLEURS, one for AMI) and redraws the chart and the table. It writes nothing when a step fails, a route reports a failure, or a meeting's record isn't done. Every program it starts gets the release's data folder and cache, works offline, and runs in the scratch folder, which must be new or empty and outside the checkout. A release not published yet is installed from the wheel `tools/build_wheel.py` builds for it. `no-run` adds a release without a run, with the reason. The release script refuses to tag a version that has no entry, or while the chart isn't drawn from `history.json` as it stands.
+
+## Measuring another tool
+
+Another tool can take the same test, so its numbers sit beside audiointake's on the same clips and meetings. `bench/bench_others.py` runs the tool's own commands with its default settings, then scores and times them with the same code as a release's run. So far it can run Minutes. Install the tool and set it up as its own guide says, then:
+
+```
+python bench/bench_others.py run --tool minutes --version X.Y.Z --cli CLI --models MODELS --sandbox PROFILE --path BIN --fleurs ~/bench/fleurs --ami ~/bench/ami --scratch ~/bench/minutes-X.Y.Z --mac-id ID --mac-description "MacBook Pro, Apple M5 Pro, 64 GB" --build "RELEASE FILE"
+```
+
+`--models` is the folder the tool's own setup put its models in, `--path` a folder of programs the tool needs, such as ffmpeg, `--sandbox` a sandbox-exec profile that denies the network, and `--build` names the file the tool was installed from. Every call of the tool runs inside that profile, with a home folder of its own in the scratch folder that holds its settings and its models, and only HOME, PATH, LANG, TMPDIR and USER in its environment. For Minutes, the settings turn summaries, the calendar, call detection and the knowledge base off, and change nothing about transcription. `run` checks that the tool's command names X.Y.Z and that the Mac and both datasets are ones a release's run used, so the chart can place the results. One untimed warm-up file goes first. Then each FLEURS clip goes through the tool's route for a single recording, with no language named, and each AMI meeting through its meeting route, timed from start to exit with model loading included. A FLEURS language the tool's speech model isn't made for isn't run, and the run file says why. A tool whose transcript doesn't give a speaker and a time for every word has no figure for words with the right speaker. `run` writes the run file, puts the results in `history.json` under `others`, and redraws the chart and the tables. `--preflight` runs the checks and stops.
