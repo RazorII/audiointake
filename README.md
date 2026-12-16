@@ -179,7 +179,7 @@ VIRTUAL_ENV=~/.audiointake-dev/venv scripts/dev-install.sh
 PYTHONDONTWRITEBYTECODE=1 ~/.audiointake-dev/venv/bin/python -m pytest -p no:cacheprovider -q
 ```
 
-The tests replace every model with a small fake program, so they need no models and take a few minutes. They download nothing but uv's published checksum, which one test compares with the skill's pin and which it skips without a network (`-m "not network"` leaves it out). The repo holds no audio of any kind: tests generate their audio in code or fetch pinned public clips (`tools/fetch_test_audio.py`). The real models are tested on a Mac before every release (`scripts/models-local.sh`), including a full transcription with the network switched off. Contributing: [CONTRIBUTING.md](CONTRIBUTING.md).
+The tests replace every model with a small fake program, so they need no models and take a few minutes. They download nothing. The repo holds no audio of any kind: tests generate their audio in code or fetch pinned public clips (`tools/fetch_test_audio.py`). The real models are tested on a Mac before every release (`scripts/models-local.sh`), including a full transcription with the network switched off. Contributing: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Questions and bugs
 

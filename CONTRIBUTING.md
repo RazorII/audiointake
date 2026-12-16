@@ -22,7 +22,7 @@ VIRTUAL_ENV=~/.audiointake-dev/venv scripts/dev-install.sh
 PYTHONDONTWRITEBYTECODE=1 ~/.audiointake-dev/venv/bin/python -m pytest -p no:cacheprovider -q
 ```
 
-Keep the environment outside the source folder (`scripts/dev-install.sh` refuses one inside it): it holds about 1.2 GB, and a source folder in iCloud Drive or Dropbox would upload it. The suite replaces every model with a small fake program (`tests/fakes/`), so it takes a few minutes and needs no models and no GPU. One `network` test reads uv's published checksum from GitHub and skips itself without a network; `-m "not network"` leaves it out.
+Keep the environment outside the source folder (`scripts/dev-install.sh` refuses one inside it): it holds about 1.2 GB, and a source folder in iCloud Drive or Dropbox would upload it. The suite replaces every model with a small fake program (`tests/fakes/`), so it takes a few minutes and needs no models and no GPU.
 
 The real models are tested with `scripts/models-local.sh` on a Mac that has run `audiointake setup` with every pack. It runs `pytest -m models`, which transcribes public test speech end to end and checks the word error rates, the speakers, and that nothing reaches the network.
 

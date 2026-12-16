@@ -27,5 +27,5 @@ Outputs are compared by **metrics, never by bytes**, across machines: word error
 
 1. Add the platform's check to `platforms.require_supported()`, with its own refusal code for what it can't do, and the code and its message in `errors.py`.
 2. Make the whole suite pass there, then the real-model tests (`scripts/models-local.sh`, or its equivalent for that platform), with nothing skipped.
-3. Add a CI job for it in `.github/workflows/test.yml` and a line under *Install* in [README.md](../README.md) and in [claude-plugin/README.md](../claude-plugin/README.md). The skill's first step checks the platform before it installs anything; update it in the same pull request.
+3. Add a CI job for it in `.github/workflows/test.yml` and a line under *Install* in [README.md](../README.md) and in [claude-plugin/README.md](../claude-plugin/README.md). The skill's first step checks the platform before anything else; update it in the same pull request.
 4. Open the pull request with the **code** template, with the suite's output and the measurements from the new platform.
