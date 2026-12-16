@@ -10,12 +10,156 @@
     {
       "version": "0.1.1",
       "date": "2026-11-28",
-      "no_run": "the same models and transcription path as 0.1.2, whose run stands for this release; 0.1.2 changed only the version, an install hint and the build"
+      "no_run": "the same models and transcription path as 0.1.2, whose run stands for this release; 0.1.2 changed only the version, an install hint and the pin of its build tool"
+    },
+    {
+      "version": "0.1.2",
+      "date": "2026-12-16",
+      "mac": {
+        "id": "mac17-8",
+        "description": "MacBook Pro, Apple M5 Pro, 64 GB"
+      },
+      "dataset": {
+        "id": "google/fleurs",
+        "revision": "d5f215a493cfee7cb1c6cf53fca907904cd02f61"
+      },
+      "run": "docs/benchmarks/run-0.1.2-2026-12-16.json",
+      "metrics": {
+        "fleurs_de_wer": {
+          "label": "Word error rate, FLEURS German",
+          "value": 3.45,
+          "unit": "%",
+          "better": "lower"
+        },
+        "fleurs_es_wer": {
+          "label": "Word error rate, FLEURS Spanish",
+          "value": 2.6,
+          "unit": "%",
+          "better": "lower"
+        },
+        "fleurs_hu_wer": {
+          "label": "Word error rate, FLEURS Hungarian",
+          "value": 13.92,
+          "unit": "%",
+          "better": "lower"
+        },
+        "fleurs_th_cer": {
+          "label": "Character error rate, FLEURS Thai",
+          "value": 6.33,
+          "unit": "%",
+          "better": "lower"
+        }
+      }
+    },
+    {
+      "version": "0.1.2",
+      "date": "2026-12-16",
+      "mac": {
+        "id": "mac17-8",
+        "description": "MacBook Pro, Apple M5 Pro, 64 GB"
+      },
+      "dataset": {
+        "id": "ami",
+        "revision": "6cf864f147a63963"
+      },
+      "run": "docs/benchmarks/run-0.1.2-2026-12-16.json",
+      "metrics": {
+        "ami_wer": {
+          "label": "Word error rate, AMI meetings",
+          "value": 41.25,
+          "unit": "%",
+          "better": "lower"
+        },
+        "ami_right_speaker": {
+          "label": "Words with the right speaker, AMI meetings",
+          "value": 97.67,
+          "unit": "%",
+          "better": "higher"
+        },
+        "ami_rtf": {
+          "label": "Real-time factor, AMI meetings",
+          "value": 0.0275,
+          "unit": "",
+          "better": "lower"
+        }
+      }
     },
     {
       "version": "0.1.3",
       "date": "2026-12-04",
       "no_run": "the same models and transcription path as 0.1.2, whose run stands for this release; 0.1.3 only picks another audio stream when a file's default is Apple Positional Audio, and every clip and meeting here has one stream"
+    },
+    {
+      "version": "0.1.4",
+      "date": "2026-12-16",
+      "mac": {
+        "id": "mac17-8",
+        "description": "MacBook Pro, Apple M5 Pro, 64 GB"
+      },
+      "dataset": {
+        "id": "google/fleurs",
+        "revision": "d5f215a493cfee7cb1c6cf53fca907904cd02f61"
+      },
+      "run": "docs/benchmarks/run-0.1.4-2026-12-16.json",
+      "metrics": {
+        "fleurs_de_wer": {
+          "label": "Word error rate, FLEURS German",
+          "value": 3.45,
+          "unit": "%",
+          "better": "lower"
+        },
+        "fleurs_es_wer": {
+          "label": "Word error rate, FLEURS Spanish",
+          "value": 2.6,
+          "unit": "%",
+          "better": "lower"
+        },
+        "fleurs_hu_wer": {
+          "label": "Word error rate, FLEURS Hungarian",
+          "value": 13.92,
+          "unit": "%",
+          "better": "lower"
+        },
+        "fleurs_th_cer": {
+          "label": "Character error rate, FLEURS Thai",
+          "value": 6.33,
+          "unit": "%",
+          "better": "lower"
+        }
+      }
+    },
+    {
+      "version": "0.1.4",
+      "date": "2026-12-16",
+      "mac": {
+        "id": "mac17-8",
+        "description": "MacBook Pro, Apple M5 Pro, 64 GB"
+      },
+      "dataset": {
+        "id": "ami",
+        "revision": "6cf864f147a63963"
+      },
+      "run": "docs/benchmarks/run-0.1.4-2026-12-16.json",
+      "metrics": {
+        "ami_wer": {
+          "label": "Word error rate, AMI meetings",
+          "value": 41.25,
+          "unit": "%",
+          "better": "lower"
+        },
+        "ami_right_speaker": {
+          "label": "Words with the right speaker, AMI meetings",
+          "value": 97.67,
+          "unit": "%",
+          "better": "higher"
+        },
+        "ami_rtf": {
+          "label": "Real-time factor, AMI meetings",
+          "value": 0.0275,
+          "unit": "",
+          "better": "lower"
+        }
+      }
     }
   ]
 }

@@ -5,11 +5,15 @@ How well each release of audiointake transcribes, how often it puts the right sp
 ![Word error rates on FLEURS and AMI, words with the right speaker and the real-time factor on AMI, by release](benchmarks/history.svg)
 
 <!-- bench-history:start -->
-| Version | Date | Mac | Dataset | Raw run |
-|---|---|---|---|---|
-| 0.1.0 | 2026-11-17 | no run: the same models and transcription path as 0.1.2, whose run stands for this release; 0.1.0 can no longer be set up, as the speaker model's upstream file was replaced on 2026-11-19 |  |  |
-| 0.1.1 | 2026-11-28 | no run: the same models and transcription path as 0.1.2, whose run stands for this release; 0.1.2 changed only the version, an install hint and the build |  |  |
-| 0.1.3 | 2026-12-04 | no run: the same models and transcription path as 0.1.2, whose run stands for this release; 0.1.3 only picks another audio stream when a file's default is Apple Positional Audio, and every clip and meeting here has one stream |  |  |
+| Version | Date | Mac | Dataset | Word error rate, FLEURS German (%) ↓ | Word error rate, FLEURS Spanish (%) ↓ | Word error rate, FLEURS Hungarian (%) ↓ | Character error rate, FLEURS Thai (%) ↓ | Word error rate, AMI meetings (%) ↓ | Words with the right speaker, AMI meetings (%) ↑ | Real-time factor, AMI meetings ↓ | Raw run |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0.1.0 | 2026-11-17 | no run: the same models and transcription path as 0.1.2, whose run stands for this release; 0.1.0 can no longer be set up, as the speaker model's upstream file was replaced on 2026-11-19 |  |  |  |  |  |  |  |  |  |
+| 0.1.1 | 2026-11-28 | no run: the same models and transcription path as 0.1.2, whose run stands for this release; 0.1.2 changed only the version, an install hint and the pin of its build tool |  |  |  |  |  |  |  |  |  |
+| 0.1.2 | 2026-12-16 | MacBook Pro, Apple M5 Pro, 64 GB | `ami` @`6cf864f147a6` |  |  |  |  | 41.25 | 97.67 | 0.0275 | [`run-0.1.2-2026-12-16.json`](benchmarks/run-0.1.2-2026-12-16.json) |
+| 0.1.2 | 2026-12-16 | MacBook Pro, Apple M5 Pro, 64 GB | `google/fleurs` @`d5f215a493cf` | 3.45 | 2.6 | 13.92 | 6.33 |  |  |  | [`run-0.1.2-2026-12-16.json`](benchmarks/run-0.1.2-2026-12-16.json) |
+| 0.1.3 | 2026-12-04 | no run: the same models and transcription path as 0.1.2, whose run stands for this release; 0.1.3 only picks another audio stream when a file's default is Apple Positional Audio, and every clip and meeting here has one stream |  |  |  |  |  |  |  |  |  |
+| 0.1.4 | 2026-12-16 | MacBook Pro, Apple M5 Pro, 64 GB | `ami` @`6cf864f147a6` |  |  |  |  | 41.25 | 97.67 | 0.0275 | [`run-0.1.4-2026-12-16.json`](benchmarks/run-0.1.4-2026-12-16.json) |
+| 0.1.4 | 2026-12-16 | MacBook Pro, Apple M5 Pro, 64 GB | `google/fleurs` @`d5f215a493cf` | 3.45 | 2.6 | 13.92 | 6.33 |  |  |  | [`run-0.1.4-2026-12-16.json`](benchmarks/run-0.1.4-2026-12-16.json) |
 
 The chart joins a line only between runs on the same Mac and the same dataset revision (and variant, where one is named), so a changed machine or dataset starts a new line.
 <!-- bench-history:end -->
