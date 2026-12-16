@@ -55,6 +55,20 @@ German, Spanish, Hungarian and Thai, and the four AMI meetings above) and record
 file, its two entries in `history.json`, the chart and the table. What it measures, and how to install and set up a
 release for it: [docs/benchmarks.md](../docs/benchmarks.md).
 
+## Other tools on the same test
+
+```
+python bench/bench_others.py run --tool minutes --version X.Y.Z --cli CLI --models DIR --sandbox PROFILE --ami AMI --scratch DIR --mac-id ID --mac-description TEXT [--fleurs WORK] [--path DIR] [--build TEXT]
+python bench/bench_others.py tools
+```
+
+`bench_others.py` runs another tool on the same recordings, with the tool's own default settings and the network
+blocked, and scores its transcripts with the same code: word error rate on FLEURS (a language the tool's speech model
+isn't made for isn't run) and on the four AMI meetings, and real-time factor on AMI. A tool whose transcript doesn't
+give a speaker and a time for every word has no figure for words with the right speaker. It writes a run file, puts
+the tool's results in `history.json` under `others`, and redraws the chart and the tables. The tools it can run so
+far: Minutes.
+
 ## Path fixtures and the language-screen check
 
 ```
