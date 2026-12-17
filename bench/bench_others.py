@@ -5,6 +5,8 @@
                                      --ami DIR --scratch DIR --mac-id ID --mac-description TEXT
                                      [--fleurs WORKDIR] [--path DIR] [--warm-up WAV] [--build TEXT]
                                      [--date YYYY-MM-DD] [--root DIR] [--preflight]
+                                     [--sensors CMD] [--sensors-label TEXT] [--ambient CMD] [--gate S]
+                                     [--series CSV] [--no-conditions]
     python bench/bench_others.py tools
 
 **run** measures one installed version of another tool, with its own default settings, on the data
@@ -29,10 +31,13 @@ bench_release.py measures audiointake on, and scores it with the same code:
    ami_wer.py on the transcript's lines against the AMI manual transcripts. Real-time factor: the four calls'
    seconds over the meetings' audio seconds, model loading included. Words with the right speaker needs a speaker
    and a time for every word; a tool whose transcript doesn't give them has no such figure.
-6. Writes docs/benchmarks/run-TOOL-X.Y.Z-DATE.json (figures rounded; no paths, no transcript text), puts one entry
+6. The conditions, as bench_release.py records them: after the warm-up it waits until the Mac is cool and idle
+   (``--gate`` seconds at most), then samples it through FLEURS and AMI and writes the ``conditions`` block. A run
+   that isn't clean, or that recorded none (``--no-conditions``), has no real-time factor in history.json.
+7. Writes docs/benchmarks/run-TOOL-X.Y.Z-DATE.json (figures rounded; no paths, no transcript text), puts one entry
    per dataset in history.json's "others" (an earlier result of the same version on the same Mac gives way), and
-   redraws the chart and the tables (scripts/bench_history.py render). Nothing is written to docs/ before every step
-   has passed.
+   redraws the chart and the tables (scripts/bench_history.py render) and the page's *Test conditions* section.
+   Nothing is written to docs/ before every step has passed.
 
 **tools** lists the tools this script can run, with their routes and settings.
 
@@ -42,6 +47,7 @@ Exit codes: 0 done, 1 refused (the message says why; nothing written), 2 usage.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as _dt
 import importlib
 import json
@@ -275,6 +281,7 @@ class Config:
     date: str
     mac_id: str
     mac_description: str
+    gate: float = 5400.0
 
 
 def run_path(tool: str, version: str, date: str) -> str:
@@ -486,8 +493,9 @@ def metrics_of(fleurs_part: Mapping[str, Any] | None, ami_part: Mapping[str, Any
     return out
 
 
-def measure(cfg: Config, runner=None, *, preflight: bool = False) -> dict[str, Any] | None:
-    """Every check, then (unless ``preflight``) the run; returns the run, rounded, having written nothing to docs/."""
+def measure(cfg: Config, runner=None, *, preflight: bool = False, recorder: Any = None) -> dict[str, Any] | None:
+    """Every check, then (unless ``preflight``) the run; returns the run, rounded, having written nothing to docs/.
+    ``recorder`` (bench_release.recorder_for) records the conditions; None writes "not recorded" in their place."""
     br = release()
     check_arguments(cfg)
     check_history(cfg)
@@ -510,8 +518,12 @@ def measure(cfg: Config, runner=None, *, preflight: bool = False) -> dict[str, A
         return None
     warm = warm_up(cfg, s)
     left_out = cfg.tool.left_out(s.one("speech", required=True))
-    f = run_fleurs(cfg, s, digest, left_out) if cfg.fleurs is not None else None
-    a = run_ami(cfg, s)
+    if recorder is not None:
+        log("waiting for the Mac to be cool and idle")
+        recorder.wait_until_cool(max_wait=cfg.gate)
+    with recorder if recorder is not None else contextlib.nullcontext():
+        f = run_fleurs(cfg, s, digest, left_out) if cfg.fleurs is not None else None
+        a = run_ami(cfg, s)
     speech, speakers = s.one("speech", required=True), s.one("speakers", required=False)
     on_path = sorted(p.name for p in cfg.path.iterdir() if os.access(p, os.X_OK)) if cfg.path is not None else []
     install: dict[str, Any] = {"cli": cli, **({"build": cfg.build} if cfg.build else {}), "speech": speech,
@@ -523,7 +535,10 @@ def measure(cfg: Config, runner=None, *, preflight: bool = False) -> dict[str, A
            "warnings": dict(sorted(s.warned.items())),
            **({"fleurs": f} if f is not None else {}), "ami": a, "metrics": metrics_of(f, a)}
     run["how"] = {part: cfg.tool.how(part, speech, speakers, left_out) for part in run["metrics"]}
-    return br.rounded(run)
+    out = br.rounded(run)
+    out["conditions"] = br.conditions_of(recorder, lambda: (br.fleurs_audio_s(cfg.fleurs, list(f["langs"])) if f else 0.0)
+                                         + a["pooled"]["audio_s"])
+    return out
 
 
 # --------------------------------------------------------------------------- history.json
@@ -534,6 +549,8 @@ def other_entries(run: Mapping[str, Any], rel: str) -> list[dict[str, Any]]:
     for part, figures in run["metrics"].items():
         metrics = {}
         for name, value in figures.items():
+            if name == "ami_rtf" and not br.clean(run):
+                continue                          # a run that isn't clean publishes no real-time factor
             label, unit, better, _ = br.METRICS[name]
             metrics[name] = {"label": label, "value": value, "unit": unit, "better": better}
         out.append({"tool": dict(run["tool"]), "date": run["date"], "mac": dict(run["mac"]),
@@ -545,6 +562,7 @@ def record(root: Path, run: Mapping[str, Any]) -> str:
     """Write the run file and its entries in "others", then redraw. An earlier result of the same tool version on
     the same Mac and dataset revision gives way."""
     br = release()
+    br.need_markers(root, run)
     rel = run_path(run["tool"]["id"], run["tool"]["version"], run["date"])
     data = br._load_history(root / br.HISTORY)
     new = other_entries(run, rel)
@@ -571,6 +589,7 @@ def record(root: Path, run: Mapping[str, Any]) -> str:
         if o["run"] != rel and not any(x.get("run") == o["run"] for x in data["others"] + data["entries"]):
             log(f"{o['run']} is no longer named in history.json: delete it if it isn't wanted")
     br.render(root)
+    br.write_conditions(root)
     return rel
 
 
@@ -583,13 +602,18 @@ def cmd_run(args: argparse.Namespace, runner=None) -> int:
                  fleurs=Path(args.fleurs) if args.fleurs else None, ami=Path(args.ami),
                  warm_up=Path(args.warm_up) if args.warm_up else None, build=args.build,
                  scratch=Path(args.scratch), root=Path(args.root), date=args.date or _dt.date.today().isoformat(),
-                 mac_id=args.mac_id, mac_description=args.mac_description)
-    run = measure(cfg, runner, preflight=args.preflight)
+                 mac_id=args.mac_id, mac_description=args.mac_description, gate=args.gate)
+    br = release()
+    run = measure(cfg, runner, preflight=args.preflight, recorder=None if args.preflight else br.recorder_for(args))
     if run is None:
         return 0
     rel = record(cfg.root, run)
     figures = ", ".join(f"{k} {v}" for part in run["metrics"].values() for k, v in part.items())
     log(f"wrote {rel} and {len(run['metrics'])} entries in history.json's others: {figures}")
+    if not br.clean(run):
+        c = run["conditions"]
+        why = "; ".join(c["not_clean"]) if isinstance(c, Mapping) else "no conditions recorded"
+        log(f"not clean ({why}), so history.json has no real-time factor from this run")
     for w, n in run["warnings"].items():
         log(f"{tool.name}'s log said, {n} time(s): {w}")
     return 0
@@ -624,6 +648,7 @@ def main(argv: list[str] | None = None, runner=None) -> int:
     r.add_argument("--date", help="the run's date, YYYY-MM-DD (default: today)")
     r.add_argument("--root", default=str(ROOT), help="the repo whose docs/benchmarks/ gets the run")
     r.add_argument("--preflight", action="store_true", help="run the checks only; transcribe nothing, write nothing")
+    release().add_condition_args(r)
     sp.add_parser("tools", help="list the tools this script can run")
     args = ap.parse_args(argv)
     errors = (BenchError, release().BenchError)

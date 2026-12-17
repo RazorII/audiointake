@@ -4,7 +4,10 @@
     python bench/bench_release.py run --version X.Y.Z --python PY --cli CLI --fleurs WORKDIR --ami DIR
                                       --home DIR --cache DIR --scratch DIR --mac-id ID --mac-description TEXT
                                       [--hf-cache DIR] [--date YYYY-MM-DD] [--root DIR] [--preflight]
+                                      [--sensors CMD] [--sensors-label TEXT] [--ambient CMD] [--gate S]
+                                      [--series CSV] [--no-conditions]
     python bench/bench_release.py no-run --version X.Y.Z --date YYYY-MM-DD --reason TEXT [--root DIR]
+    python bench/bench_release.py conditions [--check] [--root DIR]
     python bench/bench_release.py datasets
 
 **run** measures one release as a user installs it: its wheel installed with ``uv tool install`` into a folder of
@@ -26,9 +29,17 @@ its own (PY is that install's Python, CLI its ``audiointake`` command) and set u
    Speaker attribution: ami_attrib.py run by PY, so the word rule measured is that release's own. Word error
    rate: ami_wer.py on the transcript's turns against the AMI manual transcripts. Real-time factor: the four
    transcribe calls' seconds over the meetings' audio seconds, model loading included.
-4. Writes docs/benchmarks/run-X.Y.Z-DATE.json (figures rounded; no paths, no transcript text), adds two entries to
+4. The conditions it ran under (``scripts/bench_conditions.py``, vendored byte for byte): before FLEURS it waits
+   until the Mac is cool and idle (``--gate`` seconds at most), then samples it every 2 s through FLEURS and AMI and
+   writes a ``conditions`` block into the run file: the Mac, its power and energy settings and scheduling priority,
+   whether it started cool and idle, the room (``--ambient``), temperatures, fans and power from ``--sensors`` (a
+   command; "not recorded" without one), energy per hour of audio, the tool's peak memory, and every reason the
+   run isn't clean. A run that isn't clean, or that recorded no conditions (``--no-conditions``), keeps its seconds
+   in the run file but has no real-time factor in history.json.
+5. Writes docs/benchmarks/run-X.Y.Z-DATE.json (figures rounded; no paths, no transcript text), adds two entries to
    docs/benchmarks/history.json (one series for FLEURS, one for AMI), and redraws the chart and the table
-   (scripts/bench_history.py render). Nothing is written to docs/ before every step has passed.
+   (scripts/bench_history.py render) and the page's *Test conditions* section. Nothing is written to docs/ before
+   every step has passed.
 
 Every program it starts gets AUDIOINTAKE_HOME and AUDIOINTAKE_CACHE set to --home and --cache, HF_HUB_CACHE set
 to --hf-cache (default: found as huggingface_hub finds it), HF_HUB_OFFLINE=1, telemetry off, and none of the
@@ -36,8 +47,9 @@ PYTHON*, PARAKEET_*, WHISPER_*, SPEAKER_ID_*, THAI* or Hugging Face token and en
 SCRATCH, which must be new or empty and outside this checkout. audiointake still writes its log to
 ~/Library/Logs/audiointake.
 
-**no-run** records a release that has no run, with the reason, and redraws. **datasets** prints both datasets'
-ids and revisions, and the pinned files the AMI revision is made from.
+**no-run** records a release that has no run, with the reason, and redraws. **conditions** redraws the page's
+*Test conditions* section from the run files history.json names (``--check``: exit 1 if it isn't current).
+**datasets** prints both datasets' ids and revisions, and the pinned files the AMI revision is made from.
 
 Run it with the development Python (it needs pythainlp, from ``audiointake[bench]``); otherwise stdlib only.
 Exit codes: 0 done, 1 refused (the message says why; nothing written), 2 usage.
@@ -45,6 +57,7 @@ Exit codes: 0 done, 1 refused (the message says why; nothing written), 2 usage.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as _dt
 import hashlib
 import importlib
@@ -58,13 +71,17 @@ import time
 import wave
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 sys.dont_write_bytecode = True   # no __pycache__ beside the bench scripts
 BENCH = Path(__file__).resolve().parent
 ROOT = BENCH.parent
 TOOL = "audiointake"
 HISTORY = Path("docs") / "benchmarks" / "history.json"
+PAGE = Path("docs") / "benchmarks.md"
+CONDITIONS_START = "<!-- bench-conditions:start -->"
+CONDITIONS_END = "<!-- bench-conditions:end -->"
+GATE_S = 5400.0
 LANGS = ("de_de", "es_419", "hu_hu", "th_th")
 PACKS = ("core", "hu", "th")
 FLEURS_ID = "google/fleurs"
@@ -226,6 +243,7 @@ class Config:
     date: str
     mac_id: str
     mac_description: str
+    gate: float = GATE_S
 
 
 def default_folders() -> tuple[Path, Path]:
@@ -362,6 +380,12 @@ def bench_commit(repo: Path = ROOT) -> str | None:
         raise BenchError("bench/ or scripts/bench_history.py has uncommitted changes; commit them first, so the run "
                          "file's commit names the scorers that ran")
     return head.stdout.strip()
+
+
+def fleurs_audio_s(folder: Path, langs: Sequence[str]) -> float:
+    """The seconds of audio in the FLEURS clips of ``langs``: with the meetings', what energy per hour divides by."""
+    fl = fleurs()
+    return sum(wav_seconds(folder / "fl" / lang / f"{i}.wav") for lang in langs for i in fl.IDS[lang])
 
 
 def wav_seconds(path: Path) -> float:
@@ -507,8 +531,10 @@ def metrics_of(fleurs_part: Mapping[str, Any], ami_part: Mapping[str, Any]) -> d
     return {name: round(raw[name], METRICS[name][3]) for name in METRICS}
 
 
-def measure(cfg: Config, runner: Runner | None = None, *, preflight: bool = False) -> dict[str, Any] | None:
-    """Every check, then (unless ``preflight``) the run; returns the run, rounded, having written nothing to docs/."""
+def measure(cfg: Config, runner: Runner | None = None, *, preflight: bool = False,
+            recorder: Any = None) -> dict[str, Any] | None:
+    """Every check, then (unless ``preflight``) the run; returns the run, rounded, having written nothing to docs/.
+    ``recorder`` (``recorder_for``) records the conditions; None writes "not recorded" in their place."""
     check_arguments(cfg)
     r = runner or Runner(cfg.scratch)
     commit = bench_commit()
@@ -525,12 +551,136 @@ def measure(cfg: Config, runner: Runner | None = None, *, preflight: bool = Fals
     if preflight:
         log(f"preflight: {install['cli']} on Python {install['python']}, packs {install['packs']}; every check passed")
         return None
-    f = run_fleurs(cfg, r, env, digest)
-    a = run_ami(cfg, r, env)
+    if recorder is not None:
+        log("waiting for the Mac to be cool and idle")
+        recorder.wait_until_cool(max_wait=cfg.gate)
+    with recorder if recorder is not None else contextlib.nullcontext():
+        f = run_fleurs(cfg, r, env, digest)
+        a = run_ami(cfg, r, env)
     run = {"tool": TOOL, "version": cfg.version, "date": cfg.date,
            "mac": {"id": cfg.mac_id, "description": cfg.mac_description},
            "bench": {"commit": commit}, "install": install, "fleurs": f, "ami": a, "metrics": metrics_of(f, a)}
-    return rounded(run)
+    out = rounded(run)
+    out["conditions"] = conditions_of(recorder, lambda: fleurs_audio_s(cfg.fleurs, LANGS) + a["pooled"]["audio_s"])
+    return out
+
+
+# --------------------------------------------------------------------------- test conditions
+
+def _bench_conditions():
+    spec = importlib.util.spec_from_file_location("bench_conditions", ROOT / "scripts" / "bench_conditions.py")
+    mod = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def add_condition_args(p: argparse.ArgumentParser) -> None:
+    """The conditions options ``run`` takes here and in bench_others.py."""
+    p.add_argument("--sensors", help="a command printing the Mac's temperatures, fans and power "
+                                     "(scripts/bench_conditions.py's reader format); without it they're not recorded")
+    p.add_argument("--sensors-label", help="where the sensor readings come from, in words, for the run file")
+    p.add_argument("--ambient", help="a command printing the room's temperature and humidity")
+    p.add_argument("--gate", type=float, default=GATE_S, metavar="S",
+                   help=f"wait at most this long for a cool, idle Mac before the timed part (default {GATE_S:g})")
+    p.add_argument("--series", metavar="CSV", help="also write every sample to this file")
+    p.add_argument("--no-conditions", action="store_true",
+                   help="record no conditions: a trial run, whose real-time factor isn't published")
+
+
+def recorder_for(args: argparse.Namespace) -> Any:
+    """The conditions recorder ``run`` uses, or None with ``--no-conditions``. Refuses a reader that can't run."""
+    if args.no_conditions:
+        return None
+    rec = _bench_conditions().Recorder(interval=2, sensors=args.sensors, sensors_label=args.sensors_label,
+                                       ambient=args.ambient, series=args.series)
+    problems = rec.probe()
+    if problems:
+        raise BenchError("; ".join(problems))
+    return rec
+
+
+def conditions_of(recorder: Any, audio_s: Callable[[], float]) -> Any:
+    """The run file's conditions block, its energy divided by the hours of audio transcribed; "not recorded" when
+    nothing was."""
+    if recorder is None:
+        return "not recorded"
+    return recorder.result(work={"audio_hour": round(audio_s() / 3600.0, 4)})
+
+
+def clean(run: Mapping[str, Any]) -> bool:
+    """Whether a run's timed figures may be published. A run file with no conditions key predates them (0.1.5 and
+    before); one that recorded none, or whose conditions say it isn't clean, publishes no real-time factor."""
+    if "conditions" not in run:
+        return True
+    c = run["conditions"]
+    return isinstance(c, Mapping) and bool(c.get("clean"))
+
+
+def _who(run: Mapping[str, Any]) -> tuple[str, str]:
+    """(the run's title, the tool's name) for the page: audiointake's runs and other tools' runs."""
+    t = run["tool"]
+    if isinstance(t, Mapping):
+        return f"{t['name']} {t['version']}", t["name"]
+    return f"{TOOL} {run['version']}", TOOL
+
+
+def conditions_section(root: Path) -> str:
+    """The page's *Test conditions* section: a table for every run history.json names that recorded its
+    conditions, in history.json's order; empty while none has."""
+    data = _load_history(root / HISTORY)
+    bc, seen, parts = None, set(), []
+    for e in list(data["entries"]) + list(data.get("others", [])):
+        rel = e.get("run")
+        if not rel or rel in seen:
+            continue
+        seen.add(rel)
+        try:
+            run = json.loads((root / rel).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise BenchError(f"{rel} is named in history.json but can't be read: {exc}") from None
+        c = run.get("conditions")
+        if not isinstance(c, Mapping):
+            continue
+        bc = bc or _bench_conditions()
+        title, name = _who(run)
+        link = Path(rel).relative_to("docs").as_posix()
+        parts.append(f"**{title}**, {run['date']}, {run['mac']['description']} ([`{Path(rel).name}`]({link})):\n\n"
+                     + bc.table(c, name, ("audio_hour", 1, "hour of audio")))
+    if not parts:
+        return ""
+    return ("## Test conditions\n\nWhat each run ran under, recorded while it ran by `scripts/bench_conditions.py`: the "
+            "Mac and its settings, whether it started cool and idle, the room, and its temperatures, fans and power. "
+            "A run that isn't clean has no real-time factor in the tables above.\n\n" + "\n\n".join(parts))
+
+
+def need_markers(root: Path, run: Mapping[str, Any]) -> None:
+    """Refuse, before anything is written, a run with conditions for a page that has nowhere to show them."""
+    text = (root / PAGE).read_text(encoding="utf-8") if (root / PAGE).is_file() else ""
+    if isinstance(run.get("conditions"), Mapping) and not (CONDITIONS_START in text and CONDITIONS_END in text):
+        raise BenchError(f"{PAGE.as_posix()} has no {CONDITIONS_START} and {CONDITIONS_END} for the test conditions")
+
+
+def write_conditions(root: Path, check: bool = False) -> bool:
+    """Draw the *Test conditions* section between its markers in docs/benchmarks.md. With ``check``, write nothing
+    and say whether it's current. A page without the markers is fine only while no run has conditions."""
+    page = root / PAGE
+    text = page.read_text(encoding="utf-8")
+    body = conditions_section(root)
+    if CONDITIONS_START not in text or CONDITIONS_END not in text:
+        if not body:
+            return True
+        raise BenchError(f"{PAGE.as_posix()} has no {CONDITIONS_START} and {CONDITIONS_END} for the test conditions")
+    head, rest = text.split(CONDITIONS_START, 1)
+    tail = rest.split(CONDITIONS_END, 1)[1]
+    new = head + CONDITIONS_START + ("\n" + body + "\n" if body else "\n") + CONDITIONS_END + tail
+    if check:
+        return new == text
+    if new != text:
+        tmp = page.with_name(page.name + ".part")
+        tmp.write_text(new, encoding="utf-8")
+        os.replace(tmp, page)
+    return True
 
 
 # --------------------------------------------------------------------------- history.json
@@ -583,6 +733,8 @@ def render(root: Path) -> None:
 def history_entry(run: Mapping[str, Any], rel: str, part: str) -> dict[str, Any]:
     metrics = {}
     for name in PART_METRICS[part]:
+        if name == "ami_rtf" and not clean(run):
+            continue                              # a run that isn't clean publishes no real-time factor
         label, unit, better, places = METRICS[name]
         metrics[name] = {"label": label, "value": round(run["metrics"][name], places), "unit": unit, "better": better}
     return {"version": run["version"], "date": run["date"], "mac": dict(run["mac"]), "dataset": dict(run[part]["dataset"]),
@@ -596,6 +748,7 @@ def _same_series(a: Mapping[str, Any], b: Mapping[str, Any]) -> bool:
 
 def record(root: Path, run: Mapping[str, Any]) -> str:
     """Write the run file and its two history entries, then redraw. A no-run entry for the version gives way."""
+    need_markers(root, run)
     rel = run_path(run["version"], run["date"])
     data = _load_history(root / HISTORY)
     new = [history_entry(run, rel, part) for part in ("fleurs", "ami")]
@@ -615,6 +768,7 @@ def record(root: Path, run: Mapping[str, Any]) -> str:
         if "run" in e and e["run"] != rel and not any(x.get("run") == e["run"] for x in data["entries"]):
             log(f"{e['run']} is no longer named in history.json: delete it if it isn't wanted")
     render(root)
+    write_conditions(root)
     return rel
 
 
@@ -643,14 +797,19 @@ def cmd_run(args: argparse.Namespace, runner: Runner | None = None) -> int:
                  python=Path(args.python), cli=Path(args.cli), fleurs=Path(args.fleurs), ami=Path(args.ami),
                  home=Path(args.home), cache=Path(args.cache), hf_cache=Path(hf), scratch=Path(args.scratch),
                  root=Path(args.root), date=args.date or _dt.date.today().isoformat(), mac_id=args.mac_id,
-                 mac_description=args.mac_description)
-    run = measure(cfg, runner, preflight=args.preflight)
+                 mac_description=args.mac_description, gate=args.gate)
+    run = measure(cfg, runner, preflight=args.preflight,
+                  recorder=None if args.preflight else recorder_for(args))
     if run is None:
         return 0
     rel = record(cfg.root, run)
     m = run["metrics"]
     log(f"wrote {rel} and two entries in {HISTORY.as_posix()}: "
         + ", ".join(f"{k} {m[k]}{METRICS[k][1]}" for k in METRICS))
+    if not clean(run):
+        c = run["conditions"]
+        why = "; ".join(c["not_clean"]) if isinstance(c, Mapping) else "no conditions recorded"
+        log(f"not clean ({why}), so history.json has no real-time factor from this run")
     return 0
 
 
@@ -681,11 +840,15 @@ def main(argv: list[str] | None = None, runner: Runner | None = None) -> int:
     r.add_argument("--date", help="the run's date, YYYY-MM-DD (default: today)")
     r.add_argument("--root", default=str(ROOT), help="the repo whose docs/benchmarks/ gets the run")
     r.add_argument("--preflight", action="store_true", help="run the checks only; start no model, write nothing")
+    add_condition_args(r)
     n = sp.add_parser("no-run", help="record a release that has no run, with the reason")
     n.add_argument("--version", required=True)
     n.add_argument("--date", required=True, help="the release's date, YYYY-MM-DD")
     n.add_argument("--reason", required=True)
     n.add_argument("--root", default=str(ROOT))
+    c = sp.add_parser("conditions", help="redraw the page's Test conditions section from the run files")
+    c.add_argument("--check", action="store_true", help="write nothing; exit 1 if the section isn't current")
+    c.add_argument("--root", default=str(ROOT))
     sp.add_parser("datasets", help="print the datasets' ids and revisions")
     args = ap.parse_args(argv)
     try:
@@ -695,6 +858,12 @@ def main(argv: list[str] | None = None, runner: Runner | None = None) -> int:
             no_run(Path(args.root), args.version, args.date, args.reason)
             log(f"recorded {args.version} as having no run, and redrew the history")
             return 0
+        if args.cmd == "conditions":
+            ok = write_conditions(Path(args.root), check=args.check)
+            if not ok:
+                print(f"bench_release: {PAGE.as_posix()}'s Test conditions section isn't current: run "
+                      "bench/bench_release.py conditions", file=sys.stderr)
+            return 0 if ok else 1
         return cmd_datasets()
     except BenchError as exc:
         print(f"bench_release: {exc}; nothing written", file=sys.stderr)

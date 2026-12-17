@@ -365,3 +365,40 @@ def test_tools_lists_minutes_with_its_routes(capsys):
     out = capsys.readouterr().out
     assert out.startswith("minutes: Minutes, https://github.com/silverstein/minutes\n")
     assert "  meetings: minutes process -t meeting --title MEETING FILE\n" in out
+
+
+# --------------------------------------------------------------------------- test conditions
+
+def test_another_tools_run_records_its_conditions_after_the_warm_up(other):
+    other.recorder.runner, other.recorder.events = other.minutes, []
+    assert other.run_other() == 0
+    run = json.loads((other.root / REL).read_text(encoding="utf-8"))
+    assert br._bench_conditions().check(run) == []
+    hours = round((4 * tbr.FLEURS_CLIP_S + sum(a[0] for a in tbr.AMI.values())) / 3600, 4)   # no Thai
+    assert run["conditions"]["work"] == {"audio_hour": hours}
+    # --version and the warm-up first, then the gate, then sampling over the four clips and two meetings
+    assert other.recorder.events == [("gate", br.GATE_S, 2), ("start", 2), ("stop", 8), ("result", {"audio_hour": hours})]
+    page = (other.root / "docs" / "benchmarks.md").read_text(encoding="utf-8")
+    assert (f"**Minutes {VERSION}**, {DATE}, {tbr.MAC_DESC} ([`run-minutes-{VERSION}-{DATE}.json`]"
+            f"(benchmarks/run-minutes-{VERSION}-{DATE}.json)):") in page
+    assert "| Minutes' peak memory | 5.3 GB |" in page
+    assert page.index(f"**audiointake {tbr.VERSION}**") < page.index(f"**Minutes {VERSION}**")
+    assert [o["metrics"].get("ami_rtf") for o in _others(other.root) if o["dataset"]["id"] == "ami"] == \
+        [{"label": "Real-time factor, AMI meetings", "value": EXPECTED["ami"]["ami_rtf"], "unit": "", "better": "lower"}]
+
+
+def test_another_tools_run_that_isnt_clean_publishes_no_real_time_factor(other):
+    other.recorder.clean = False
+    assert other.run_other() == 0
+    ami = [o for o in _others(other.root) if o["dataset"]["id"] == "ami"][0]
+    assert "ami_rtf" not in ami["metrics"] and "ami_wer" in ami["metrics"]
+    assert bh.cmd_render(str(other.root), True) == 0
+    assert br.main(["conditions", "--check", "--root", str(other.root)]) == 0
+
+
+def test_another_tools_run_without_conditions(other):
+    assert other.run_other(**{"--no-conditions": True}) == 0
+    run = json.loads((other.root / REL).read_text(encoding="utf-8"))
+    assert run["conditions"] == "not recorded"
+    ami = [o for o in _others(other.root) if o["dataset"]["id"] == "ami"][0]
+    assert "ami_rtf" not in ami["metrics"]

@@ -1,13 +1,16 @@
 """bench/bench_release.py, the release benchmark, on fakes: no model, no network, no GPU.
 
 A fake runner stands in for every program the driver starts (the release's ``--version``, its Python, ``packs
-list``, fleurs_routes.py, ``transcribe`` and ami_attrib.py) and writes what each would leave behind. The FLEURS
+list``, fleurs_routes.py, ``transcribe`` and ami_attrib.py) and writes what each would leave behind, and a fake
+recorder for scripts/bench_conditions.py's, so nothing waits for the Mac to cool or samples it. The FLEURS
 clip lists and the AMI pins are swapped for small ones made in the test, Thai numbers are left as they are (so
 pythainlp isn't needed), and the AMI manual transcripts are a small zip made in the test. The committed history is
 checked as it stands.
 """
 from __future__ import annotations
 
+import argparse
+import copy
 import hashlib
 import importlib.util
 import json
@@ -57,7 +60,56 @@ AMI = {
 }
 EXPECTED = {"fleurs_de_wer": 20.0, "fleurs_es_wer": 0.0, "fleurs_hu_wer": 50.0, "fleurs_th_cer": 50.0,
             "ami_wer": 20.0, "ami_right_speaker": 85.0, "ami_rtf": round((0.123456789 + 0.25) / 5.0, 4)}
-PAGE = "# Benchmarks\n\n<!-- bench-history:start -->\n<!-- bench-history:end -->\n"
+PAGE = ("# Benchmarks\n\n<!-- bench-history:start -->\n<!-- bench-history:end -->\n\n"
+        "<!-- bench-conditions:start -->\n<!-- bench-conditions:end -->\n")
+FLEURS_CLIP_S = 1.5
+# A conditions block as scripts/bench_conditions.py writes one (its check() passes it); the fake recorder fills in
+# the work and whether it's clean.
+BLOCK = {"schema": 1, "recorder": "bench_conditions.py",
+         "machine": {"model": "Mac17,8", "name": "MacBook Pro", "chip": "Apple M5 Pro",
+                     "cpu_cores": {"Super": 6, "Performance": 12}, "gpu_cores": 20, "memory_gb": 64,
+                     "os": "macOS 27.2 (27C61)", "disk_free_gb": 100.0},
+         "setup": {"power": "AC", "battery_pct": 100, "energy_mode": "automatic", "low_power_mode": False,
+                   "lid": "open", "nice": 0, "priority": 31, "python": "3.14.2"},
+         "start": {"time": "2026-12-16T10:00:00+01:00", "gate": {"met": True, "waited_s": 300}},
+         "idle_before": None,
+         "run": {"seconds": 3601.0, "cpu_pct": {"avg": 40.0, "max": 90.0, "p95": 80.0},
+                 "gpu_pct": {"avg": 50.0, "max": 99.0, "p95": 95.0},
+                 "die_max_c": {"avg": 70.0, "max": 88.0, "p95": 85.0}, "fan_rpm": {"avg": 2400, "max": 3900, "p95": 3500},
+                 "system_w": {"avg": 38.5, "max": 61.0, "p95": 55.0},
+                 "energy": {"total_wh": 38.5, "over_idle_wh": 32.0, "per": {}},
+                 "thermal_pressure": {"worst": "nominal", "seconds_above_nominal": 0},
+                 "memory": {"tool_peak_rss_gb": 5.3}, "others": {"busy_share": 0.0}},
+         "ambient": {"start": {"room": "Room A", "temp_c": 21.1}, "end": {"room": "Room A", "temp_c": 21.4}},
+         "sensors": {"source": "the Mac's own sensors", "failed_reads": 0}, "work": {}, "clean": True, "not_clean": []}
+
+
+class FakeRecorder:
+    """Stands in for bench_conditions.Recorder: notes when it gated, started and stopped, against the runner's calls."""
+
+    def __init__(self, runner, clean: bool = True) -> None:
+        self.runner, self.clean, self.events = runner, clean, []
+
+    def wait_until_cool(self, max_wait=5400, window=180):
+        self.events.append(("gate", max_wait, len(self.runner.calls)))
+        return True
+
+    def __enter__(self):
+        self.events.append(("start", len(self.runner.calls)))
+        return self
+
+    def __exit__(self, *exc):
+        self.events.append(("stop", len(self.runner.calls)))
+        return False
+
+    def result(self, work=None, extra=None):
+        self.events.append(("result", work))
+        b = copy.deepcopy(BLOCK)
+        b["work"], b["clean"] = dict(work or {}), self.clean
+        b["not_clean"] = [] if self.clean else ["didn't start cool and idle"]
+        b["run"]["energy"]["per"] = {k: {"total_wh": round(38.5 / v, 3), "over_idle_wh": round(32.0 / v, 3)}
+                                     for k, v in b["work"].items()}
+        return b
 
 
 def _sha(path: Path) -> str:
@@ -148,7 +200,7 @@ def world(tmp_path: Path, monkeypatch):
     for lang, clips in FLEURS.items():
         (fleurs_dir / "fl" / lang).mkdir(parents=True)
         for i, (ref, _) in clips.items():
-            (fleurs_dir / "fl" / lang / f"{i}.wav").write_bytes(f"clip {lang} {i}".encode())
+            _wav(fleurs_dir / "fl" / lang / f"{i}.wav", FLEURS_CLIP_S)
             (fleurs_dir / "fl" / lang / f"{i}.ref").write_text(ref, encoding="utf-8")
     ami_dir = tmp_path / "ami"
     (ami_dir / "ref").mkdir(parents=True)
@@ -179,14 +231,21 @@ def world(tmp_path: Path, monkeypatch):
     w.root, w.fleurs, w.ami, w.home, w.cache, w.hf, w.tmp = root, fleurs_dir, ami_dir, home, cache, hf, tmp_path
     w.scratch = tmp_path / "scratch"
     w.runner = FakeRunner(w.scratch)
+    w.recorder = FakeRecorder(w.runner)
+    w.recorder_args = []
 
-    def run(version=VERSION, date=DATE, **over):
+    def recorder_for(args):
+        w.recorder_args.append(args)
+        return None if args.no_conditions else w.recorder
+    monkeypatch.setattr(br, "recorder_for", recorder_for)
+
+    def run(version=VERSION, date=DATE, flags=(), **over):
         args = {"--version": version, "--python": str(tmp_path / "tool" / "bin" / "python"),
                 "--cli": str(tmp_path / "bin" / "audiointake"), "--fleurs": str(fleurs_dir), "--ami": str(ami_dir),
                 "--home": str(home), "--cache": str(cache), "--scratch": str(w.scratch), "--mac-id": MAC_ID,
                 "--mac-description": MAC_DESC, "--hf-cache": str(hf), "--date": date, "--root": str(root)}
         args.update(over)
-        argv = ["run"] + [x for k, v in args.items() if v is not None for x in (k, v)]
+        argv = ["run"] + [x for k, v in args.items() if v is not None for x in (k, v)] + list(flags)
         return br.main(argv, runner=w.runner)
     w.run = run
     return w
@@ -485,3 +544,127 @@ def test_the_committed_history_is_valid_current_and_keeps_its_metrics():
             assert (m["label"], m["unit"], m["better"]) == (label, unit, better), name
         if "dataset" in e:
             assert e["dataset"]["id"] in ("google/fleurs", "ami"), e["version"]
+
+
+# --------------------------------------------------------------------------- test conditions
+
+def _run_file(root: Path) -> dict:
+    return json.loads((root / "docs" / "benchmarks" / f"run-{VERSION}-{DATE}.json").read_text(encoding="utf-8"))
+
+
+def _bench_conditions():
+    return br._bench_conditions()
+
+
+def test_a_run_records_its_conditions_around_fleurs_and_ami(world):
+    assert world.run() == 0
+    run = _run_file(world.root)
+    assert _bench_conditions().check(run) == []
+    hours = round((sum(len(c) for c in FLEURS.values()) * FLEURS_CLIP_S + sum(a[0] for a in AMI.values())) / 3600, 4)
+    assert run["conditions"]["work"] == {"audio_hour": hours}
+    # gated after the install checks, then sampling from the first FLEURS call to the last AMI one
+    checks = 3                                   # --version, the import probe, packs list
+    assert world.recorder.events == [("gate", br.GATE_S, checks), ("start", checks),
+                                     ("stop", len(world.runner.calls)), ("result", {"audio_hour": hours})]
+    assert Path(world.runner.calls[checks][0][3]).name == "fleurs_routes.py"
+    page = (world.root / "docs" / "benchmarks.md").read_text(encoding="utf-8")
+    assert "## Test conditions" in page
+    assert (f"**audiointake {VERSION}**, {DATE}, {MAC_DESC} ([`run-{VERSION}-{DATE}.json`]"
+            f"(benchmarks/run-{VERSION}-{DATE}.json)):") in page
+    assert "| Setup | on mains power, Energy Mode automatic, lid open, nice 0, scheduling priority 31 |" in page
+    assert "| audiointake's peak memory | 5.3 GB |" in page and "Wh per hour of audio" in page
+    assert "Not clean" not in page
+    ami_entry = [e for e in _history(world.root)["entries"] if e["dataset"]["id"] == "ami"][0]
+    assert "ami_rtf" in ami_entry["metrics"]
+    assert bh.cmd_render(str(world.root), True) == 0
+    assert br.main(["conditions", "--check", "--root", str(world.root)]) == 0
+
+
+def test_the_gate_waits_as_long_as_asked(world):
+    assert world.run(flags=["--gate", "60"]) == 0
+    assert world.recorder.events[0][:2] == ("gate", 60.0)
+
+
+def test_a_run_that_isnt_clean_publishes_no_real_time_factor(world, capsys):
+    world.recorder.clean = False
+    assert world.run() == 0
+    run = _run_file(world.root)
+    assert run["conditions"]["clean"] is False and run["ami"]["pooled"]["seconds"] == round(0.123456789 + 0.25, 3)
+    ami_entry = [e for e in _history(world.root)["entries"] if e["dataset"]["id"] == "ami"][0]
+    assert "ami_rtf" not in ami_entry["metrics"] and "ami_wer" in ami_entry["metrics"]
+    page = (world.root / "docs" / "benchmarks.md").read_text(encoding="utf-8")
+    assert "| Not clean, so its timings aren't published | didn't start cool and idle |" in page
+    assert bh.cmd_render(str(world.root), True) == 0
+    assert "not clean (didn't start cool and idle)" in capsys.readouterr().err
+
+
+def test_no_conditions_records_none_and_publishes_no_real_time_factor(world, capsys):
+    assert world.run(flags=["--no-conditions"]) == 0
+    run = _run_file(world.root)
+    assert run["conditions"] == "not recorded" and world.recorder.events == []
+    ami_entry = [e for e in _history(world.root)["entries"] if e["dataset"]["id"] == "ami"][0]
+    assert "ami_rtf" not in ami_entry["metrics"]
+    page = (world.root / "docs" / "benchmarks.md").read_text(encoding="utf-8")
+    assert "## Test conditions" not in page
+    assert "not clean (no conditions recorded)" in capsys.readouterr().err
+
+
+def test_preflight_starts_no_recorder(world):
+    assert world.run(flags=["--preflight"]) == 0
+    assert world.recorder_args == [] and world.recorder.events == []
+
+
+def test_the_conditions_options_reach_the_recorder(world):
+    assert world.run(flags=["--sensors", "reader --once", "--sensors-label", "the Mac's sensors",
+                            "--ambient", "room", "--series", str(world.tmp / "s.csv")]) == 0
+    a = world.recorder_args[0]
+    assert (a.sensors, a.sensors_label, a.ambient, a.series) == ("reader --once", "the Mac's sensors", "room",
+                                                                 str(world.tmp / "s.csv"))
+
+
+def test_a_page_with_nowhere_for_the_conditions_is_refused_before_anything_is_written(world, capsys):
+    (world.root / "docs" / "benchmarks.md").write_text(PAGE.split("\n\n<!-- bench-conditions")[0] + "\n",
+                                                       encoding="utf-8")
+    before = _written(world.root)
+    assert world.run() == 1
+    assert _written(world.root) == before
+    assert "bench-conditions" in capsys.readouterr().err
+
+
+def test_the_conditions_section_is_checked_and_redrawn(world, capsys):
+    assert world.run() == 0
+    page = world.root / "docs" / "benchmarks.md"
+    good = page.read_text(encoding="utf-8")
+    page.write_text(good.replace("5.3 GB", "1 GB"), encoding="utf-8")
+    assert br.main(["conditions", "--check", "--root", str(world.root)]) == 1
+    assert "isn't current" in capsys.readouterr().err
+    assert br.main(["conditions", "--root", str(world.root)]) == 0
+    assert page.read_text(encoding="utf-8") == good
+
+
+def test_runs_without_conditions_leave_the_section_empty(world):
+    assert world.run(flags=["--no-conditions"]) == 0
+    page = (world.root / "docs" / "benchmarks.md").read_text(encoding="utf-8")
+    assert "<!-- bench-conditions:start -->\n<!-- bench-conditions:end -->" in page
+
+
+def test_clean_tells_old_runs_from_runs_that_recorded_nothing():
+    assert br.clean({"metrics": {}}) is True                     # before the conditions were recorded
+    assert br.clean({"conditions": "not recorded"}) is False
+    assert br.clean({"conditions": {"clean": False}}) is False
+    assert br.clean({"conditions": {"clean": True}}) is True
+
+
+def test_recorder_for_builds_the_real_recorder_and_refuses_a_broken_reader(tmp_path: Path):
+    def ns(**kw):
+        base = {"no_conditions": False, "sensors": None, "sensors_label": None, "ambient": None, "series": None}
+        return argparse.Namespace(**{**base, **kw})
+    assert br.recorder_for(ns(no_conditions=True)) is None
+    rec = br.recorder_for(ns(series=str(tmp_path / "s.csv")))
+    assert type(rec).__name__ == "Recorder" and rec.interval == 2
+    with pytest.raises(br.BenchError):
+        br.recorder_for(ns(sensors=str(tmp_path / "no-such-reader")))
+
+
+def test_the_committed_page_shows_every_runs_conditions():
+    assert br.write_conditions(ROOT, check=True), "run bench/bench_release.py conditions"
