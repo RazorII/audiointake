@@ -601,11 +601,12 @@ def recorder_for(args: argparse.Namespace) -> Any:
 
 
 def conditions_of(recorder: Any, audio_s: Callable[[], float]) -> Any:
-    """The run file's conditions block, its energy divided by the hours of audio transcribed; "not recorded" when
-    nothing was."""
+    """The run file's conditions block, its energy divided by the hours of audio transcribed, reduced to what a
+    published run file may show (bench_conditions.public: the date with no time of day, a count of other busy
+    processes, the room as a temperature only); "not recorded" when nothing was."""
     if recorder is None:
         return "not recorded"
-    return recorder.result(work={"audio_hour": round(audio_s() / 3600.0, 4)})
+    return _bench_conditions().public(recorder.result(work={"audio_hour": round(audio_s() / 3600.0, 4)}))
 
 
 def clean(run: Mapping[str, Any]) -> bool:

@@ -562,6 +562,11 @@ def test_a_run_records_its_conditions_around_fleurs_and_ami(world):
     assert _bench_conditions().check(run) == []
     hours = round((sum(len(c) for c in FLEURS.values()) * FLEURS_CLIP_S + sum(a[0] for a in AMI.values())) / 3600, 4)
     assert run["conditions"]["work"] == {"audio_hour": hours}
+    # the run file is public, so its block is the reduced one: a date, no time of day, no room name
+    c = run["conditions"]
+    assert c["published"] == "reduced" and c["start"]["date"] == "2026-12-16" and "time" not in c["start"]
+    assert c["ambient"]["start"] == {"temp_c": 21.1} and "Room A" not in json.dumps(run)
+    assert _bench_conditions().private_fields(c) == []
     # gated after the install checks, then sampling from the first FLEURS call to the last AMI one
     checks = 3                                   # --version, the import probe, packs list
     assert world.recorder.events == [("gate", br.GATE_S, checks), ("start", checks),
