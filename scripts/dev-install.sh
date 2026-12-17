@@ -6,7 +6,7 @@
 #              $VIRTUAL_ENV, made with `uv venv` if it isn't there yet
 #   --tool     `uv tool install --force --python 3.14 .`: a non-editable install, the way a user
 #              gets it; VIRTUAL_ENV isn't needed
-#   --python   the Python uv installs for (default 3.14, the measured version; 3.12 to 3.14 work)
+#   --python   the Python uv installs for (default 3.14, the measured version; 3.13 and 3.14 work)
 #   --extras   the extras of the editable install (default test; empty for none; test,bench adds
 #              what the public bench needs)
 #

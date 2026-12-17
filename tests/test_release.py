@@ -171,7 +171,7 @@ def test_the_test_workflow_has_suite_offline_and_ci_ok():
     assert set(wf["jobs"]) == {"suite", "offline", "ci-ok"}
     assert set(wf["on"]) == {"push", "pull_request", "workflow_dispatch"}
     matrix = wf["jobs"]["suite"]["strategy"]["matrix"]["include"]
-    assert {(r["os"], r["python"]) for r in matrix} == {("macos-15", "3.12"), ("macos-latest", "3.14")}
+    assert {(r["os"], r["python"]) for r in matrix} == {("macos-15", "3.13"), ("macos-latest", "3.14")}
     for name in ("suite", "offline"):
         runs = _runs(wf["jobs"][name])
         assert "scripts/dev-install.sh" in runs and "pytest" in runs, name
@@ -235,7 +235,7 @@ def test_resolve_runs_weekly_wheels_only_for_every_python():
     _minute, _hour, dom, month, dow = cron.split()
     assert dom == "*" and month == "*" and dow.isdigit()
     (job,) = wf["jobs"].values()
-    assert job["strategy"]["matrix"]["python"] == ["3.12", "3.13", "3.14", "3.15"]
+    assert job["strategy"]["matrix"]["python"] == ["3.13", "3.14", "3.15"]
     runs = _runs(job)
     assert "uv pip compile" in runs and "--only-binary :all:" in runs and "--python-platform aarch64-apple-darwin" in runs
 
@@ -499,6 +499,16 @@ else:
     sys.exit(99)
 '''
 
+# tools/resolve_pythons.py: logs itself; FAKE_RESOLVE_RC plays pins that don't resolve on a declared Python.
+STUB_RESOLVE = r'''
+import os, sys
+with open(os.environ["FAKE_LOG"], "a", encoding="utf-8") as log:
+    log.write("resolve_pythons\n")
+if os.environ.get("FAKE_RESOLVE_RC", "0") != "0":
+    print("Python 3.13: does NOT resolve: librosa needs a newer Python", file=sys.stderr)
+    sys.exit(int(os.environ["FAKE_RESOLVE_RC"]))
+'''
+
 # tools/build_wheel.py --out DIR: "builds" a wheel into DIR; FAKE_BUILD_RC plays a build that failed.
 STUB_BUILD = r'''
 import hashlib, os, sys
@@ -596,6 +606,7 @@ class FakeRelease:
         for name in ("test_release", "test_docs", "test_plugin_folder", "test_workflows"):
             (self.root / "tests" / f"{name}.py").write_text(STUB_TEST.replace("{name}", name), encoding="utf-8")
         (self.root / "tools/build_wheel.py").write_text(STUB_BUILD, encoding="utf-8")
+        (self.root / "tools/resolve_pythons.py").write_text(STUB_RESOLVE, encoding="utf-8")
         _tool(self.bin, "git", FAKE_GIT)
         _tool(self.bin, "gh", FAKE_GH)
         _shell(self.bin / "scan", STUB_SCAN)
@@ -876,6 +887,15 @@ def test_gate_1_refuses_a_skipped_or_failed_repo_test(rel: FakeRelease, plant: s
 
 
 @posix
+def test_pins_that_dont_resolve_on_a_declared_python_stop_it_before_gate_1(rel: FakeRelease):
+    proc = rel.run(FAKE_RESOLVE_RC="1")
+    assert proc.returncode != 0 and "does NOT resolve" in proc.stderr
+    calls = rel.calls()
+    assert "resolve_pythons" in calls and "models-local" not in calls and not rel.tagged()
+    assert not any(c.startswith("pytest test_docs") for c in calls)
+
+
+@posix
 def test_gate_2_refuses_a_failed_models_run(rel: FakeRelease):
     proc = rel.run(FAKE_MODELS_RC="1")
     assert proc.returncode != 0
@@ -1135,8 +1155,8 @@ def test_dev_install_makes_the_environment_and_installs_editable_with_test(inst:
 @posix
 def test_dev_install_reuses_an_environment_and_takes_python_and_extras(inst: FakeInstall):
     venv = inst.tmp / "env"
-    assert inst.run("--python", "3.12", VIRTUAL_ENV=str(venv)).returncode == 0
-    assert inst.calls()[0] == f"uv venv --python 3.12 {venv}"
+    assert inst.run("--python", "3.13", VIRTUAL_ENV=str(venv)).returncode == 0
+    assert inst.calls()[0] == f"uv venv --python 3.13 {venv}"
     inst.log.unlink()
     assert inst.run("--extras", "test,bench", VIRTUAL_ENV=str(venv)).returncode == 0
     assert inst.calls() == [f"uv pip install --python {venv}/bin/python -e .[test,bench]"]

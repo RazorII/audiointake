@@ -1,6 +1,6 @@
 name: resolve
 
-# Weekly: do audiointake's runtime dependencies resolve on macOS with Apple silicon for Python 3.12
+# Weekly: do audiointake's runtime dependencies resolve on macOS with Apple silicon for Python 3.13
 # to 3.15? pyproject caps Python below 3.15 because mlx and torch had no cp315 wheel when it was
 # set. This resolves the dependencies with that cap lifted, so a green 3.15 row says the cap can go.
 # Wheels only (--only-binary :all:): a dependency that resolves only to a source distribution would
@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.12", "3.13", "3.14", "3.15"]
+        python: ["3.13", "3.14", "3.15"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -104,6 +104,10 @@ emails="$( { git log --format='%ae%n%ce' "$range"; echo "$cfg_email"; } | sort -
 "$py" scripts/bench_history.py check --version "$v" || exit 1
 "$py" scripts/bench_history.py render --check || exit 1
 
+# The pins resolve on every Python pyproject.toml says audiointake supports (0.1.5 said 3.12 while its librosa
+# needs 3.13; the gates below run on one Python only, so nothing here saw it).
+"$py" tools/resolve_pythons.py || exit 1
+
 cat > "$work/helper.py" <<'PY'
 """release.sh's helper: read pytest's report, the wheel, and GitHub's answers."""
 import hashlib
