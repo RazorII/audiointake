@@ -22,7 +22,7 @@ later) and exits 128 + the signal. A SIGKILL can't be caught: a program killed t
 | Module | Runs | What it does |
 |---|---|---|
 | `ensemble.py` | in process; starts the recognisers, Whisper and the Thai worker as children | Parakeet Ultra as the primary model, Parakeet v3 filling its gaps; the vote route for a language Parakeet reads less well; the Thai turns put in place |
-| `parakeet_guard.py` | child (`python -I -B -X utf8 -m audiointake.steps.parakeet_guard AUDIO --model ...`), once per Parakeet model; setup's model check runs it too | parakeet-mlx's own command line, with parakeet-mlx 0.5.3's stft kept inside the audio: its last frame read up to 112 samples past the end, and a NaN there turned a whole chunk into `<unk>`. Every finite result is unchanged |
+| `parakeet_guard.py` | child (`python -I -B -X utf8 -m audiointake.steps.parakeet_guard AUDIO --model ...`), once per Parakeet model; setup's model check runs it too | parakeet-mlx's own command line, after checking that its stft is the 0.8.2 one that stays inside the audio (0.5.3's last frame read up to 112 samples past the end, and a NaN there turned a whole chunk into `<unk>`); any other stft runs as it is, with one line on stderr |
 | `thai.py` | child (`python -I -B -m audiointake.steps.thai run ...`) | screens for Thai with Whisper's language ID, finds the Thai speaker turns, transcribes them with the Thai model |
 | `speaker_id.py` | `match` as a child (`python -I -B -m audiointake.steps.speaker_id match ...`); enrolment and the voiceprint calls in process | names diarizer labels from enrolled voiceprints; enrols voices with a check against mixed or misattributed speech |
 | `merge_speakers.py` | in process | puts a speaker label on every word; `Speaker N` numbering; names |
