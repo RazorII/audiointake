@@ -76,7 +76,7 @@ import sys
 import threading
 import time
 
-VERSION = "0.1.2"
+VERSION = "0.1.3"
 SCHEMA = 1
 GATE = {"die_max_c": 45.0, "fan_max_rpm": 1500.0, "pressure": 0, "cpu_pct": 8.0, "window_s": 180}
 
@@ -132,7 +132,7 @@ BUSY_CPU = 20.0        # another process at or above this share of one core coun
 NOT_RECORDED = "not recorded"
 
 
-# --- small readers ------------------------------------------------------------------------------------------
+# --- small readers ---
 
 def _out(argv: list[str], timeout: float = 20) -> str:
     try:
@@ -320,7 +320,7 @@ def parse_sensors(text: str) -> dict:
     return out
 
 
-# --- the macmon reader --------------------------------------------------------------------------------------
+# --- the macmon reader ---
 # macmon (https://github.com/vladkens/macmon, MIT) reads the Mac's temperature sensors, fans and power without root
 # and prints JSON. It gives averages of the CPU's and the GPU's sensors, not the hottest single sensor, so its
 # temperature goes into die_avg_c and the gate says it checked the average.
@@ -379,7 +379,7 @@ def _builtin_macmon(cmd: str | None) -> bool:
                for i, a in enumerate(argv))
 
 
-# --- the machine and its setup ------------------------------------------------------------------------------
+# --- the machine and its setup ---
 
 def machine(path: str = ".") -> dict:
     cores = {}
@@ -455,7 +455,7 @@ def setup() -> dict:
             "uptime_h": round((time.time() - int(boot.group(1))) / 3600, 1) if boot else None}
 
 
-# --- statistics ---------------------------------------------------------------------------------------------
+# --- statistics ---
 
 def stats(xs, digits: int = 1):
     xs = sorted(x for x in xs if x is not None)
@@ -470,7 +470,7 @@ def _mean(xs):
     return sum(xs) / len(xs) if xs else None
 
 
-# --- the recorder -------------------------------------------------------------------------------------------
+# --- the recorder ---
 
 class Recorder:
     def __init__(self, interval: float = 2.0, sensors: str | None = None, sensors_label: str | None = None,
@@ -738,7 +738,7 @@ class Recorder:
         return block
 
 
-# --- checking -----------------------------------------------------------------------------------------------
+# --- checking ---
 
 REQUIRED = {"schema": int, "machine": dict, "setup": dict, "start": dict, "run": dict, "sensors": dict,
             "clean": bool, "not_clean": list}
@@ -851,7 +851,7 @@ def check(block, public: bool = False) -> list[str]:
     return errs + (private_fields(block) if public else [])
 
 
-# --- the page -----------------------------------------------------------------------------------------------
+# --- the page ---
 
 def _stat(value, unit: str) -> str:
     if not isinstance(value, dict) or value.get("avg") is None:
@@ -913,7 +913,7 @@ def table(block: dict, tool: str, per: tuple | None = None) -> str:
     return "\n".join(rows)
 
 
-# --- command line -------------------------------------------------------------------------------------------
+# --- command line ---
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="bench_conditions.py", description="Record the conditions a benchmark ran under.")
