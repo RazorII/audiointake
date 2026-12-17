@@ -21,7 +21,7 @@ The rest checks the release machinery itself, never against GitHub:
   committer or config name or email other than RazorII's noreply identity on the commits GitHub's main doesn't
   have yet (all commits when there is no main; a failure to ask GitHub stops instead of counting as "no main"), a
   main this checkout lacks, a version with no entry in ``docs/benchmarks/history.json``, a benchmark chart or
-  table not drawn from it as it stands, a skipped or failed repo-level test, a failed models gate, immutable releases off (a
+  table not drawn from it as it stands, a Test conditions section not drawn from the run files, a skipped or failed repo-level test, a failed models gate, immutable releases off (a
   404 or ``enabled: false``), a gh failure reported as itself, a failed wheel build, a wheel of another name, a
   failed release scan, a tag elsewhere or a lightweight one, and a tagger other than RazorII's noreply identity;
   after the tag, a failed push, a tag that didn't reach GitHub, more than one release for the tag, a draft that
@@ -321,6 +321,15 @@ def test_release_sh_checks_the_benchmark_history_before_gate_1_and_the_tag():
     assert (SCRIPTS / "bench_history.py").is_file()
 
 
+def test_release_sh_checks_the_test_conditions_section_before_gate_1_and_the_tag():
+    text = (SCRIPTS / "release.sh").read_text(encoding="utf-8")
+    conditions = '"$py" bench/bench_release.py conditions --check || exit 1'
+    assert text.count(conditions) == 1
+    assert text.index('"$py" scripts/bench_history.py render --check') < text.index(conditions)
+    assert text.index(conditions) < text.index("# Gate 1:") and text.index(conditions) < text.index('git tag -a "$tag"')
+    assert (SCRIPTS.parent / "bench" / "bench_release.py").is_file() and (SCRIPTS / "bench_conditions.py").is_file()
+
+
 # --- release.sh against fakes
 
 FAKE_GIT = r'''
@@ -594,13 +603,15 @@ class FakeRelease:
         self.log = tmp / "calls.log"
         self.state_path = tmp / "state.json"
         self.bin.mkdir()
-        for d in ("src/audiointake", "scripts", "tests", "tools"):
+        for d in ("src/audiointake", "scripts", "tests", "tools", "bench"):
             (self.root / d).mkdir(parents=True)
         (self.root / "src/audiointake/__init__.py").write_text(
             f'__version__ = "{self.VERSION}"          # the only version source; release.sh greps this exact line\n',
             encoding="utf-8")
         shutil.copy(SCRIPTS / "release.sh", self.root / "scripts/release.sh")
         shutil.copy(SCRIPTS / "bench_history.py", self.root / "scripts/bench_history.py")
+        shutil.copy(SCRIPTS / "bench_conditions.py", self.root / "scripts/bench_conditions.py")
+        shutil.copy(SCRIPTS.parent / "bench" / "bench_release.py", self.root / "bench/bench_release.py")
         self.write_bench_history([{"version": self.VERSION, "date": "2026-01-02", "no_run": "made-up reason"}])
         _shell(self.root / "scripts/models-local.sh", 'echo "models-local" >> "$FAKE_LOG"\nexit "${FAKE_MODELS_RC:-0}"\n')
         for name in ("test_release", "test_docs", "test_plugin_folder", "test_workflows"):
@@ -641,8 +652,8 @@ class FakeRelease:
                                                        indent=2) + "\n", encoding="utf-8")
         page = self.root / "docs" / "benchmarks.md"
         if not page.exists():
-            page.write_text("# Benchmarks\n\n<!-- bench-history:start -->\n<!-- bench-history:end -->\n",
-                            encoding="utf-8")
+            page.write_text("# Benchmarks\n\n<!-- bench-history:start -->\n<!-- bench-history:end -->\n\n"
+                            "<!-- bench-conditions:start -->\n<!-- bench-conditions:end -->\n", encoding="utf-8")
         if render:
             subprocess.run([sys.executable, "scripts/bench_history.py", "render"], cwd=self.root, check=True,
                            capture_output=True, text=True)
@@ -773,6 +784,18 @@ def test_release_refuses_to_tag_when_the_benchmark_page_is_stale(rel: FakeReleas
                             render=False)
     proc = rel.run()
     assert proc.returncode != 0 and "out of date" in proc.stderr, proc.stderr
+    assert not rel.tagged() and not rel.changed_a_release()
+    assert not any(c.startswith("models-local") or c.endswith("strict=1") for c in rel.calls())
+
+
+@posix
+def test_release_refuses_to_tag_when_the_test_conditions_section_is_stale(rel: FakeRelease):
+    page = rel.root / "docs" / "benchmarks.md"
+    text = page.read_text(encoding="utf-8")
+    page.write_text(text.replace("<!-- bench-conditions:end -->", "made-up table\n<!-- bench-conditions:end -->"),
+                    encoding="utf-8")
+    proc = rel.run()
+    assert proc.returncode != 0 and "Test conditions section isn't current" in proc.stderr + proc.stdout, proc.stderr
     assert not rel.tagged() and not rel.changed_a_release()
     assert not any(c.startswith("models-local") or c.endswith("strict=1") for c in rel.calls())
 

@@ -100,9 +100,10 @@ emails="$( { git log --format='%ae%n%ce' "$range"; echo "$cfg_email"; } | sort -
 [ "$emails" = "$noreply" ] || { echo "commits and the tag must carry $noreply (git config user.email $noreply); found: $(echo $emails)" >&2; exit 1; }
 
 # The benchmark history: this version has an entry (a run, or no_run with the reason), and the chart and
-# the table in docs/benchmarks.md are drawn from history.json as it stands.
+# the table in docs/benchmarks.md are drawn from history.json as it stands, as is its Test conditions section.
 "$py" scripts/bench_history.py check --version "$v" || exit 1
 "$py" scripts/bench_history.py render --check || exit 1
+"$py" bench/bench_release.py conditions --check || exit 1
 
 # The pins resolve on every Python pyproject.toml says audiointake supports (0.1.5 said 3.12 while its librosa
 # needs 3.13; the gates below run on one Python only, so nothing here saw it).
