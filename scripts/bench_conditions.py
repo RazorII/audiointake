@@ -42,7 +42,7 @@ maximum, and its rule says which. The ambient command prints a JSON object with 
 optionally the reading's time; {} when it has no current reading.
 
 A run is clean when it started cool and idle (GATE), on mains power, outside Low Power Mode, above scheduling
-priority 20, with no other account using the Mac, no other process using real CPU for long and none of Apple's heavy
+priority 20, with no other account logged in, no other process using real CPU for long and none of Apple's heavy
 background jobs (BACKGROUND) running. Timed, energy and memory
 figures are published only from clean runs.
 
@@ -67,6 +67,7 @@ import math
 import os
 import platform
 import plistlib
+import pwd
 import re
 import shlex
 import shutil
@@ -75,7 +76,7 @@ import sys
 import threading
 import time
 
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 SCHEMA = 1
 GATE = {"die_max_c": 45.0, "fan_max_rpm": 1500.0, "pressure": 0, "cpu_pct": 8.0, "window_s": 180}
 
@@ -417,19 +418,18 @@ def priority(pid: int | None = None) -> int | None:
     return int(p) if p.isdigit() else None
 
 
-FIRST_PERSON_UID = 500  # macOS numbers people's accounts from 501; its own service accounts sit below 500 or at -2
-
-
-def other_accounts(me: int | None = None) -> int | None:
-    """How many people's accounts other than this one have a process running. Another account still logged in (a
-    second login on the Mac, or over SSH) holds memory and can run short bursts the busy-process check misses. A
-    count, never a name. Under sudo the account that ran sudo is this one. None when ps gives nothing."""
+def other_accounts(me: str | None = None) -> int | None:
+    """How many other accounts are logged in, at the Mac or in a terminal, as ``who`` lists them. Another logged-in
+    account holds memory and can run short bursts the busy-process check misses. An account that isn't logged in
+    doesn't count, although macOS keeps a few background processes running for every account. A count, never a
+    name. Under sudo the account that ran sudo is this one. None when who can't be run."""
     if me is None:
-        me = os.getuid()
-        if me == 0 and os.environ.get("SUDO_UID", "").isdigit():
-            me = int(os.environ["SUDO_UID"])
-    uids = {int(x) for x in _out(["/bin/ps", "-A", "-o", "uid="]).split() if x.lstrip("-").isdigit()}
-    return len({u for u in uids if u >= FIRST_PERSON_UID and u != me}) if uids else None
+        me = (os.environ.get("SUDO_USER") if os.getuid() == 0 and os.environ.get("SUDO_USER")
+              else pwd.getpwuid(os.getuid()).pw_name)
+    out, err = _run("/usr/bin/who", timeout=20)
+    if err:
+        return None
+    return len({line.split()[0] for line in out.splitlines() if line.strip()} - {me})
 
 
 def setup() -> dict:
@@ -714,8 +714,8 @@ class Recorder:
             not_clean.append("ran at scheduling priority %d, where macOS keeps multi-threaded work on the smaller "
                              "cores (a launchd job with no ProcessType runs at 20)" % su["priority"])
         if su.get("other_accounts"):
-            not_clean.append("%d other account%s had processes running" % (su["other_accounts"],
-                                                                         "" if su["other_accounts"] == 1 else "s"))
+            not_clean.append("%d other account%s logged in" % (su["other_accounts"],
+                                                             " was" if su["other_accounts"] == 1 else "s were"))
         if (run["others"]["busy_share"] or 0) > 0.1:
             not_clean.append("other processes busy in %d %% of samples" % round(100 * run["others"]["busy_share"]))
         for fam, v in run["background"].items():
