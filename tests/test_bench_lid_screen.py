@@ -118,3 +118,28 @@ def test_rule_command_refuses_a_file_that_isnt_a_tally(tmp_path, capsys):
     bad.write_text("{}", encoding="utf-8")
     assert ls.main(["rule", str(bad)]) == 2
     assert "isn't a lid_screen tally" in capsys.readouterr().err
+
+
+def _fleurs():
+    spec = importlib.util.spec_from_file_location("fleurs_lid", ROOT / "bench" / "fleurs.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_fleurs_pins_a_test_set_for_every_language_audiointake_reads_and_eight_it_doesnt():
+    from audiointake.contracts import LANGS
+    fl = _fleurs()
+    have = {k.split("_", 1)[0] for k in fl.PARQUETS}
+    assert set(LANGS) <= have
+    assert len(fl.LID_UNREAD) == 8 and not {k.split("_", 1)[0] for k in fl.LID_UNREAD} & set(LANGS)
+    for lang, (size, sha) in fl.PARQUETS.items():
+        assert size > 1_000_000 and len(sha) == 64 and int(sha, 16) >= 0, lang
+
+
+def test_a_language_without_fixed_ids_draws_the_same_fifty_every_time():
+    fl = _fleurs()
+    rows = [{"id": i} for i in range(1600, 2100)] * 3
+    a, b = fl.ids_for("nb_no", rows), fl.ids_for("nb_no", list(reversed(rows)))
+    assert a == b and len(a) == fl.SAMPLE_N and len(set(a)) == fl.SAMPLE_N
+    assert fl.ids_for("de_de", rows) == fl.IDS["de_de"]               # the scored languages keep their fixed lists

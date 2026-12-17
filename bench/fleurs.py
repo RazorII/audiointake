@@ -55,6 +55,46 @@ PARQUETS = {  # lang -> (bytes, sha256) of test/0000.parquet at DATASET_COMMIT (
     "hu_hu": (695869203, "6917a16373dcddd900aebe82e93a49ad3d4548b170d9c714f6f6914fcad34723"),
     "th_th": (784707801, "9a7223b0678bf9ce9bf0a716a0e703cceecb0bbb7fe6093c84a1a046b723a802"),
 }
+# For the language screen's measurement (bench/lid_screen.py): the other 22 languages audiointake reads, and eight
+# it doesn't. Same commit; sizes and SHA-256 read from the dataset's file listing (2026-12-17). Their clips are
+# SAMPLE_N ids drawn at prep time, as th_th's list was made: random.Random(42).sample(sorted(test ids), SAMPLE_N).
+LID_PARQUETS = {
+    "bg_bg": (427060720, "add62dde8f667a27f31043d2cae4930e2ea70784783cf61dc271c6b18444c78d"),
+    "cs_cz": (560328277, "c1ee814b2a5461cd5f87e0a68c522968447b0a5f358ee87d4d149f0434311456"),
+    "da_dk": (660392792, "0588b3da249eb8e668fa8eee17cf8727a4169fe4359a75bf2919035eea93d5f6"),
+    "el_gr": (438177399, "11000f96d937817a47de27343ee0fa816302ed11c3b3329b11137fce0c086d0a"),
+    "en_us": (401722686, "6428a4d04d3aac29e16b45e039bb1470a8bd7aa334cf92f7984c9c520d1f234d"),
+    "et_ee": (682826064, "e96286608c13c469a7045d0db2e91a3ebf325ae1e0f47243862fd1b581a530a7"),
+    "fi_fi": (744865013, "1ebca1177f39a6b5a476ab36b4a250ba29ec0edc32d4737293fc3510ae88d859"),
+    "fr_fr": (445464011, "99a08ff00edbc7b6f040e23b33e49bc4a1fce38f364d50c603227d612fd797ef"),
+    "hr_hr": (579556594, "637904a6c94ff0486accffaac28a757a5f5a4d22dbf797be23efb11f92c18251"),
+    "it_it": (806437035, "6b648b2851cd0d0cf50254c9a7ecf8d91d7e41ecdb536f5614b10ef33b6b11a8"),
+    "lt_lt": (677422866, "2675b6ad121384ff1a6e913937b9f6dcb2fa275058f4c788d33a3670909bb95d"),
+    "lv_lv": (638573554, "ec808603d8be00cf6cfcea9b55b85a6a28e7724041945692083596a2c39196b4"),
+    "mt_mt": (797173708, "21623250cb42d2cd867406e8b27d8fc9516fa84e3e6973c777a0b730484ec30b"),
+    "nl_nl": (216860601, "a89456e5219b9cd311d1fedc9088a8fcaa4724c840de6db32df613a7968b15a1"),
+    "pl_pl": (461991776, "99b9ac3c34e21290bf1c7cc97715bf448f4bd30275d96b2056b18540b51a1757"),
+    "pt_br": (741766051, "dde5da617c30a9c88703f1095077bc1e263c31190f76d613ba31bdc57602ff49"),
+    "ro_ro": (582565178, "7261a11a2aff1ddb2c447b4512eed3368b973ad92ffd586ef38b0c0529e63aef"),
+    "ru_ru": (564710562, "1e5bbee150c05a219c6c318e95d765886d34b4d179e8ab06dbecdb2791ac9a5d"),
+    "sk_sk": (585283129, "8265c95f508b86af5bc225863c592526045a077afad0522e202577860b32e262"),
+    "sl_si": (519036599, "31762cee19d49e36d13ac0b70ebe2dc9ef240b9aea0f80d870d1e75ea1036707"),
+    "sv_se": (537731833, "efaddda3e8460662b26d07c9fa1e52cbf57fb18365acf5bc232ea1bcf43ed935"),
+    "uk_ua": (510536923, "6b495a04bc8c630f978f6e3ec071bd08d00958ea7bce524eec90a0b5105b1049"),
+}
+LID_UNREAD = {
+    "nb_no": (287071127, "2f632d6d98efe7500c4cff5932478fefbdd3070cc24a69eb68628f7760bdc00f"),
+    "is_is": (41233899, "e99b8cb31b8cd77b61f1e0e9f7d1f632b13f6c0067dfb54d966fb66be864968c"),
+    "tr_tr": (589905449, "ced63953ed29a51ae618fffb03125c04bdf2b14ea461ccea503406cc61f94d3d"),
+    "ar_eg": (297291130, "3386d58ff9619c2b1395dcaed0a476363fae15420bc68b7ca4870cffdff9936d"),
+    "ja_jp": (541651710, "e954b67e934b9a31d7a74a070a75225379660d50c8d1aacdb755852c57f23e6b"),
+    "hi_in": (305903369, "8a0be26c5584c1478233a6f47fb90275c713f72565327ea1da76c9f1cd5dd38b"),
+    "vi_vn": (691128728, "65325be18bef84bb97b5bad1145958ae752919bb0b6696e7cfa8409ef5c46c77"),
+    "ko_kr": (291159866, "1a8319fc61c7996e8c15acde633786de97054e28ae1e463eb13901716176a7ec"),
+}
+PARQUETS.update(LID_PARQUETS)
+PARQUETS.update(LID_UNREAD)
+SAMPLE_N = 50
 _DE = ("1662 1665 1670 1687 1688 1697 1704 1710 1712 1721 1722 1730 1742 1748 1767 1770 1772 1778 1786 1787 1811 "
        "1812 1816 1818 1821 1829 1835 1836 1853 1855 1857 1859 1863 1864 1868 1885 1901 1908 1930 1935 1939 1949 "
        "1958 1966 1979 1990 1991 2001 2002 2006")
@@ -164,12 +204,21 @@ def find_parquet(lang: str, dirs: list[Path]) -> Path | None:
     return None
 
 
+def ids_for(lang: str, rows: list[dict]) -> list[str]:
+    """The fixed ids for a scored language; for the language screen's, SAMPLE_N of the parquet's test ids drawn
+    with Random(42) from their sorted list (the pinned SHA-256 makes the draw the same every time)."""
+    if lang in IDS:
+        return IDS[lang]
+    every = sorted({int(r["id"]) for r in rows})
+    return [str(i) for i in sorted(random.Random(42).sample(every, min(SAMPLE_N, len(every))))]
+
+
 def chosen_rows(parquet: Path, lang: str, columns: tuple[str, ...] = ("id", "audio", "raw_transcription")) -> dict:
     """{id: row} for the listed ids: the first recording of each id after Random(42).shuffle of all rows."""
     import pyarrow.parquet as pq
     rows = pq.read_table(str(parquet), columns=list(columns)).to_pylist()
+    want, out = set(ids_for(lang, rows)), {}
     random.Random(42).shuffle(rows)
-    want, out = set(IDS[lang]), {}
     for r in rows:
         i = str(r["id"])
         if i in want and i not in out:
@@ -188,13 +237,14 @@ def prep(workdir: Path, langs: list[str], parquet_dirs: list[Path], keep: bool) 
         out = workdir / "fl" / lang
         out.mkdir(parents=True, exist_ok=True)
         rows = chosen_rows(pqf, lang)
+        n_want = len(IDS[lang]) if lang in IDS else None
         for i, r in rows.items():
             (out / f"{i}.wav").write_bytes(r["audio"]["bytes"])
             (out / f"{i}.ref").write_text(r["raw_transcription"], encoding="utf-8")
         if fetched and not keep:
             pqf.unlink()
-        print(f"{lang}: {len(rows)}/{len(IDS[lang])} clips")
-        if len(rows) != len(IDS[lang]):
+        print(f"{lang}: {len(rows)}/{n_want or len(rows)} clips")
+        if n_want is not None and len(rows) != n_want:
             return 1
     return 0
 
@@ -250,9 +300,9 @@ def main(argv: list[str] | None = None) -> int:
     i.add_argument("parquet", type=Path)
     a = ap.parse_args(argv)
     if a.cmd == "prep":
-        unknown = [x for x in a.langs if x not in IDS]
+        unknown = [x for x in a.langs if x not in PARQUETS]
         if unknown:
-            ap.error(f"unknown language {unknown[0]}; known: {', '.join(sorted(IDS))}")
+            ap.error(f"unknown language {unknown[0]}; known: {', '.join(sorted(PARQUETS))}")
         return prep(a.workdir, a.langs or sorted(IDS), a.parquet_dir, a.keep)
     if a.cmd == "score":
         return score(a.workdir, a.systems, a.json)
