@@ -673,3 +673,29 @@ def test_recorder_for_builds_the_real_recorder_and_refuses_a_broken_reader(tmp_p
 
 def test_the_committed_page_shows_every_runs_conditions():
     assert br.write_conditions(ROOT, check=True), "run bench/bench_release.py conditions"
+
+
+def _wav(path, fmt_tag, bits, frames, rate=16000, channels=1, extra=b""):
+    import struct
+    block = channels * bits // 8
+    fmt = struct.pack("<HHIIHH", fmt_tag, channels, rate, rate * block, block, bits)
+    data = b"\0" * (frames * block)
+    body = b"WAVE" + extra + b"fmt " + struct.pack("<I", len(fmt)) + fmt + b"data" + struct.pack("<I", len(data)) + data
+    path.write_bytes(b"RIFF" + struct.pack("<I", len(body)) + body)
+    return path
+
+
+def test_wav_seconds_reads_float_and_pcm_headers(tmp_path):
+    # FLEURS ships 32-bit float (format 3), which the wave module refuses: the 0.1.6 bench died on it.
+    assert br.wav_seconds(_wav(tmp_path / "f.wav", 3, 32, 24000)) == 1.5
+    assert br.wav_seconds(_wav(tmp_path / "p.wav", 1, 16, 8000, channels=2)) == 0.5
+    odd = b"LIST" + (3).to_bytes(4, "little") + b"abc\0"  # an odd chunk before fmt, padded to even
+    assert br.wav_seconds(_wav(tmp_path / "l.wav", 3, 32, 16000, extra=odd)) == 1.0
+
+
+def test_wav_seconds_refuses_what_isnt_a_wav(tmp_path):
+    (tmp_path / "x.wav").write_bytes(b"not audio at all")
+    with pytest.raises(br.BenchError, match="couldn't read the length of x.wav"):
+        br.wav_seconds(tmp_path / "x.wav")
+    with pytest.raises(br.BenchError, match="couldn't read the length"):
+        br.wav_seconds(tmp_path / "missing.wav")

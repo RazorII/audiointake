@@ -68,7 +68,6 @@ import re
 import subprocess
 import sys
 import time
-import wave
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
@@ -389,10 +388,39 @@ def fleurs_audio_s(folder: Path, langs: Sequence[str]) -> float:
 
 
 def wav_seconds(path: Path) -> float:
+    """The length of a WAV file in seconds, read from its header.
+
+    The ``wave`` module reads only integer PCM, and FLEURS ships 32-bit float
+    (format 3), so the header's ``fmt`` and ``data`` chunks are read directly:
+    any format with a fixed block size works (PCM, float, extensible).
+    """
     try:
-        with wave.open(str(path), "rb") as w:
-            return w.getnframes() / float(w.getframerate())
-    except (OSError, wave.Error, EOFError, ZeroDivisionError) as exc:
+        with open(path, "rb") as f:
+            head = f.read(12)
+            if len(head) < 12 or head[:4] != b"RIFF" or head[8:12] != b"WAVE":
+                raise ValueError("not a RIFF WAVE file")
+            rate = block = 0
+            while True:
+                chunk = f.read(8)
+                if len(chunk) < 8:
+                    raise ValueError("no data chunk")
+                cid, size = chunk[:4], int.from_bytes(chunk[4:], "little")
+                if cid == b"fmt ":
+                    fmt = f.read(size)
+                    if len(fmt) < 16:
+                        raise ValueError("short fmt chunk")
+                    rate = int.from_bytes(fmt[4:8], "little")
+                    block = int.from_bytes(fmt[12:14], "little")
+                    f.seek(size & 1, 1)
+                elif cid == b"data":
+                    if not rate or not block:
+                        raise ValueError("data before fmt, or a zero rate or block size")
+                    if size == 0xFFFFFFFF:  # a streamed file that never filled in its size
+                        size = path.stat().st_size - f.tell()
+                    return (size // block) / float(rate)
+                else:
+                    f.seek(size + (size & 1), 1)
+    except (OSError, ValueError) as exc:
         raise BenchError(f"couldn't read the length of {path.name}: {exc}") from None
 
 
