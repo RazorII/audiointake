@@ -147,6 +147,7 @@ AMI's word error rate sits far above FLEURS' because the test is much harder. A 
 <!-- bench-releases:start -->
 | Version | German ↓ | Spanish ↓ | Hungarian ↓ | Thai ↓ | AMI WER ↓ | AMI speaker ↑ | AMI RTF ↓ |
 |---|---|---|---|---|---|---|---|
+| 0.1.6 | 3.45% | 2.3% | 13.92% | 6.33% | 41.25% | 97.68% | 0.0274 |
 | 0.1.5 | 3.45% | 2.6% | 13.92% | 6.33% | 41.25% | 97.68% | 0.028 |
 | 0.1.4 | 3.45% | 2.6% | 13.92% | 6.33% | 41.25% | 97.67% | 0.0277 |
 | 0.1.3 (no run) |  |  |  |  |  |  |  |

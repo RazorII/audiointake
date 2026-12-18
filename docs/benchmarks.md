@@ -20,6 +20,8 @@ AMI's word error rate sits far above FLEURS' because the test is much harder. A 
 | 0.1.4 | 2026-12-17 | MacBook Pro, Apple M5 Pro, 64 GB | `google/fleurs` @`d5f215a493cf` | 3.45 | 2.6 | 13.92 | 6.33 |  |  |  | [`run-0.1.4-2026-12-17.json`](benchmarks/run-0.1.4-2026-12-17.json) |
 | 0.1.5 | 2026-12-17 | MacBook Pro, Apple M5 Pro, 64 GB | `ami` @`6cf864f147a6` |  |  |  |  | 41.25 | 97.68 | 0.028 | [`run-0.1.5-2026-12-17.json`](benchmarks/run-0.1.5-2026-12-17.json) |
 | 0.1.5 | 2026-12-17 | MacBook Pro, Apple M5 Pro, 64 GB | `google/fleurs` @`d5f215a493cf` | 3.45 | 2.6 | 13.92 | 6.33 |  |  |  | [`run-0.1.5-2026-12-17.json`](benchmarks/run-0.1.5-2026-12-17.json) |
+| 0.1.6 | 2026-12-18 | MacBook Pro, Apple M5 Pro, 64 GB | `ami` @`6cf864f147a6` |  |  |  |  | 41.25 | 97.68 | 0.0274 | [`run-0.1.6-2026-12-18.json`](benchmarks/run-0.1.6-2026-12-18.json) |
+| 0.1.6 | 2026-12-18 | MacBook Pro, Apple M5 Pro, 64 GB | `google/fleurs` @`d5f215a493cf` | 3.45 | 2.3 | 13.92 | 6.33 |  |  |  | [`run-0.1.6-2026-12-18.json`](benchmarks/run-0.1.6-2026-12-18.json) |
 
 The chart joins a line only between runs on the same Mac and the same dataset revision (and variant, where one is named), so a changed machine or dataset starts a new line.
 
@@ -36,6 +38,22 @@ Each row is another tool measured on a Mac and a dataset revision the runs above
 [Minutes](https://github.com/silverstein/minutes) is a free, open-source (MIT) conversation memory app. It records and transcribes meetings, calls, voice memos and dictation on the device, keeps each as a Markdown file, and lets Claude Code, Codex, Cursor and other MCP clients query them. It comes as a desktop app and a command line, and has had 130 releases since March 2026. These figures measure one part of it, its transcription with its default settings, on these clips and these four meetings, on this Mac. Its transcript gives a speaker and a time for each line rather than each word, so it has no figure for words with the right speaker, and its speech model, Parakeet v3, is made for 25 European languages, so Thai wasn't run.
 
 <!-- bench-conditions:start -->
+## Test conditions
+
+What each run ran under, recorded while it ran by `scripts/bench_conditions.py`: the Mac and its settings, whether it started cool and idle, the room, and its temperatures, fans and power. A run that isn't clean has no real-time factor in the tables above.
+
+**audiointake 0.1.6**, 2026-12-18, MacBook Pro, Apple M5 Pro, 64 GB ([`run-0.1.6-2026-12-18.json`](benchmarks/run-0.1.6-2026-12-18.json)):
+
+| Condition | |
+|---|---|
+| The Mac | MacBook Pro, Apple M5 Pro, 18 CPU cores (6 Super, 12 Performance), 20 GPU cores, 64 GB, macOS 27.3 (26C62) |
+| Setup | on mains power, Energy Mode high power, lid open, nice 0, scheduling priority 31 |
+| Started cool and idle | yes, after waiting 1447 s |
+| Chip temperature | 59.5 °C on average, 68.5 at most |
+| Fans | 1540 rpm on average, 2445 at most |
+| System power | 27.7 W on average, 81.1 at most; 3.4 Wh per hour of audio |
+| audiointake's peak memory | 3.91 GB |
+| Sensors | the Mac's own sensors, read through IOKit and the SMC, without root (System Health thermal-logd) |
 <!-- bench-conditions:end -->
 
 ## What is measured
