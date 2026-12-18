@@ -27,6 +27,8 @@ it can and says what it couldn't.
 In Python:
 
     rec = Recorder(interval=2, sensors=CMD, sensors_label=TEXT, ambient=CMD)
+                                             # also=FUNC: pids of the tool's own processes that aren't children of
+                                             # this one (a server it starts detached), read on every sample
     rec.wait_until_cool(max_wait=5400)      # optional; its last window becomes the idle baseline
     rec.baseline(180)                        # or take the idle baseline without the gate
     with rec:                                # samples in threads while the run goes
@@ -41,9 +43,9 @@ fields say "not recorded" and energy isn't computed. The gate checks die_max_c, 
 maximum, and its rule says which. The ambient command prints a JSON object with room, temp_c, humidity_pct and
 optionally the reading's time; {} when it has no current reading.
 
-A run is clean when it started cool and idle (GATE), on mains power, outside Low Power Mode, above scheduling
-priority 20, with no other account logged in, no other process using real CPU for long and none of Apple's heavy
-background jobs (BACKGROUND) running. Timed, energy and memory
+A run is clean when it started cool and idle (GATE), on mains power throughout, outside Low Power Mode, above scheduling
+priority 20, with no other account logged in, the process list readable in every sample, no other process using
+real CPU for long and none of Apple's heavy background jobs (BACKGROUND) running. Timed, energy and memory
 figures are published only from clean runs.
 
 The block keeps everything it read, for the person who ran it. A published run file holds public(block) instead: the
@@ -76,7 +78,7 @@ import sys
 import threading
 import time
 
-VERSION = "0.1.3"
+VERSION = "0.1.6"
 SCHEMA = 1
 GATE = {"die_max_c": 45.0, "fan_max_rpm": 1500.0, "pressure": 0, "cpu_pct": 8.0, "window_s": 180}
 
@@ -234,8 +236,14 @@ def memory():
             "pressure": int(level) if level.isdigit() else None}
 
 
+# ps always lists at least itself and launchd, so an empty list means it couldn't run: it is setuid, and a sandbox
+# (sandbox-exec, even a profile that only denies the network) refuses to start a setuid program.
+PS_UNREADABLE = ("/bin/ps listed no processes (a sandbox refuses to start it), so other processes, Apple's "
+                 "background jobs and the tool's memory can't be read")
+
+
 def _ps_rows() -> list:
-    """(pid, ppid, rss KB, cpu %, name) of every process."""
+    """(pid, ppid, rss KB, cpu %, name) of every process; empty when ps can't run (PS_UNREADABLE)."""
     rows = []
     for line in _out(["/bin/ps", "-A", "-o", "pid=,ppid=,rss=,%cpu=,comm="]).splitlines():
         p = line.split(None, 4)
@@ -282,13 +290,15 @@ def background_running(samples: list) -> list[str]:
             for fam, v in background_means(samples).items() if v["avg_pct"] >= BACKGROUND_CPU]
 
 
-def processes(root: int, rows: list | None = None):
-    """(peak-resident GB of root's process tree, [(cpu %, name)] of every other process at BUSY_CPU or above)."""
+def processes(root: int, rows: list | None = None, also=()):
+    """(resident GB of the tool's processes, [(cpu %, name)] of every other process at BUSY_CPU or above). The
+    tool's processes are root's process tree and the tree of each pid in also: a server the tool starts detached
+    (in a new session, so launchd adopts it) is nobody's child, and also names it."""
     rows = _ps_rows() if rows is None else rows
     kids: dict[int, list[int]] = {}
     for pid, ppid, *_ in rows:
         kids.setdefault(ppid, []).append(pid)
-    tree, todo = set(), [root]
+    tree, todo = set(), [root, *also]
     while todo:
         p = todo.pop()
         if p not in tree:
@@ -418,6 +428,13 @@ def priority(pid: int | None = None) -> int | None:
     return int(p) if p.isdigit() else None
 
 
+def power_source() -> str | None:
+    """"AC" or "battery", as ``pmset -g batt`` says the Mac is drawing power right now; None when it can't tell.
+    Read in every sample, so a charger pulled for a few minutes during a run shows, not only at the end."""
+    first = _out(["/usr/bin/pmset", "-g", "batt"]).split("\n", 1)[0]
+    return "AC" if "AC Power" in first else "battery" if "Battery Power" in first else None
+
+
 def other_accounts(me: str | None = None) -> int | None:
     """How many other accounts are logged in, at the Mac or in a terminal, as ``who`` lists them. Another logged-in
     account holds memory and can run short bursts the busy-process check misses. An account that isn't logged in
@@ -475,13 +492,16 @@ def _mean(xs):
 class Recorder:
     def __init__(self, interval: float = 2.0, sensors: str | None = None, sensors_label: str | None = None,
                  ambient: str | None = None, root: int | None = None, series: str | None = None,
-                 sample=None, read_sensors=None, read_ambient=None, clock=time.time):
+                 sample=None, read_sensors=None, read_ambient=None, clock=time.time, also=None):
         self.interval = interval
         self.sensors = sensors if sensors is not None else os.environ.get("BENCH_CONDITIONS_SENSORS") or None
         self.sensors_label = sensors_label or (MACMON_LABEL if _builtin_macmon(self.sensors) else
                                                "the command " + repr(self.sensors) if self.sensors else NOT_RECORDED)
         self.ambient_cmd = ambient
         self.root = root or os.getpid()
+        # A function with no arguments that returns the pids of the tool's own processes outside root's tree (a
+        # detached server); called on every OS sample, so a server that starts or restarts mid-run is followed.
+        self.also = also
         self.series = series
         self.clock = clock
         self._cpu = _CpuTicks()
@@ -501,15 +521,28 @@ class Recorder:
         self.last_failure = {}
 
     # one reading of each kind
+    def _also(self, rows: list):
+        """(the pids also gives that are running, how many) or ((), None) when the function failed."""
+        try:
+            pids = {int(p) for p in (self.also() or ())}
+        except Exception:  # the caller's function: a failure is counted, never fatal to the run
+            return (), None
+        running = pids & {r[0] for r in rows}
+        return tuple(running), len(running)
+
     def _sample_os(self) -> dict:
         rows = _ps_rows()
-        rss, busy = processes(self.root, rows)
+        extra, counted = self._also(rows) if self.also else ((), None)
+        rss, busy = processes(self.root, rows, extra)
         mem = memory()
-        return {"t": self.clock(), "cpu_pct": self._cpu.pct(), "gpu_pct": gpu_pct(), "load1": os.getloadavg()[0],
-                "load5": os.getloadavg()[1], "pressure": thermal_pressure(), "tool_rss_gb": rss,
-                "free_gb": mem["free_gb"], "swap_used_gb": mem["swap_used_gb"], "mem_pressure": mem["pressure"],
-                "others_max_cpu": busy[0][0] if busy else 0.0, "busy": [f"{n} {c:.0f}%" for c, n in busy],
-                "background": background(rows)}
+        out = {"t": self.clock(), "cpu_pct": self._cpu.pct(), "gpu_pct": gpu_pct(), "load1": os.getloadavg()[0],
+               "load5": os.getloadavg()[1], "pressure": thermal_pressure(), "tool_rss_gb": rss,
+               "free_gb": mem["free_gb"], "swap_used_gb": mem["swap_used_gb"], "mem_pressure": mem["pressure"],
+               "others_max_cpu": busy[0][0] if busy else 0.0, "busy": [f"{n} {c:.0f}%" for c, n in busy],
+               "background": background(rows), "processes_read": bool(rows), "power": power_source()}
+        if self.also:
+            out["extra_roots"] = counted
+        return out
 
     def _fail(self, kind: str, why: str) -> dict:
         self.failures[kind] += 1
@@ -535,6 +568,8 @@ class Recorder:
         """Read each reader command once; why each one gave nothing (an empty list when both work). An ambient
         command that prints {} has no current reading, which isn't a fault."""
         why = []
+        if self._sample == self._sample_os and not _ps_rows():
+            why.append("processes: " + PS_UNREADABLE)
         if self.sensors and not self._sensor_cmd():
             why.append("sensors: " + self.last_failure["sensors"])
         if self.ambient_cmd:
@@ -602,6 +637,10 @@ class Recorder:
             if any((s.get("fan_max_rpm") or 0) > GATE["fan_max_rpm"] for s in sen):
                 why.append("fans above idle")
         why += background_running(os_s)
+        if any(s.get("processes_read") is False for s in os_s):
+            why.append("process list unreadable")
+        if any(s.get("power") == "battery" for s in os_s):
+            why.append("on battery")
         return why
 
     def wait_until_cool(self, max_wait: float = 5400, window: float = GATE["window_s"]) -> bool:
@@ -674,12 +713,24 @@ class Recorder:
                          "swap_used_gb": swaps[-1] if swaps else None,
                          "swap_growth_gb": round(max(swaps) - swaps[0], 2) if swaps else None,
                          "pressure_max": {1: "normal", 2: "warning", 4: "critical"}.get(max(mp), max(mp)) if mp else None}
+        if self.also:
+            # The most of the tool's extra processes running in one sample, and the samples in which the function
+            # that names them failed (there the tool's figures miss them, and its CPU may count as another's).
+            roots = [s["extra_roots"] for s in os_s if "extra_roots" in s]
+            out["memory"]["extra_roots"] = max((n for n in roots if n is not None), default=0)
+            out["memory"]["extra_roots_failed"] = sum(1 for n in roots if n is None)
         busy = [b for s in os_s for b in s.get("busy", [])]
         names = sorted({b.rsplit(" ", 1)[0] for b in busy})
         out["others"] = {"max_cpu_pct": max((s.get("others_max_cpu") or 0 for s in os_s), default=0.0),
                          "busy_share": round(sum(1 for s in os_s if s.get("busy")) / len(os_s), 2) if os_s else None,
-                         "busy": names}
+                         "busy": names,
+                         # samples in which ps listed nothing: there no other process could be seen
+                         "unread_samples": sum(1 for s in os_s if s.get("processes_read") is False)}
         out["background"] = background_means(os_s)
+        # samples taken on battery, and those where the power source couldn't be read (older samples have no field)
+        bat = sum(1 for s in os_s if s.get("power") == "battery")
+        out["power"] = {"battery_samples": bat, "battery_s": round(bat * self.interval),
+                        "unread_samples": sum(1 for s in os_s if "power" in s and s["power"] is None)}
         return out
 
     def result(self, work: dict | None = None, extra: dict | None = None) -> dict:
@@ -708,6 +759,9 @@ class Recorder:
             not_clean.append("didn't start cool and idle" if self.gate else "no cool-and-idle check at the start")
         if su["power"] != "AC":
             not_clean.append("not on mains power")
+        if run["power"]["battery_samples"]:
+            not_clean.append("on battery during the run (%d of %d samples, about %d s)"
+                             % (run["power"]["battery_samples"], run["samples"], run["power"]["battery_s"]))
         if su["low_power_mode"] or su["energy_mode"] == "low power":
             not_clean.append("Low Power Mode")
         if su["priority"] is not None and su["priority"] <= LOW_PRIORITY:
@@ -716,6 +770,10 @@ class Recorder:
         if su.get("other_accounts"):
             not_clean.append("%d other account%s logged in" % (su["other_accounts"],
                                                              " was" if su["other_accounts"] == 1 else "s were"))
+        if run["others"]["unread_samples"]:
+            not_clean.append("the process list couldn't be read in %d of %d samples, so other processes and Apple's "
+                             "background jobs weren't checked (/bin/ps can't run, as in a sandbox)"
+                             % (run["others"]["unread_samples"], run["samples"]))
         if (run["others"]["busy_share"] or 0) > 0.1:
             not_clean.append("other processes busy in %d %% of samples" % round(100 * run["others"]["busy_share"]))
         for fam, v in run["background"].items():
@@ -875,7 +933,9 @@ def table(block: dict, tool: str, per: tuple | None = None) -> str:
                                      f"{m['gpu_cores']} GPU cores" if m.get("gpu_cores") else None,
                                      f"{m['memory_gb']} GB" if m.get("memory_gb") else None, m.get("os")) if x)
     setup_ = ", ".join(str(x) for x in (
-        {"AC": "on mains power", "battery": "on battery"}.get(su.get("power"), "power source not recorded"),
+        (f"on battery for about {run['power']['battery_s']} s of the run"
+         if (run.get("power") or {}).get("battery_samples")
+         else {"AC": "on mains power", "battery": "on battery"}.get(su.get("power"), "power source not recorded")),
         f"Energy Mode {su['energy_mode']}" if su.get("energy_mode") else None,
         "Low Power Mode on" if su.get("low_power_mode") else None,
         f"lid {su['lid']}" if su.get("lid") else None, f"nice {su.get('nice')}",
@@ -1004,7 +1064,11 @@ def main(argv=None) -> int:
     if a.cmd == "background":
         samples, end = [], time.time() + max(0.0, a.window)
         while True:
-            samples.append({"background": background()})
+            rows = _ps_rows()
+            if not rows:
+                print("bench_conditions.py: " + PS_UNREADABLE, file=sys.stderr)
+                return 2
+            samples.append({"background": background(rows)})
             if time.time() >= end:
                 break
             time.sleep(max(0.0, min(a.interval, end - time.time())))
@@ -1037,7 +1101,9 @@ def main(argv=None) -> int:
     if problems:
         for why in problems:
             print("bench_conditions.py: " + why, file=sys.stderr)
-        print("bench_conditions.py: fix the reader command (quote paths with spaces) or leave it out", file=sys.stderr)
+        if any(not why.startswith("processes:") for why in problems):
+            print("bench_conditions.py: fix the reader command (quote paths with spaces) or leave it out",
+                  file=sys.stderr)
         return 2
     if a.gate is not None:
         rec.wait_until_cool(a.gate)
