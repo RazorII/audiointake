@@ -1127,7 +1127,8 @@ with open(os.environ["FAKE_LOG"], "a", encoding="utf-8") as log:
 if a[0] == "venv":
     py = Path(a[-1]) / "bin" / "python"
     py.parent.mkdir(parents=True, exist_ok=True)
-    py.write_text("#!/bin/sh\n", encoding="utf-8")
+    py.write_text('#!/bin/sh\nd="$(dirname "$0")/../lib/site-packages"; mkdir -p "$d"; cd "$d" && pwd\n',
+                  encoding="utf-8")
     py.chmod(0o755)
 elif a[:3] == ["tool", "dir", "--bin"]:
     print(os.environ["FAKE_TOOL_BIN"])
@@ -1173,6 +1174,18 @@ def test_dev_install_makes_the_environment_and_installs_editable_with_test(inst:
     assert proc.returncode == 0, proc.stderr
     assert inst.calls() == [f"uv venv --python 3.14 {venv}", f"uv pip install --python {venv}/bin/python -e .[test]"]
     assert inst.github_path.read_text(encoding="utf-8").strip() == f"{venv}/bin"
+    pth = (venv / "lib" / "site-packages" / "zz_audiointake_dev_no_bytecode.pth").read_text(encoding="utf-8")
+    assert pth.splitlines()[-1] == "import sys; sys.dont_write_bytecode = True"
+
+
+@posix
+def test_dev_install_stops_when_it_cant_find_site_packages(inst: FakeInstall):
+    venv = inst.tmp / "env"
+    (venv / "bin").mkdir(parents=True)
+    (venv / "bin" / "python").write_text("#!/bin/sh\n", encoding="utf-8")
+    (venv / "bin" / "python").chmod(0o755)
+    proc = inst.run(VIRTUAL_ENV=str(venv))
+    assert proc.returncode == 3 and "can't find the site-packages folder" in proc.stderr
 
 
 @posix

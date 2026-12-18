@@ -58,5 +58,11 @@ fi
 spec="."
 [ -z "$extras" ] || spec=".[$extras]"
 "$uv" pip install --python "$venv/bin/python" -e "$spec"
+# No bytecode from the editable install, at any entry point (console script, -m, pytest): a source folder in a
+# synced folder would upload every __pycache__, and `python -I` ignores PYTHONDONTWRITEBYTECODE.
+site="$("$venv/bin/python" -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
+[ -n "$site" ] && [ -d "$site" ] || { echo "dev-install.sh: can't find the site-packages folder of $venv" >&2; exit 3; }
+printf '%s\n' "# dev-install.sh: no bytecode is written from this environment (every entry point)." \
+  "import sys; sys.dont_write_bytecode = True" > "$site/zz_audiointake_dev_no_bytecode.pth"
 if [ -n "${GITHUB_PATH:-}" ]; then echo "$venv/bin" >> "$GITHUB_PATH"; fi
 echo "audiointake is installed in $venv (editable)."
