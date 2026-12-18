@@ -234,6 +234,7 @@ COVERED = {
     "fill_failed": "test_pipeline::test_fill_failed",
     "hungarian_vote_failed": "test_pipeline::test_hungarian_vote_failed_and_thai_failed",
     "thai_failed": "test_pipeline::test_hungarian_vote_failed_and_thai_failed",
+    "unsupported_language": "test_pipeline::test_unsupported_language",
     "memory_unmeasured": "test_platforms::test_memory_warning",
     "canary_unavailable": "test_doctor::test_a_self_test_without_its_clip_says_so",
     "fluidaudio_tag_moved": "test_setup_fluidaudio::test_a_moved_tag_warns_and_the_pinned_commit_is_built",

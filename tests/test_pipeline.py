@@ -286,6 +286,36 @@ def test_detected_hungarian_without_the_pack(fx, tmp_path, capsys):
     assert offer["summary"][0].startswith("Hungarian is read better with the Hungarian pack")
 
 
+def test_unsupported_language(fx, tmp_path, capsys):
+    wl = [["cy", 0.9]] * 3 + [["nn", 0.8]] * 2 + [["en", 0.95]] * 3
+    a = audio(tmp_path / "x.m4a", ensemble={"thai": {"screened": True, "windows": 8, "window_langs": wl,
+                                                     "lang_names": {"cy": "Welsh", "en": "English", "nn": "Nynorsk"}}})
+    code, recs, _ = run(capsys, a)
+    w = next(x for x in recs[0]["warnings"] if x["code"] == "unsupported_language")
+    assert code == 0
+    assert (w["params"]["code"], w["params"]["language"], w["params"]["share"]) == ("cy", "Welsh", 62.5)
+    assert w["message"] == ("Much of x.m4a sounds like Welsh, which audiointake doesn't read, so its transcript "
+                            "there is probably wrong.")
+
+
+def test_unsupported_language_cut_offs():
+    from audiointake.contracts import ThaiSummary
+    from audiointake.pipeline import LANG_WARN_F, LANG_WARN_K, LANG_WARN_P, unsupported_language as u
+
+    def s(wl, thai_windows=0):
+        return ThaiSummary(True, windows=len(wl), thai_windows=thai_windows, window_langs=wl)
+    assert (LANG_WARN_K, LANG_WARN_F, LANG_WARN_P) == (4, 0.5, 0.7)            # measured and agreed 2026-12-18
+    assert u(s([("ar", 0.7)] * 4)) == ("ar", 100.0)
+    assert u(s([("ar", 0.99)] * 3)) is None                                     # fewer than K
+    assert u(s([("ar", 0.69)] * 9)) is None                                     # under P_MIN
+    assert u(s([("ar", 0.9)] * 4 + [("de", 0.9)] * 5)) is None                  # 44 %: under F
+    assert u(s([("ar", 0.9)] * 4 + [("de", 0.9)] * 4)) == ("ar", 50.0)
+    assert u(s([("de", 0.99)] * 9)) is None and u(s([])) is None              # read languages, nothing screened
+    assert u(s([("vi", 0.99)] * 6 + [("th", 0.9)] * 2, thai_windows=2)) is None  # Thai found: THAI_LIKE don't count
+    assert u(s([("vi", 0.99)] * 6 + [("en", 0.9)] * 2)) == ("vi", 75.0)       # no Thai: Vietnamese is Vietnamese
+    assert u(s([("is", 0.8)] * 2 + [("nn", 0.9)] * 2 + [("sv", 0.9)])) == ("nn", 80.0)  # a tie goes to the surer one
+
+
 def test_thai_found_without_the_pack(fx, tmp_path, capsys):
     a = audio(tmp_path / "x.m4a", ensemble={"thai": {"screened": True, "screen_only": True, "thai_windows": 2}})
     code, recs, _ = run(capsys, a, "--format", "sidecars")

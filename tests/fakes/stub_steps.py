@@ -89,7 +89,9 @@ def transcribe(audio: Path, outdir: Path, template: str, fmt: str, rt: Runtime, 
     thai = ThaiSummary(screened=bool(th.get("screened", "thai_screen" in rt.routes)), windows=int(th.get("windows", 0)),
                        thai_windows=int(th.get("thai_windows", 0)), turns=int(th.get("turns", 0)),
                        seconds=float(th.get("seconds", 0.0)), screen_only=bool(th.get("screen_only", False)),
-                       failed=bool(th.get("failed", False)))
+                       failed=bool(th.get("failed", False)),
+                       window_langs=[(str(c), float(p)) for c, p in th.get("window_langs", [])],
+                       lang_names=dict(th.get("lang_names", {})))
     if thai.failed:
         tag += "+th-failed"
     elif thai.turns:

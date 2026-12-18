@@ -48,6 +48,9 @@ class FakeLID:
     def __call__(self, au, spans):
         return [{"th": 0.9, "en": 0.05} for _ in spans]
 
+    def names(self, langs):
+        return {c: c.upper() for c, _ in langs}
+
 
 @pytest.fixture
 def worker(monkeypatch, tmp_path):
@@ -76,18 +79,23 @@ def test_screen_only_reports_thai_and_transcribes_nothing(worker, capsys):
     tmp, calls = worker
     rc, d = _run(tmp, "--screen-only")
     assert rc == 0
-    assert d == {"thai": True, "screen_only": True, "windows": 1, "thai_windows": 1, "max_p_th": 0.9}
+    assert d == {"thai": True, "screen_only": True, "windows": 1, "thai_windows": 1, "max_p_th": 0.9,
+                 "window_langs": [["th", 0.9]], "lang_names": {"th": "TH"}}
     assert calls == []
     assert capsys.readouterr().err.startswith("thai: found (1 of 1 windows")
 
 
 def test_screen_only_changes_nothing_when_there_is_no_thai(worker, monkeypatch):
     tmp, _ = worker
-    monkeypatch.setattr(thai, "LID", lambda m: (lambda au, spans: [{"th": 0.1, "en": 0.8} for _ in spans]))
+    class EnglishLID(FakeLID):
+        def __call__(self, au, spans):
+            return [{"th": 0.1, "en": 0.8} for _ in spans]
+    monkeypatch.setattr(thai, "LID", EnglishLID)
     a = _run(tmp, "--screen-only")
     (tmp / "out.json").unlink()
     b = _run(tmp)
-    assert a == b == (0, {"thai": False, "windows": 1, "max_p_th": 0.1})
+    assert a == b == (0, {"thai": False, "windows": 1, "max_p_th": 0.1, "window_langs": [["en", 0.8]],
+                          "lang_names": {"en": "EN"}})
 
 
 def test_without_a_diarizer_the_turns_come_from_energy(worker):

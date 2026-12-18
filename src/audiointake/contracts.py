@@ -74,6 +74,8 @@ class ThaiSummary:
     seconds: float = 0.0
     screen_only: bool = False            # Thai found but the th pack isn't installed
     failed: bool = False                 # the screen or the transcription failed (the tag gets +th-failed)
+    window_langs: list[tuple[str, float]] = field(default_factory=list)  # each screened window's top language and its p
+    lang_names: dict[str, str] = field(default_factory=dict)            # Whisper's English name for each of those codes
 
 @dataclass
 class EnsembleResult:

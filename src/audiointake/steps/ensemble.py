@@ -383,6 +383,16 @@ def whisper_vote_argv(cli, wav, model_path, language, outdir) -> list[str]:
             "--output-format", "json", "--output-dir", os.fspath(outdir), "--output-name", "whisper"]
 
 
+def window_langs(raw) -> list[tuple[str, float]]:
+    """The Thai worker's ``window_langs`` as ``(code, p)`` pairs; anything malformed is dropped, never guessed."""
+    out = []
+    for w in raw if isinstance(raw, list) else []:
+        if isinstance(w, (list, tuple)) and len(w) == 2 and isinstance(w[0], str) \
+                and isinstance(w[1], (int, float)) and not isinstance(w[1], bool):
+            out.append((w[0], float(w[1])))
+    return out
+
+
 def thai_worker_argv(rt: Runtime, wav, ultra_json, v3_json, out) -> list[str]:
     """The Thai worker child: the screen always; the turns only with the Thai model (else ``--screen-only``)."""
     a = [os.fspath(rt.tools.python), "-I", "-B", "-m", "audiointake.steps.thai", "run", os.fspath(wav),
@@ -521,7 +531,9 @@ def transcribe(audio: Path, outdir: Path, template: str, fmt: str, rt: Runtime, 
                     td = load(tj)
                     summary = ThaiSummary(screened=True, windows=int(td.get("windows") or 0),
                                           thai_windows=int(td.get("thai_windows") or 0),
-                                          screen_only=bool(td.get("screen_only")))
+                                          screen_only=bool(td.get("screen_only")),
+                                          window_langs=window_langs(td.get("window_langs")),
+                                          lang_names={str(k): str(v) for k, v in (td.get("lang_names") or {}).items()})
                     if td.get("thai") and td.get("turns"):
                         thai(merged, tj, f"{tmp}/thai-merged.json", log=log)
                         merged, tag = f"{tmp}/thai-merged.json", f"{tag}+{td['model']}-thai"

@@ -39,7 +39,9 @@ there is no Thai. Stopped by SIGTERM, SIGHUP or SIGINT, it stops the diarizer it
    loops are collapsed.
 
 Writes ``{"thai": true, "model", "turns_from", "windows", "thai_windows", "turns": [{start, end, spk, p_thai, p_en,
-text}], "stats"}``. The mlx and numpy imports are inside the functions that use them, so the module imports on a
+text}], "stats", "window_langs", "lang_names"}``. Every output, Thai or not, carries ``window_langs``: each screened
+window's most likely language and its probability, ``[[code, p], ...]`` in window order, and ``lang_names``, Whisper's
+English name for each of those codes; the pipeline's unsupported-language warning reads them. The mlx and numpy imports are inside the functions that use them, so the module imports on a
 machine without a Metal device.
 """
 from __future__ import annotations
@@ -110,13 +112,31 @@ class LID:
             out += detect_language(self.m, mels, self.tok)[1]
         return out
 
+    def names(self, langs):
+        """Whisper's English name for each code in ``langs``, capitalised ("Welsh"); the code itself if it has none."""
+        from mlx_whisper.tokenizer import LANGUAGES
+        return {c: LANGUAGES.get(c, c).title() for c in sorted({c for c, _ in langs})}
 
-def screen(au, lid):
+
+def screen(au, lid, langs=None):
+    """P(th) for every voiced 30-s window; with a list as ``langs``, each window's top language joins it."""
     import numpy as np
     wins = [(s, min(s + N_SAMPLES / 16000, au.dur)) for s in np.arange(0, au.dur, N_SAMPLES / 16000)]
     wins = [(float(s), float(e)) for s, e in wins if e - s > 1 and au.voiced(s, e) >= 0.15]
     probs = lid(au, wins) if wins else []
+    if langs is not None:
+        langs.extend(top_langs(probs))
     return [round(p.get("th", 0.0), 3) for p in probs]
+
+
+def top_langs(probs):
+    """Each window's most likely language and its probability, ``[code, p]``."""
+    out = []
+    for p in probs:
+        top = max(p, key=p.get)
+        out.append([top, round(float(p[top]), 3)])
+    return out
+
 
 
 def turns_from_segments(segs_in):
@@ -249,16 +269,18 @@ def run(wav, ultra, v3, out, rttm_path=None, *, lid_model, fluidaudio=None, nemo
     t0 = time.time()
     au = Audio(wav); au.wav = os.path.abspath(wav)
     lid = LID(lid_model)
-    p = screen(au, lid)
+    langs = []
+    p = screen(au, lid, langs)
+    wl = dict(window_langs=langs, lang_names=lid.names(langs))
     if not p or max(p) < SCREEN:
         with open(out, "w", encoding="utf-8") as f:
-            json.dump(dict(thai=False, windows=len(p), max_p_th=max(p or [0])), f)
+            json.dump(dict(thai=False, windows=len(p), max_p_th=max(p or [0]), **wl), f)
         log(f"thai: none ({len(p)} windows, max P(th) {max(p or [0]):.2f}, {time.time() - t0:.0f}s)")
         return
     n_thai = sum(x >= SCREEN for x in p)
     if screen_only:
         with open(out, "w", encoding="utf-8") as f:
-            json.dump(dict(thai=True, screen_only=True, windows=len(p), thai_windows=n_thai, max_p_th=max(p)), f)
+            json.dump(dict(thai=True, screen_only=True, windows=len(p), thai_windows=n_thai, max_p_th=max(p), **wl), f)
         log(f"thai: found ({n_thai} of {len(p)} windows, max P(th) {max(p):.2f}), screen only, "
             f"{time.time() - t0:.0f}s")
         return
@@ -317,7 +339,7 @@ def run(wav, ultra, v3, out, rttm_path=None, *, lid_model, fluidaudio=None, nemo
     model = typhoon_tag
     with open(out, "w", encoding="utf-8") as f:
         json.dump(dict(thai=True, model=model, turns_from=src, windows=len(p), thai_windows=n_thai,
-                       turns=kept, stats=st), f, ensure_ascii=False)
+                       turns=kept, stats=st, **wl), f, ensure_ascii=False)
     log(f"thai: {len(kept)} Thai turns ({secs / 60:.1f} min) of {len(ts)} {src} turns; "
         + " ".join(f"{k}={v}" for k, v in st.items()) + f"; {model}, {time.time() - t0:.0f}s")
 

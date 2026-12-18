@@ -10,9 +10,9 @@ record. With several records the process exits with the first of 2, 3, 1, 4, 5, 
 
 Params, the same for every producer:
 
-* ``code`` in params is always a language code (``unknown_language``, ``pack_not_installed``, the ``language``
-  offer), never the problem's own code; ``problem()``, the exceptions and ``error_for()`` take the problem's code
-  positionally only, so ``code=`` is free for it.
+* ``code`` in params is always a language code (``unknown_language``, ``pack_not_installed``,
+  ``unsupported_language``, the ``language`` offer), never the problem's own code; ``problem()``, the exceptions
+  and ``error_for()`` take the problem's code positionally only, so ``code=`` is free for it.
 * ``pack_not_installed`` picks its wording from ``reason`` (``detected`` | ``asked`` | ``no_room``) and, for
   ``detected``, from ``code``, the language detected. A detected wording that quotes word-error figures takes them
   as ``core_wer`` and ``pack_wer``, from ``PACK_WER`` (``pack_wer_params``), measured on FLEURS through the
@@ -109,6 +109,7 @@ CODES: dict[str, tuple[str, int | None]] = {
     "fill_failed": ("warning", None),
     "hungarian_vote_failed": ("warning", None),
     "thai_failed": ("warning", None),
+    "unsupported_language": ("warning", None),
     "memory_unmeasured": ("warning", None),
     "canary_unavailable": ("warning", None),
     "canary_failed": ("warning", None),
@@ -249,6 +250,8 @@ MESSAGES: dict[str, str] = {
                              "the core models only.",
     "thai_failed": "Checking this recording for Thai failed, so any Thai in it may come out as English-sounding "
                    "nonsense.",
+    "unsupported_language": "Much of {file} sounds like {language}, which audiointake doesn't read, so its "
+                            "transcript there is probably wrong.",
     "memory_unmeasured": "This Mac has {gb} GB of memory. audiointake hasn't been measured on a Mac this size yet; "
                          "long recordings may be slow.",
     "canary_unavailable": "The test recording couldn't be fetched from {host}, so setup checked the models by their "

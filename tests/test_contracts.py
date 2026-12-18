@@ -49,7 +49,7 @@ def test_dataclass_fields_in_order():
                               "fluidaudio_tag", "caffeinate"]
     assert names(c.Runtime) == ["tools", "models", "routes", "env", "work_root", "voices_dir"]
     assert names(c.ThaiSummary) == ["screened", "windows", "thai_windows", "turns", "seconds", "screen_only",
-                                    "failed"]
+                                    "failed", "window_langs", "lang_names"]
     assert names(c.EnsembleResult) == ["tag", "json_path", "txt_path", "hu_share", "hu_detected", "hu_route",
                                        "fill_ok", "thai"]
     assert names(c.Turn) == ["label", "display", "start", "end", "text"]

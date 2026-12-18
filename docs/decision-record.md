@@ -105,6 +105,7 @@ A warning is something the user should hear about. Relay every one.
 - `fill_failed`: the second speech model failed; the first alone wrote the transcript.
 - `hungarian_vote_failed`: the language vote's model failed; the core models' reading stands.
 - `thai_failed`: checking for, or transcribing, Thai failed.
+- `unsupported_language`: much of the recording sounds like a language audiointake doesn't read (`language`, its English name; `code`; `share`, the part of the screened windows that pointed to it), so the transcript there is probably wrong.
 - `memory_unmeasured`, `canary_unavailable`, `canary_failed`, `fluidaudio_tag_moved`: from `setup` and `doctor`, not from a transcription (`canary_failed`: the test recording ran but didn't find enough of its known words or two speakers).
 
 ## Note codes

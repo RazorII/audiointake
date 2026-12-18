@@ -45,7 +45,8 @@ from typing import Any
 
 from . import __version__, argv, errors, fsutil, outputs, proc, record, render, voices
 from . import probe as probe_mod
-from .contracts import LANGUAGE_NAMES, ROUTE_OF_LANG, ROUTES, SPEAKER_CAP, EnsembleResult, Merged, Problem, Runtime, Turn
+from .contracts import (LANGS, LANGUAGE_NAMES, ROUTE_OF_LANG, ROUTES, SPEAKER_CAP, EnsembleResult, Merged, Problem,
+                        Runtime, ThaiSummary, Turn)
 from .errors import AudioIntakeError, Refused, SetupError, Stale, UsageError, problem
 
 FORCEABLE = ("hu",)                  # a single --lang code that forces its route (only for a whole recording)
@@ -594,7 +595,7 @@ def _steps(path: Path, stem: str, sha: str, info: Mapping[str, Any], o: Options,
     res = Result(stem=stem, name=path.name, sha256=sha, duration_s=dur, recorded_at=info.get("recorded_at"),
                  spatial=info.get("spatial") or "no", tag=er.tag, asr=asr, ens_text=ens_text, ens_raw=ens_raw,
                  ensemble=er)
-    _ensemble_problems(er, rec, o)
+    _ensemble_problems(er, rec, o, path.name)
 
     names_map: dict[str, str] = {}
     if not o.speakers_off and rt.tools.fluidaudiocli is not None and "nemotron" in rt.models:
@@ -651,7 +652,7 @@ def _read_again(path: Path, rt: Runtime, work: Path, log: Callable[[str], None])
     return _decode_source(path, info, rt, work, log)
 
 
-def _ensemble_problems(er: EnsembleResult, rec: dict[str, Any], o: Options) -> None:
+def _ensemble_problems(er: EnsembleResult, rec: dict[str, Any], o: Options, name: str) -> None:
     if not er.fill_ok:
         record.add(rec, problem("fill_failed"))
     if er.hu_route == "vote_failed":
@@ -663,6 +664,35 @@ def _ensemble_problems(er: EnsembleResult, rec: dict[str, Any], o: Options) -> N
         detected_pack(rec, "hu", share=er.hu_share * 100.0)
     if er.thai.screen_only and "th" not in asked:
         detected_pack(rec, "th")
+    found = unsupported_language(er.thai)
+    if found is not None:
+        code, share = found
+        record.add(rec, problem("unsupported_language", file=name, code=code,
+                                language=er.thai.lang_names.get(code, code), share=share))
+
+
+# The unsupported-language warning: at least LANG_WARN_K screened windows, and a share LANG_WARN_F of them, each with
+# a language audiointake doesn't read on top at probability LANG_WARN_P or more. Measured 2026-12-18 with
+# bench/lid_screen.py (docs/benchmarks.md): no false alarm on FLEURS in the 26 read languages (the worst, Maltese
+# heard as Arabic, 28 % of windows at this probability), the AMI meetings (8 %) or the owner's recordings, and at
+# least 70 % of windows in each of 8 unread FLEURS languages.
+LANG_WARN_K, LANG_WARN_F, LANG_WARN_P = 4, 0.5, 0.7
+
+
+def unsupported_language(th: ThaiSummary) -> tuple[str, float] | None:
+    """``(code, share in %)`` of the unread language most of the recording sounds like, or None.
+
+    When the screen found Thai, windows heard as a THAI_LIKE language don't count at all: short or distant Thai
+    drifts there (steps/thai.py)."""
+    from .steps.thai import THAI_LIKE
+    wins = [(c, p) for c, p in th.window_langs
+            if not (th.thai_windows and c != "th" and c in THAI_LIKE)]
+    hits = [(c, p) for c, p in wins if c not in LANGS and p >= LANG_WARN_P]
+    if not wins or len(hits) < LANG_WARN_K or len(hits) / len(wins) < LANG_WARN_F:
+        return None
+    count = Counter(c for c, _ in hits)
+    code = max(count, key=lambda c: (count[c], sum(p for x, p in hits if x == c), c))
+    return code, len(hits) / len(wins) * 100.0
 
 
 def _pack_plan(code: str) -> dict[str, Any] | None:

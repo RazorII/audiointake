@@ -318,12 +318,16 @@ def test_thai_turns_route(rig):
 def test_thai_screen_only_without_the_thai_pack(rig):
     rig.result("ultra", "asr-g1a.json"); rig.result("v3", "asr-g1b.json")
     (rig.root / "bin" / "thai-result.json").write_text(json.dumps(
-        {"thai": True, "screen_only": True, "windows": 3, "thai_windows": 2, "max_p_th": 0.91}), encoding="utf-8")
+        {"thai": True, "screen_only": True, "windows": 3, "thai_windows": 2, "max_p_th": 0.91,
+         "window_langs": [["th", 0.91], ["en", 0.8], ["th", 0.6]], "lang_names": {"en": "English", "th": "Thai"}}),
+        encoding="utf-8")
     res, out, _ = rig.run(rig.runtime(keys=("ultra", "v3", "whisper"), routes={"thai_screen"}, fluidaudio=False))
     a = rig.thai_calls()[0]["argv"]
     assert "--screen-only" in a and "--typhoon" not in a and "--fluidaudio" not in a
     assert res.tag == "parakeet-ultra-mlx+parakeet-tdt-0.6b-v3-gapfill"          # no tag change, nothing failed
     assert (res.thai.screened, res.thai.screen_only, res.thai.failed, res.thai.thai_windows) == (True, True, False, 2)
+    assert res.thai.window_langs == [("th", 0.91), ("en", 0.8), ("th", 0.6)]
+    assert res.thai.lang_names == {"en": "English", "th": "Thai"}
     assert (out / "Team sync.json").read_bytes() == (FIX / "out-gapfill-1.json").read_bytes()
 
 
@@ -478,3 +482,10 @@ def test_the_module_runs_as_a_program():
     r = subprocess.run([sys.executable, "-I", "-B", "-m", "audiointake.steps.ensemble", "nope"], capture_output=True,
                        text=True)
     assert r.returncode == 1 and "transcribe <audio> --output-dir D" in r.stderr
+
+
+def test_window_langs_drops_what_isnt_a_pair():
+    from audiointake.steps.ensemble import window_langs
+    assert window_langs([["cy", 0.9], ["en", 1], ["x"], ["de", "0.5"], [3, 0.5], ["nn", True], "cy"]) == \
+        [("cy", 0.9), ("en", 1.0)]
+    assert window_langs(None) == [] and window_langs({"cy": 0.9}) == []

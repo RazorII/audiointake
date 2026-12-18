@@ -258,6 +258,7 @@ Every warning goes into the summary, in plain words.
 - `fill_failed`: the second speech model failed, so a few words may be missing.
 - `hungarian_vote_failed`: the recording is Hungarian, but the Hungarian model failed, so the core models read it.
 - `thai_failed`: checking the recording for Thai failed, so any Thai in it may come out as nonsense.
+- `unsupported_language`: much of the recording sounds like a language audiointake doesn't read, so the transcript there is probably wrong; no pack reads it.
 - `memory_unmeasured`: audiointake hasn't been measured on a Mac with this little memory; long recordings may be slow.
 - `canary_unavailable`: setup couldn't fetch its test recording, so it checked the models by their fingerprints and a short test only.
 - `canary_failed`: setup's test recording didn't come out as expected (too few of its known words, or fewer than two speakers), so something may be wrong with the models; `audiointake doctor --selftest` runs it again.

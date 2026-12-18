@@ -90,7 +90,14 @@ def test_the_thai_worker_takes_its_diarizer_with_it(tmp_path):
             def voiced(self, s, e):
                 return 1.0
         thai.Audio = Au
-        thai.LID = lambda m: (lambda au, spans: [{{"th": 0.9, "en": 0.05}} for _ in spans])
+        class Lid:
+            def __init__(self, m):
+                pass
+            def __call__(self, au, spans):
+                return [{{"th": 0.9, "en": 0.05}} for _ in spans]
+            def names(self, langs):
+                return {{}}
+        thai.LID = Lid
         sys.exit(thai.main(["run", {str(tmp_path / 'a.wav')!r}, {str(tmp_path / 'u.json')!r}, "",
                             {str(tmp_path / 'out.json')!r}, "--lid-model", "m", "--fluidaudio", {str(fa)!r},
                             "--nemotron", {str(tmp_path)!r}, "--typhoon", {str(tmp_path / 'typhoon')!r},
