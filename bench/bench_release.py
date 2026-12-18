@@ -4,7 +4,7 @@
     python bench/bench_release.py run --version X.Y.Z --python PY --cli CLI --fleurs WORKDIR --ami DIR
                                       --home DIR --cache DIR --scratch DIR --mac-id ID --mac-description TEXT
                                       [--hf-cache DIR] [--date YYYY-MM-DD] [--root DIR] [--preflight]
-                                      [--sensors CMD] [--sensors-label TEXT] [--ambient CMD] [--gate S]
+                                      [--sensors CMD] [--sensors-label TEXT] [--gate S]
                                       [--series CSV] [--no-conditions]
     python bench/bench_release.py no-run --version X.Y.Z --date YYYY-MM-DD --reason TEXT [--root DIR]
     python bench/bench_release.py conditions [--check] [--root DIR]
@@ -32,7 +32,7 @@ its own (PY is that install's Python, CLI its ``audiointake`` command) and set u
 4. The conditions it ran under (``scripts/bench_conditions.py``, vendored byte for byte): before FLEURS it waits
    until the Mac is cool and idle (``--gate`` seconds at most), then samples it every 2 s through FLEURS and AMI and
    writes a ``conditions`` block into the run file: the Mac, its power and energy settings and scheduling priority,
-   whether it started cool and idle, the room (``--ambient``), temperatures, fans and power from ``--sensors`` (a
+   whether it started cool and idle, temperatures, fans and power from ``--sensors`` (a
    command; "not recorded" without one), energy per hour of audio, the tool's peak memory, and every reason the
    run isn't clean. A run that isn't clean, or that recorded no conditions (``--no-conditions``), keeps its seconds
    in the run file but has no real-time factor in history.json.
@@ -608,7 +608,6 @@ def add_condition_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--sensors", help="a command printing the Mac's temperatures, fans and power "
                                      "(scripts/bench_conditions.py's reader format); without it they're not recorded")
     p.add_argument("--sensors-label", help="where the sensor readings come from, in words, for the run file")
-    p.add_argument("--ambient", help="a command printing the room's temperature and humidity")
     p.add_argument("--gate", type=float, default=GATE_S, metavar="S",
                    help=f"wait at most this long for a cool, idle Mac before the timed part (default {GATE_S:g})")
     p.add_argument("--series", metavar="CSV", help="also write every sample to this file")
@@ -621,7 +620,7 @@ def recorder_for(args: argparse.Namespace) -> Any:
     if args.no_conditions:
         return None
     rec = _bench_conditions().Recorder(interval=2, sensors=args.sensors, sensors_label=args.sensors_label,
-                                       ambient=args.ambient, series=args.series)
+                                       series=args.series)
     problems = rec.probe()
     if problems:
         raise BenchError("; ".join(problems))
@@ -631,7 +630,7 @@ def recorder_for(args: argparse.Namespace) -> Any:
 def conditions_of(recorder: Any, audio_s: Callable[[], float]) -> Any:
     """The run file's conditions block, its energy divided by the hours of audio transcribed, reduced to what a
     published run file may show (bench_conditions.public: the date with no time of day, a count of other busy
-    processes, the room as a temperature only); "not recorded" when nothing was."""
+    processes, nothing about the room); "not recorded" when nothing was."""
     if recorder is None:
         return "not recorded"
     return _bench_conditions().public(recorder.result(work={"audio_hour": round(audio_s() / 3600.0, 4)}))
@@ -679,7 +678,7 @@ def conditions_section(root: Path) -> str:
     if not parts:
         return ""
     return ("## Test conditions\n\nWhat each run ran under, recorded while it ran by `scripts/bench_conditions.py`: the "
-            "Mac and its settings, whether it started cool and idle, the room, and its temperatures, fans and power. "
+            "Mac and its settings, whether it started cool and idle, and its temperatures, fans and power. "
             "A run that isn't clean has no real-time factor in the tables above.\n\n" + "\n\n".join(parts))
 
 

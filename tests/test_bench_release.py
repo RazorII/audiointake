@@ -562,10 +562,10 @@ def test_a_run_records_its_conditions_around_fleurs_and_ami(world):
     assert _bench_conditions().check(run) == []
     hours = round((sum(len(c) for c in FLEURS.values()) * FLEURS_CLIP_S + sum(a[0] for a in AMI.values())) / 3600, 4)
     assert run["conditions"]["work"] == {"audio_hour": hours}
-    # the run file is public, so its block is the reduced one: a date, no time of day, no room name
+    # the run file is public, so its block is the reduced one: a date, no time of day, nothing about the room
     c = run["conditions"]
     assert c["published"] == "reduced" and c["start"]["date"] == "2026-12-16" and "time" not in c["start"]
-    assert c["ambient"]["start"] == {"temp_c": 21.1} and "Room A" not in json.dumps(run)
+    assert "ambient" not in c and "Room A" not in json.dumps(run) and "21.1" not in json.dumps(c)
     assert _bench_conditions().private_fields(c) == []
     # gated after the install checks, then sampling from the first FLEURS call to the last AMI one
     checks = 3                                   # --version, the import probe, packs list
@@ -577,7 +577,7 @@ def test_a_run_records_its_conditions_around_fleurs_and_ami(world):
     assert (f"**audiointake {VERSION}**, {DATE}, {MAC_DESC} ([`run-{VERSION}-{DATE}.json`]"
             f"(benchmarks/run-{VERSION}-{DATE}.json)):") in page
     assert "| Setup | on mains power, Energy Mode automatic, lid open, nice 0, scheduling priority 31 |" in page
-    assert "| audiointake's peak memory | 5.3 GB |" in page and "Wh per hour of audio" in page
+    assert "| audiointake's peak memory | 5.3 GiB resident (RSS, which also counts the files it mapped) |" in page and "Wh per hour of audio" in page
     assert "Not clean" not in page
     ami_entry = [e for e in _history(world.root)["entries"] if e["dataset"]["id"] == "ami"][0]
     assert "ami_rtf" in ami_entry["metrics"]
@@ -598,7 +598,7 @@ def test_a_run_that_isnt_clean_publishes_no_real_time_factor(world, capsys):
     ami_entry = [e for e in _history(world.root)["entries"] if e["dataset"]["id"] == "ami"][0]
     assert "ami_rtf" not in ami_entry["metrics"] and "ami_wer" in ami_entry["metrics"]
     page = (world.root / "docs" / "benchmarks.md").read_text(encoding="utf-8")
-    assert "| Not clean, so its timings aren't published | didn't start cool and idle |" in page
+    assert "| Not clean, so its timings, energy and memory aren't published | didn't start cool and idle |" in page
     assert bh.cmd_render(str(world.root), True) == 0
     assert "not clean (didn't start cool and idle)" in capsys.readouterr().err
 
@@ -621,10 +621,10 @@ def test_preflight_starts_no_recorder(world):
 
 def test_the_conditions_options_reach_the_recorder(world):
     assert world.run(flags=["--sensors", "reader --once", "--sensors-label", "the Mac's sensors",
-                            "--ambient", "room", "--series", str(world.tmp / "s.csv")]) == 0
+                            "--series", str(world.tmp / "s.csv")]) == 0
     a = world.recorder_args[0]
-    assert (a.sensors, a.sensors_label, a.ambient, a.series) == ("reader --once", "the Mac's sensors", "room",
-                                                                 str(world.tmp / "s.csv"))
+    assert (a.sensors, a.sensors_label, a.series) == ("reader --once", "the Mac's sensors", str(world.tmp / "s.csv"))
+    assert not hasattr(a, "ambient")
 
 
 def test_a_page_with_nowhere_for_the_conditions_is_refused_before_anything_is_written(world, capsys):
@@ -640,7 +640,7 @@ def test_the_conditions_section_is_checked_and_redrawn(world, capsys):
     assert world.run() == 0
     page = world.root / "docs" / "benchmarks.md"
     good = page.read_text(encoding="utf-8")
-    page.write_text(good.replace("5.3 GB", "1 GB"), encoding="utf-8")
+    page.write_text(good.replace("5.3 GiB", "1 GiB"), encoding="utf-8")
     assert br.main(["conditions", "--check", "--root", str(world.root)]) == 1
     assert "isn't current" in capsys.readouterr().err
     assert br.main(["conditions", "--root", str(world.root)]) == 0
@@ -662,7 +662,7 @@ def test_clean_tells_old_runs_from_runs_that_recorded_nothing():
 
 def test_recorder_for_builds_the_real_recorder_and_refuses_a_broken_reader(tmp_path: Path):
     def ns(**kw):
-        base = {"no_conditions": False, "sensors": None, "sensors_label": None, "ambient": None, "series": None}
+        base = {"no_conditions": False, "sensors": None, "sensors_label": None, "series": None}
         return argparse.Namespace(**{**base, **kw})
     assert br.recorder_for(ns(no_conditions=True)) is None
     rec = br.recorder_for(ns(series=str(tmp_path / "s.csv")))

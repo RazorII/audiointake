@@ -381,7 +381,7 @@ def test_another_tools_run_records_its_conditions_after_the_warm_up(other):
     page = (other.root / "docs" / "benchmarks.md").read_text(encoding="utf-8")
     assert (f"**Minutes {VERSION}**, {DATE}, {tbr.MAC_DESC} ([`run-minutes-{VERSION}-{DATE}.json`]"
             f"(benchmarks/run-minutes-{VERSION}-{DATE}.json)):") in page
-    assert "| Minutes' peak memory | 5.3 GB |" in page
+    assert "| Minutes' peak memory | 5.3 GiB resident (RSS, which also counts the files it mapped) |" in page
     assert page.index(f"**audiointake {tbr.VERSION}**") < page.index(f"**Minutes {VERSION}**")
     assert [o["metrics"].get("ami_rtf") for o in _others(other.root) if o["dataset"]["id"] == "ami"] == \
         [{"label": "Real-time factor, AMI meetings", "value": EXPECTED["ami"]["ami_rtf"], "unit": "", "better": "lower"}]

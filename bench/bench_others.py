@@ -5,7 +5,7 @@
                                      --ami DIR --scratch DIR --mac-id ID --mac-description TEXT
                                      [--fleurs WORKDIR] [--path DIR] [--warm-up WAV] [--build TEXT]
                                      [--date YYYY-MM-DD] [--root DIR] [--preflight]
-                                     [--sensors CMD] [--sensors-label TEXT] [--ambient CMD] [--gate S]
+                                     [--sensors CMD] [--sensors-label TEXT] [--gate S]
                                      [--series CSV] [--no-conditions]
     python bench/bench_others.py tools
 

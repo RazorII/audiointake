@@ -40,7 +40,7 @@ Each row is another tool measured on a Mac and a dataset revision the runs above
 <!-- bench-conditions:start -->
 ## Test conditions
 
-What each run ran under, recorded while it ran by `scripts/bench_conditions.py`: the Mac and its settings, whether it started cool and idle, the room, and its temperatures, fans and power. A run that isn't clean has no real-time factor in the tables above.
+What each run ran under, recorded while it ran by `scripts/bench_conditions.py`: the Mac and its settings, whether it started cool and idle, and its temperatures, fans and power. A run that isn't clean has no real-time factor in the tables above.
 
 **audiointake 0.1.6**, 2026-12-18, MacBook Pro, Apple M5 Pro, 64 GB ([`run-0.1.6-2026-12-18.json`](benchmarks/run-0.1.6-2026-12-18.json)):
 
@@ -51,8 +51,8 @@ What each run ran under, recorded while it ran by `scripts/bench_conditions.py`:
 | Started cool and idle | yes, after waiting 1447 s |
 | Chip temperature | 59.5 °C on average, 68.5 at most |
 | Fans | 1540 rpm on average, 2445 at most |
-| System power | 27.7 W on average, 81.1 at most; 3.4 Wh per hour of audio |
-| audiointake's peak memory | 3.91 GB |
+| System power | 27.7 W on average, 81.1 at most; 3.41 Wh per hour of audio |
+| audiointake's peak memory | 3.91 GiB resident (RSS, which also counts the files it mapped) |
 | Sensors | the Mac's own sensors, read through IOKit and the SMC, without root (System Health thermal-logd) |
 <!-- bench-conditions:end -->
 
@@ -82,7 +82,7 @@ python bench/bench_release.py run --version X.Y.Z --python ~/bench/X.Y.Z/tools/a
 
 `--mac-id` is a short lowercase id for the Mac, the same for every run on it (`mac17-8` for a Mac17,8). `run` checks everything before any model starts: that the release's command and its Python both say X.Y.Z, that the core, Hungarian and Thai packs are installed, verified and current, that the AMI meetings and references match their pins, and that the FLEURS clips are all there and are the ones earlier runs read. `--preflight` stops there. Then it transcribes, scores, writes the run file and its two entries in `history.json` (one for FLEURS, one for AMI) and redraws the chart and the table. It writes nothing when a step fails, a route reports a failure, or a meeting's record isn't done. Every program it starts gets the release's data folder and cache, works offline, and runs in the scratch folder, which must be new or empty and outside the checkout. A release not published yet is installed from the wheel `tools/build_wheel.py` builds for it. `no-run` adds a release without a run, with the reason. The release script refuses to tag a version that has no entry, or while the chart isn't drawn from `history.json` as it stands.
 
-While it runs, `run` records the conditions it ran under with `scripts/bench_conditions.py`. Before FLEURS it waits until the Mac is cool and idle (`--gate`, 5400 seconds at most), then samples the Mac every 2 seconds until the last meeting is done. `--sensors` takes a command that prints the Mac's temperatures, fans and power (the format is at the top of `scripts/bench_conditions.py`), `--sensors-label` says in words where they come from, and `--ambient` takes a command that prints the room's temperature and humidity; without them, those rows say *not recorded*. A run that didn't start cool and idle, ran on battery, in Low Power Mode or at a low scheduling priority, or shared the Mac with other busy programs isn't clean: its seconds stay in its run file, but the tables get no real-time factor from it. The *Test conditions* section shows each run's conditions in a table. `--no-conditions` records none, for a trial run, and publishes no real-time factor either.
+While it runs, `run` records the conditions it ran under with `scripts/bench_conditions.py`. Before FLEURS it waits until the Mac is cool and idle (`--gate`, 5400 seconds at most), then samples the Mac every 2 seconds until the last meeting is done. `--sensors` takes a command that prints the Mac's temperatures, fans and power (the format is at the top of `scripts/bench_conditions.py`), and `--sensors-label` says in words where they come from; without them, those rows say *not recorded*. A run that didn't start cool and idle, ran on battery, in Low Power Mode or at a low scheduling priority, or shared the Mac with other busy programs isn't clean: its seconds stay in its run file, but the tables get no real-time factor from it. The *Test conditions* section shows each run's conditions in a table. `--no-conditions` records none, for a trial run, and publishes no real-time factor either.
 
 ## Measuring another tool
 
