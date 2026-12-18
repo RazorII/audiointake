@@ -675,7 +675,7 @@ def test_the_committed_page_shows_every_runs_conditions():
     assert br.write_conditions(ROOT, check=True), "run bench/bench_release.py conditions"
 
 
-def _wav(path, fmt_tag, bits, frames, rate=16000, channels=1, extra=b""):
+def _wav_header(path, fmt_tag, bits, frames, rate=16000, channels=1, extra=b""):
     import struct
     block = channels * bits // 8
     fmt = struct.pack("<HHIIHH", fmt_tag, channels, rate, rate * block, block, bits)
@@ -687,10 +687,10 @@ def _wav(path, fmt_tag, bits, frames, rate=16000, channels=1, extra=b""):
 
 def test_wav_seconds_reads_float_and_pcm_headers(tmp_path):
     # FLEURS ships 32-bit float (format 3), which the wave module refuses: the 0.1.6 bench died on it.
-    assert br.wav_seconds(_wav(tmp_path / "f.wav", 3, 32, 24000)) == 1.5
-    assert br.wav_seconds(_wav(tmp_path / "p.wav", 1, 16, 8000, channels=2)) == 0.5
+    assert br.wav_seconds(_wav_header(tmp_path / "f.wav", 3, 32, 24000)) == 1.5
+    assert br.wav_seconds(_wav_header(tmp_path / "p.wav", 1, 16, 8000, channels=2)) == 0.5
     odd = b"LIST" + (3).to_bytes(4, "little") + b"abc\0"  # an odd chunk before fmt, padded to even
-    assert br.wav_seconds(_wav(tmp_path / "l.wav", 3, 32, 16000, extra=odd)) == 1.0
+    assert br.wav_seconds(_wav_header(tmp_path / "l.wav", 3, 32, 16000, extra=odd)) == 1.0
 
 
 def test_wav_seconds_refuses_what_isnt_a_wav(tmp_path):
