@@ -25,7 +25,21 @@ repository name instead, for measuring a caller that resolves models by name. `w
 `routes --whisper-variant plain` give Whisper's plain call (no loudness normalisation, no language, no compression
 guard) and both votes on it, to see how much of a vote's number is the Whisper call's. `stats.py` gives paired bootstrap intervals (10,000 resamples of clip ids,
 `random.Random(42)`): the Spanish and German clips are translations of the same 50 sentences, so they pair by id.
+It compares any count per clip over reference words, not only word errors, and `--ids FILE` keeps only the clips
+the file lists, one id per line.
 Scoring keeps accents (á, ñ, ü, ő) and drops punctuation, ¿ and ¡; Thai is scored by character in spoken form.
+
+The whole test set, every recording of every sentence instead of 50 clips:
+
+```
+python bench/fleurs.py prep WORK nb_no --every-recording
+python bench/fleurs.py score WORK one other --every-recording --json WORK/score.json --groups WORK/groups.json
+python bench/stats.py diff WORK/score.json nb_no:one nb_no:other --groups WORK/groups.json
+```
+
+Most sentences have several recordings there, and clips of one sentence, speaker or meeting aren't independent.
+`--groups` takes a JSON object, clip id to group, and draws whole groups. With one clip per group the interval is
+the same as without the file. A system's transcripts go in `WORK/fo/<system>/<language>/<clip id>.txt`.
 
 ## AMI: speakers in room audio
 

@@ -1,15 +1,20 @@
 #!/usr/bin/env python3
 """FLEURS test clips with human transcripts, fixed by id: prepare them and score transcripts against them.
 
-  fleurs.py prep WORKDIR [LANG...] [--parquet-dir DIR] [--keep]
+  fleurs.py prep WORKDIR [LANG...] [--parquet-dir DIR] [--keep] [--every-recording]
       Fetch each language's FLEURS test parquet (pinned below by dataset commit and SHA-256), write the listed clips to
       WORKDIR/fl/<lang>/<id>.wav with the human transcript in <id>.ref, and delete the parquet again unless --keep.
       A parquet already in --parquet-dir (or WORKDIR) with the pinned size and SHA-256 is used instead of fetching it.
       Default: every language below. Needs pyarrow (pip install "audiointake[bench]").
-  fleurs.py score WORKDIR SYSTEM... [--json OUT]
+      --every-recording writes the whole test set instead of the listed clips: every recording of every sentence, as
+      <id>-<row>.wav and .ref, where <row> is its place in the parquet, four digits, from 0000.
+  fleurs.py score WORKDIR SYSTEM... [--json OUT] [--every-recording [--groups OUT]]
       Corpus word error rate per language for WORKDIR/fo/<system>/<lang>/<id>.txt (character error rate for th_th),
       plus the rate on the clips whose reference has no digit, and an accent-folded rate as a diagnostic. --json writes
       every clip's (reference units, edits) for each system, the input bench/stats.py bootstraps.
+      --every-recording scores what prep --every-recording wrote, for every language in WORKDIR/fl. Recordings of
+      one sentence aren't independent: --groups writes each clip's sentence, the file stats.py --groups draws by.
+      Such clips pair between systems on one language, not between languages.
   fleurs.py ids LANG PARQUET
       Print the distinct ids of a parquet, reading only its id column.
 
@@ -226,7 +231,26 @@ def chosen_rows(parquet: Path, lang: str, columns: tuple[str, ...] = ("id", "aud
     return out
 
 
-def prep(workdir: Path, langs: list[str], parquet_dirs: list[Path], keep: bool) -> int:
+EVERY = re.compile(r"(\d+)-(\d{4,})")   # a clip id of prep --every-recording: the sentence id and the parquet row
+
+
+def every_row(parquet: Path, columns: tuple[str, ...] = ("id", "audio", "raw_transcription")):
+    """(clip id, row) for every recording in the parquet, in its order, a few at a time."""
+    import pyarrow.parquet as pq
+    n = 0
+    for batch in pq.ParquetFile(str(parquet)).iter_batches(batch_size=64, columns=list(columns)):
+        for r in batch.to_pylist():
+            yield f"{r['id']}-{n:04d}", r
+            n += 1
+
+
+def every_ids(folder: Path) -> list[str]:
+    """The clip ids prep --every-recording wrote to a language's folder, in the parquet's order."""
+    return sorted((p.stem for p in folder.glob("*.ref") if EVERY.fullmatch(p.stem)),
+                  key=lambda i: int(i.split("-")[1]))
+
+
+def prep(workdir: Path, langs: list[str], parquet_dirs: list[Path], keep: bool, every: bool = False) -> int:
     workdir.mkdir(parents=True, exist_ok=True)
     for lang in langs:
         pqf = find_parquet(lang, parquet_dirs + [workdir])
@@ -236,27 +260,34 @@ def prep(workdir: Path, langs: list[str], parquet_dirs: list[Path], keep: bool) 
             fetch_parquet(lang, pqf)
         out = workdir / "fl" / lang
         out.mkdir(parents=True, exist_ok=True)
-        rows = chosen_rows(pqf, lang)
-        n_want = len(IDS[lang]) if lang in IDS else None
-        for i, r in rows.items():
+        n_want = len(IDS[lang]) if lang in IDS and not every else None
+        n = 0
+        for i, r in every_row(pqf) if every else chosen_rows(pqf, lang).items():
             (out / f"{i}.wav").write_bytes(r["audio"]["bytes"])
             (out / f"{i}.ref").write_text(r["raw_transcription"], encoding="utf-8")
+            n += 1
         if fetched and not keep:
             pqf.unlink()
-        print(f"{lang}: {len(rows)}/{n_want or len(rows)} clips")
-        if n_want is not None and len(rows) != n_want:
+        print(f"{lang}: {n}/{n_want or n} clips")
+        if n_want is not None and n != n_want:
             return 1
     return 0
 
 
 # --------------------------------------------------------------------------- score
-def score(workdir: Path, systems: list[str], json_out: Path | None) -> int:
+def score(workdir: Path, systems: list[str], json_out: Path | None, every: bool = False,
+          groups_out: Path | None = None) -> int:
     report: dict = {}
-    for lang in IDS:
+    groups: dict[str, str] = {}
+    for lang in sorted(p.name for p in (workdir / "fl").glob("*")) if every else IDS:
         fl = workdir / "fl" / lang
         if not fl.is_dir():
             continue
-        ids = IDS[lang]
+        ids = every_ids(fl) if every else IDS[lang]
+        if not ids:   # a folder that holds only the listed clips
+            continue
+        if every:
+            groups.update((i, i.split("-")[0]) for i in ids)
         raw = {i: (fl / f"{i}.ref").read_text(encoding="utf-8") for i in ids}
         refs = {i: units(raw[i], lang) for i in ids}
         nodigit = [i for i in ids if not re.search(r"\d", raw[i])]
@@ -280,6 +311,8 @@ def score(workdir: Path, systems: list[str], json_out: Path | None) -> int:
         print("  ".join(line))
     if json_out:
         json_out.write_text(json.dumps(report, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    if groups_out:
+        groups_out.write_text(json.dumps(groups, indent=1) + "\n", encoding="utf-8")
     return 0
 
 
@@ -291,10 +324,14 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("langs", nargs="*", default=[])
     p.add_argument("--parquet-dir", type=Path, action="append", default=[])
     p.add_argument("--keep", action="store_true")
+    p.add_argument("--every-recording", action="store_true",
+                   help="the whole test set: every recording of every sentence, not the listed clips")
     s = sp.add_parser("score")
     s.add_argument("workdir", type=Path)
     s.add_argument("systems", nargs="+")
     s.add_argument("--json", type=Path)
+    s.add_argument("--every-recording", action="store_true", help="score what prep --every-recording wrote")
+    s.add_argument("--groups", type=Path, metavar="OUT", help="write each clip's sentence, for stats.py --groups")
     i = sp.add_parser("ids")
     i.add_argument("lang")
     i.add_argument("parquet", type=Path)
@@ -303,9 +340,11 @@ def main(argv: list[str] | None = None) -> int:
         unknown = [x for x in a.langs if x not in PARQUETS]
         if unknown:
             ap.error(f"unknown language {unknown[0]}; known: {', '.join(sorted(PARQUETS))}")
-        return prep(a.workdir, a.langs or sorted(IDS), a.parquet_dir, a.keep)
+        return prep(a.workdir, a.langs or sorted(IDS), a.parquet_dir, a.keep, a.every_recording)
     if a.cmd == "score":
-        return score(a.workdir, a.systems, a.json)
+        if a.groups and not a.every_recording:
+            ap.error("--groups goes with --every-recording: the listed clips are one per sentence")
+        return score(a.workdir, a.systems, a.json, a.every_recording, a.groups)
     import pyarrow.parquet as pq
     print(" ".join(sorted({str(x) for x in pq.read_table(str(a.parquet), columns=["id"]).column("id").to_pylist()},
                           key=int)))
