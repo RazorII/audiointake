@@ -644,8 +644,8 @@ def _subtitles(folder: Path, stem: str) -> tuple[dict, str, str]:
     listed = {o["kind"]: o for o in doc["outputs"]}
     for kind, path in (("vtt", vtt), ("srt", srt)):
         assert listed[kind] == {"kind": kind, "name": path.name, "sha256": fsutil.sha256_file(path)}
-    assert vtt.read_text(encoding="utf-8") == render.vtt_file(doc["turns"])
-    assert srt.read_text(encoding="utf-8") == render.srt_file(doc["turns"])
+    assert vtt.read_text(encoding="utf-8") == render.vtt_file(doc["turns"], doc["asr"])
+    assert srt.read_text(encoding="utf-8") == render.srt_file(doc["turns"], doc["asr"])
     return doc, vtt.read_text(encoding="utf-8"), srt.read_text(encoding="utf-8")
 
 

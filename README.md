@@ -40,7 +40,7 @@ uv tool install --python 3.14 https://github.com/RazorII/audiointake/releases/do
 audiointake setup
 ```
 
-The install needs no git: uv fetches the wheel attached to the release. The release can't be changed once it's published, and its page lists the wheel's SHA-256 if you want to check your download. You can also verify it with `gh attestation verify <wheel> --repo RazorII/audiointake`, which checks that GitHub Actions built that same wheel from the release's tag. `audiointake setup` checks the Mac, downloads the core models, builds the speaker program and transcribes 30 seconds of a public test recording to prove it all works. `audiointake setup --plan` says first what it would download and how long that takes, and writes nothing. To update later, run the install line for the new version with `--force` (`uv tool upgrade` keeps the old version's pin).
+The install needs no git: uv fetches the wheel attached to the release. The release can't be changed once it's published, and its page lists the wheel's SHA-256 if you want to check your download. `audiointake setup` checks the Mac, downloads the core models, builds the speaker program and transcribes 30 seconds of a public test recording to prove it all works. `audiointake setup --plan` says first what it would download and how long that takes, and writes nothing. To update later, run the install line for the new version with `--force` (`uv tool upgrade` keeps the old version's pin).
 
 If the shell says `audiointake` isn't found, uv put it in `~/.local/bin`, which isn't on your PATH yet: `uv tool update-shell` fixes that.
 

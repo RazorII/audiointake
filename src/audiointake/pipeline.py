@@ -998,9 +998,9 @@ def build_items(res: Result, rec: Mapping[str, Any], formats: Sequence[str], out
         items.append(("md", outdir / outputs.name_for(stem, "md"), md_bytes(res)))
     turns = [render.turn_dict(t) for t in res.turns]       # the subtitles come from the turns as the JSON keeps them
     if "vtt" in formats:
-        items.append(("vtt", outdir / outputs.name_for(stem, "vtt"), render.vtt_file(turns).encode("utf-8")))
+        items.append(("vtt", outdir / outputs.name_for(stem, "vtt"), render.vtt_file(turns, res.asr).encode("utf-8")))
     if "srt" in formats:
-        items.append(("srt", outdir / outputs.name_for(stem, "srt"), render.srt_file(turns).encode("utf-8")))
+        items.append(("srt", outdir / outputs.name_for(stem, "srt"), render.srt_file(turns, res.asr).encode("utf-8")))
     if "json" in formats:
         siblings = [{"kind": k, "name": p.name, "sha256": fsutil.sha256_bytes(d)} for k, p, d in items]
         items.append(("json", outdir / outputs.name_for(stem, "json"), json_bytes(res, rec, siblings)))

@@ -184,9 +184,9 @@ def vtt_escape(text: str) -> str:
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def vtt_file(turns: Iterable[Turn | Mapping[str, Any]]) -> str:
+def vtt_file(turns: Iterable[Turn | Mapping[str, Any]], asr: Mapping[str, Any] | None = None) -> str:
     """The ``(transcript).vtt`` text: ``WEBVTT``, then one cue per turn, its text inside a ``<v DISPLAY>`` voice
-    span when the turn has a speaker label and a display."""
+    span when the turn has a speaker label and a display. ``asr``, the transcript's own, gives the word times."""
     blocks = ["WEBVTT\n"]
     for start, end, display, text in _cues(turns):
         body = vtt_escape(text)
@@ -196,8 +196,9 @@ def vtt_file(turns: Iterable[Turn | Mapping[str, Any]]) -> str:
     return "\n".join(blocks)
 
 
-def srt_file(turns: Iterable[Turn | Mapping[str, Any]]) -> str:
-    """The ``(transcript).srt`` text: numbered cues, ``DISPLAY: `` before the text of a turn with a speaker label."""
+def srt_file(turns: Iterable[Turn | Mapping[str, Any]], asr: Mapping[str, Any] | None = None) -> str:
+    """The ``(transcript).srt`` text: numbered cues, ``DISPLAY: `` before the text of a turn with a speaker label.
+    ``asr``, the transcript's own, gives the word times."""
     blocks = []
     for n, (start, end, display, text) in enumerate(_cues(turns), start=1):
         line = f"{display}: {text}" if display else text
