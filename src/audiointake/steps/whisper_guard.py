@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import inspect
+import os
 import sys
 import wave
 from types import ModuleType
@@ -38,12 +39,13 @@ def source_sha256(*fns) -> str | None:
 
 
 def _pcm16(path: str) -> wave.Wave_read | None:
-    """The wav, open, when it is 16 kHz mono 16-bit PCM; None for anything else."""
+    """The wav, open, when it is 16 kHz mono 16-bit PCM and as long as its header says; None for anything else."""
     try:
         w = wave.open(path, "rb")
     except (OSError, EOFError, wave.Error):
         return None
-    if (w.getframerate(), w.getnchannels(), w.getsampwidth()) == (16000, 1, 2) and w.getnframes() > 0:
+    if ((w.getframerate(), w.getnchannels(), w.getsampwidth()) == (16000, 1, 2) and w.getnframes() > 0
+            and os.path.getsize(path) >= 44 + 2 * w.getnframes()):        # 44: the shortest header
         return w
     w.close()
     return None

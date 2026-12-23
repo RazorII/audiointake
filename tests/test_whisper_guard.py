@@ -133,3 +133,15 @@ def test_main_caps_the_cache_guards_and_passes_the_arguments_on(mlx, monkeypatch
     monkeypatch.setattr(sys, "argv", ["x"])
     assert wg.main(["/a.wav", "--model", "/m"]) == 0
     assert limits == [1 << 30] and seen == [(["mlx_whisper", "/a.wav", "--model", "/m"], True)]
+
+
+def test_a_wav_shorter_than_its_header_says_goes_to_mlx_whispers_own_code(tmp_path):
+    whole = tmp_path / "whole.wav"
+    write(whole, noise(2))
+    data = whole.read_bytes()
+    w = wg._pcm16(str(whole))
+    assert w is not None
+    w.close()
+    short = tmp_path / "short.wav"
+    short.write_bytes(data[:len(data) // 2])
+    assert wg._pcm16(str(short)) is None

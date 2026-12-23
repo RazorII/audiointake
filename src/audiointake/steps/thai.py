@@ -98,7 +98,7 @@ class LID:
         import mlx.core as mx
         from mlx_whisper.load_models import load_model
         from mlx_whisper.tokenizer import get_tokenizer
-        mx.set_cache_limit(1 << 30)     # MLX keeps freed buffers up to 1.5 times the Mac's memory; 1 GiB is as fast
+        mx.set_cache_limit(1 << 30)     # MLX keeps freed buffers, by default more than the GPU should hold
         self.m = load_model(os.fspath(model_dir), dtype=mx.float16)
         self.tok = get_tokenizer(self.m.is_multilingual, num_languages=self.m.num_languages)
 
