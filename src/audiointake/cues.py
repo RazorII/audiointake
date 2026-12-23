@@ -8,7 +8,10 @@
 * A pause of a second or more always ends a cue. Otherwise a cut falls at a sentence's end where it can: whole
   sentences of one turn share a cue while they fit, and one that doesn't fit is cut into the fewest cues, after
   punctuation if possible, else between words.
-* Times come from the words. A sentence without word times is cut in proportion to its characters.
+* Times come from the words. A sentence without word times is cut in proportion to its characters. Words whose times
+  run against the order of the text (a mistimed word, two people at once) take their place from their neighbours.
+* One cue is on the screen at a time. When people interrupt each other, each cue gets half a second by starting the
+  next one late, by a second at most.
 * A word is only broken when it is longer than a line (Thai writes a phrase without spaces), and then never inside
   a character with its marks.
 
@@ -16,10 +19,11 @@ Pure functions: nothing here reads or writes a file.
 """
 from __future__ import annotations
 
+import bisect
 import math
 import unicodedata
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from .contracts import Turn
@@ -28,6 +32,8 @@ from .steps import merge_speakers
 LINE = 42                   # characters in a line
 MAX_MS = 7000               # the longest a cue stays
 MIN_MS = 1000               # the shortest, when the next cue leaves room
+SHOWN_MS = 500              # what a cue gets by starting the next one late
+LATE_MS = 1000              # the most a cue starts late for that
 PAUSE_MS = 1000             # a pause this long ends a cue
 SLOW = 21                   # characters: an untimed sentence longer than MAX_MS is cut no finer than this
 STOPS = ".?!\u2026,;:\u2013\u2014)"           # a cut right after one of these costs nothing
@@ -187,6 +193,38 @@ def _room(text: str, start: int, end: int, following: int | None) -> int:
     return max(end, want if following is None else min(want, following))
 
 
+def _in_order(units: list[_Unit]) -> list[_Unit]:
+    """The units with starts that never go back. The fewest that contradict the order of the text (all but a longest
+    run of rising starts) follow the one before them, for as long as they last but not past the one after them."""
+    if all(a.start <= b.start for a, b in zip(units, units[1:])):
+        return units
+    tops: list[int] = []                                # the lowest start a rising run of each length can end on
+    ends: list[int] = []                                # and the unit it belongs to
+    before = [-1] * len(units)
+    for i, u in enumerate(units):
+        n = bisect.bisect_right(tops, u.start)
+        before[i] = ends[n - 1] if n else -1
+        tops[n:n + 1], ends[n:n + 1] = [u.start], [i]
+    kept: list[int] = []
+    i = ends[-1]
+    while i >= 0:
+        kept.append(i)
+        i = before[i]
+    good = set(kept)
+    following = [0] * len(units)                        # the start of the next kept unit
+    nxt: int | None = None
+    for i in range(len(units) - 1, -1, -1):
+        following[i] = nxt if nxt is not None else max(u.end for u in units)
+        nxt = units[i].start if i in good else nxt
+    out: list[_Unit] = []
+    for i, u in enumerate(units):
+        if i not in good:
+            start = min(out[-1].end if out else 0, following[i])
+            u = replace(u, start=start, end=min(start + u.end - u.start, following[i]))
+        out.append(u)
+    return out
+
+
 def _units(asr: Mapping[str, Any] | None) -> list[_Unit]:
     rows: list[_Unit] = []
     last = 0.0
@@ -197,6 +235,7 @@ def _units(asr: Mapping[str, Any] | None) -> list[_Unit]:
             end = start if end is None else max(start, end)
             rows.append(_Unit(i, bool(seg["words"]), _flat(text), _ms(start), _ms(end)))
             last = end
+    rows = _in_order(rows)
     return [r if r.timed else _Unit(r.sentence, False, r.text, r.start, _room(
         r.text, r.start, r.end, rows[k + 1].start if k + 1 < len(rows) else None)) for k, r in enumerate(rows)]
 
@@ -262,13 +301,13 @@ def cues(asr: Mapping[str, Any] | None, turns: Sequence[Turn]) -> list[Cue]:
         for i, g in enumerate(_groups(mine)):
             raw.append((g[0].start, g[-1].end, k, i == 0, _wrap(g) or (_join(g),)))
     starts: list[int] = []
-    for start, *_ in raw:                               # overlapping speech can come out of order: never go back
-        starts.append(max(start, starts[-1] + 1) if starts else start)
+    for at_ms, *_ in raw:
+        if starts:
+            at_ms = max(at_ms, min(starts[-1] + SHOWN_MS, at_ms + LATE_MS), starts[-1] + 1)
+        starts.append(at_ms)
     out = []
     for i, (_, end, k, first, lines) in enumerate(raw):
         start = starts[i]
-        end = min(max(end, start + 1), start + MAX_MS)
-        if end - start < MIN_MS:
-            end = max(end, min(start + MIN_MS, starts[i + 1]) if i + 1 < len(starts) else start + MIN_MS)
-        out.append(Cue(start, end, k, first, lines))
+        end = min(max(end, start + MIN_MS), start + MAX_MS)
+        out.append(Cue(start, min(end, starts[i + 1]) if i + 1 < len(starts) else end, k, first, lines))
     return out

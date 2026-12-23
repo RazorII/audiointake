@@ -57,7 +57,8 @@ def check(got: list[cues.Cue], turns: list[dict]) -> None:
     assert [c.first for c in got] == [i == 0 or got[i - 1].turn != c.turn for i, c in enumerate(got)]
     for a, b in zip(got, got[1:]):
         assert a.start < b.start and a.turn <= b.turn
-        assert a.end - a.start >= 1000 or a.end >= b.start                      # shorter only when the next one starts
+        assert a.end <= b.start                                                 # one at a time
+        assert a.end - a.start >= 1000 or a.end == b.start                      # shorter only when the next one starts
     assert not got or got[-1].end - got[-1].start >= 1000
 
 
@@ -183,3 +184,33 @@ def test_a_name_never_moves_a_cut():
                     for names in (None, {"speaker_0": "A much longer name than the number it replaces"}))
     assert {t.display for t in plain} != {t.display for t in named}
     assert cues.cues(asr, plain) == cues.cues(asr, named)
+
+
+def test_a_word_timed_far_too_late_stays_with_its_sentence():
+    """AMI ES2004a: "little" timed 9 s late, between two sentences that follow each other."""
+    got = cut([said("That's a", 465.12, 0.28, 0.28), said("little", 474.72, 0.08, 0.08), said("bit hard to stay on.", 465.68, 0.2, 0.2),
+               said("Two-handed version.", 466.72, 1.0, 1.0), said("I gather that was off the top of my mind.", 469.0, 0.5)])
+    assert " ".join(got[0].lines) == "That's a little bit hard to stay on. Two-handed version."
+    assert got[0].start == 465120
+    assert got[1].start == 469000
+
+
+def test_a_word_timed_far_too_early_stays_with_its_sentence():
+    got = cut([said("We start with the budget.", 60.0), said("then", 3.0), said("we look at the plan.", 62.6)])
+    assert got[0].start == 60000 and all(c.start >= 60000 for c in got)
+
+
+def test_no_cue_flashes_by_when_people_interrupt_each_other():
+    words = [("Yes.", 10.0, None), ("No.", 10.08, None), ("Well.", 10.16, None), ("Listen to me now please.", 10.4, None)]
+    sentences = [said(w, at, 0.3, 0.08) for w, at, _ in words]
+    got = cut(sentences, [turn(w, at, at + 0.1, f"speaker_{i}") for i, (w, at, _) in enumerate(words)])
+    assert [c.start for c in got] == [10000, 10500, 11000, 11400]              # the last one a second late, not more
+    assert [c.end for c in got[:-1]] == [c.start for c in got[1:]]
+
+
+def test_a_remark_during_someone_elses_sentence_is_readable():
+    got = cut([said("I have been saying this for a long time now", 20.0), said("Yeah.", 23.0, 0.2, 0.2), said("and I mean it.", 24.6)],
+              [turn("I have been saying this for a long time now", 20.0, 25.0, "a"), turn("Yeah.", 23.0, 23.2, "b"),
+               turn("and I mean it.", 24.6, 26.6, "a")])
+    assert [c.lines[0] for c in got if c.turn == 1] == ["Yeah."]
+    assert all(c.end - c.start >= 500 for c in got)
