@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -1493,3 +1494,100 @@ def test_subtitles_that_could_not_be_written_are_not_announced(fx, tmp_path, cap
     code, recs, _ = run(capsys, a, "--format", "md,json,vtt")
     assert code == 1 and "from_transcript" not in codes(recs[0], "notes")
     assert _files(tmp_path, "x") == before
+
+
+# --------------------------------------------------------------------------- a transcript made with its own --voices
+@pytest.mark.parametrize("formats", ["md,json", "md,json,vtt"])
+@pytest.mark.parametrize("follow", [("--lang", "hu"), None])
+def test_a_repeat_without_voices_keeps_the_folder_the_transcript_was_made_with(fx, tmp_path, capsys, formats, follow):
+    prints = tmp_path / "prints"
+    voiceprint(prints, A)
+    a = audio(tmp_path / "x.m4a", match={"speaker_0": A}, ensemble={"hu_route": "no_pack", "hu_share": 0.6})
+    first = run(capsys, a, "--voices", prints)[1][0]
+    code, recs, _ = run(capsys, a, "--format", formats)
+    rec = recs[0]
+    assert code == 0 and "voices_changed" not in codes(rec, "notes")
+    assert {o["kind"] for o in rec["offers"]} == {o["kind"] for o in first["offers"]}            # no "names" offer
+    assert (rec["options"]["voices"], rec["options"]["voices_dir"]) == ("custom", str(prints))
+    assert rec["voices_digest"] == first["voices_digest"]
+    if follow is not None:
+        for ref in (rec["id"], tmp_path / TJ):
+            code, obj, _ = cli_json(capsys, "apply", ref, *follow)
+            assert code in (0, 2), obj                          # the second time the language is settled
+        assert A in json.loads((tmp_path / TJ).read_text())["displays"].values()
+
+
+def test_a_print_added_to_that_folder_is_still_noticed(fx, tmp_path, capsys):
+    prints = tmp_path / "prints"
+    voiceprint(prints, A)
+    a = audio(tmp_path / "x.m4a", speakers=2, match={"speaker_0": A, "speaker_1": B})
+    run(capsys, a, "--voices", prints)
+    voiceprint(prints, B)
+    code, recs, _ = run(capsys, a, "--format", "md,json,vtt")
+    assert code == 0 and codes(recs[0], "notes")[-2:] == ["from_transcript", "voices_changed"]
+    code, obj, _ = cli_json(capsys, "apply", recs[0]["id"], "--choice", "names")
+    assert code == 0, obj
+    assert {A, B} <= set(json.loads((tmp_path / TJ).read_text())["displays"].values())
+
+
+@pytest.mark.parametrize("gone", ["record", "folder"])
+def test_a_folder_that_cannot_be_compared_is_not_called_changed(fx, tmp_path, capsys, gone):
+    prints = tmp_path / "prints"
+    voiceprint(prints, A)
+    a = audio(tmp_path / "x.m4a", match={"speaker_0": A})
+    run(capsys, a, "--voices", prints)
+    if gone == "record":
+        expire_all()
+    else:
+        shutil.rmtree(prints)
+    code, recs, _ = run(capsys, a, "--format", "md,json,vtt")
+    assert code == 0 and "voices_changed" not in codes(recs[0], "notes") and recs[0]["options"]["voices"] == "custom"
+    assert f"<v {A}>" in (tmp_path / "x (transcript).vtt").read_text(encoding="utf-8")
+
+
+def test_a_folder_named_now_is_the_one_compared(fx, tmp_path, capsys):
+    a = audio(tmp_path / "x.m4a", match={"speaker_0": A})
+    run(capsys, a)
+    prints = tmp_path / "prints"
+    voiceprint(prints, A)
+    code, recs, _ = run(capsys, a, "--voices", prints, "--format", "md,json,vtt")
+    assert code == 0 and codes(recs[0], "notes")[-1] == "voices_changed"
+    assert recs[0]["options"]["voices_dir"] == str(prints)
+
+
+# --------------------------------------------------------------------------- what a repeat says
+@pytest.mark.parametrize("formats", ["md,json", "md,json,vtt"])
+def test_a_repeat_says_when_the_speaker_count_differs(fx, tmp_path, capsys, formats):
+    a = audio(tmp_path / "x.m4a", speakers=2, sentences=20)
+    run(capsys, a)
+    code, recs, _ = run(capsys, a, "--speakers", "5", "--format", formats)
+    assert code == 0 and codes(recs[0]) == ["speaker_count_differs"]
+    code, recs, _ = run(capsys, a, "--speakers", "2", "--format", formats)
+    assert code == 0 and codes(recs[0]) == []
+
+
+def test_subtitles_of_a_silent_recording_say_so_again(fx, tmp_path, capsys):
+    a = audio(tmp_path / "x.m4a", sentences=0)
+    assert "no_speech" in codes(run(capsys, a)[1][0], "notes")
+    rec = run(capsys, a, "--format", "md,json,vtt")[1][0]
+    assert codes(rec, "notes")[-2:] == ["no_speech", "from_transcript"]
+
+
+def test_an_already_done_record_holds_the_transcripts_settings(fx, tmp_path, capsys):
+    a = audio(tmp_path / "x.m4a")
+    first = run(capsys, a, "--lang", "de", "--no-names")[1][0]
+    run(capsys, a, "--format", "md,json,vtt")
+    rec = run(capsys, a, "--format", "md,json,vtt")[1][0]
+    assert codes(rec, "notes")[-1] == "already_done"
+    assert (rec["options"]["lang"], rec["options"]["names"]) == (["de"], False)
+    assert rec["options_digest"] == first["options_digest"] and rec["options"]["format"] == ["md", "json", "vtt"]
+
+
+def test_a_transcript_whose_speaker_step_found_nobody_keeps_its_header(fx, tmp_path, capsys):
+    a = audio(tmp_path / "x.m4a", speakers=0)
+    run(capsys, a)
+    md = tmp_path / "x (transcript).md"
+    before = md.read_bytes()
+    assert b"0 speakers" in before
+    md.unlink()
+    assert codes(run(capsys, a)[1][0], "notes")[-1] == "from_transcript" and md.read_bytes() == before

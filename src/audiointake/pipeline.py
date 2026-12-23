@@ -542,11 +542,19 @@ def _resume(path: Path, stem: str, outdir: Path, sha: str, o: Options, rec: dict
     ``already_done`` when every requested file is there as audiointake wrote it. The ones that aren't there are
     written from the transcript JSON (``from_transcript``), beside the ones that are: a ``.md`` edited by hand stays
     as it is. With nothing to add, a requested file that changed since is ``output_exists``, and one audiointake
-    didn't write always is. Either way ``voices_changed`` when the voiceprints changed."""
+    didn't write always is. Either way ``voices_changed`` when the voiceprints changed: the ones in the folder this
+    command names, else in the folder the transcript was made with."""
     kept = _kept(stem, outdir, sha, o, rec)
     if kept is None:
         return False
     jp, doc = kept
+    before = _made_with(jp, doc)
+    if o.voices is None and before.get("voices") == "custom":
+        rec["options"].update(voices="custom", voices_dir=before.get("voices_dir"))
+        known = Path(before["voices_dir"]) if before.get("voices_dir") else None
+        # a folder that is gone, or that only an expired record knew, can't be compared: nothing is said then
+        vdigest = voices.digest(known) if known and known.is_dir() else str(doc.get("voices_digest") or "")
+        rec["voices_digest"] = vdigest
     listed = {x.get("kind"): x.get("sha256") for x in doc.get("outputs") or []}
     there: list[dict[str, Any]] = []
     missing: list[str] = []
@@ -568,6 +576,10 @@ def _resume(path: Path, stem: str, outdir: Path, sha: str, o: Options, rec: dict
         return _from_transcript(path, stem, jp, missing, o, rec, revoiced)
     if changed is not None:
         raise UsageError("output_exists", out=changed.name, path=str(changed))
+    # the transcript's settings, not this command's: it may have named none of them
+    rec["options"] = {**before, **{k: rec["options"][k] for k in ("format", "voices", "voices_dir")}}
+    rec["options_digest"] = doc.get("options_digest")
+    _asked_speakers(rec, o, _found_speakers(doc))
     rec["outputs"] = there + [{"kind": "json", "path": str(jp), "sha256": fsutil.sha256_file(jp)}]
     rec["parent"] = doc.get("record_id")
     rec["engines"] = doc.get("engines")
@@ -580,6 +592,27 @@ def _resume(path: Path, stem: str, outdir: Path, sha: str, o: Options, rec: dict
     record.finish(rec, 0)
     record.save(rec)
     return True
+
+
+def _made_with(jp: Path, doc: Mapping[str, Any]) -> dict[str, Any]:
+    """The settings the transcript at ``jp`` was made with. Only its record knows the folder of a custom
+    ``--voices``."""
+    try:
+        return _parent_options(record.resolve(str(jp)))
+    except Stale:
+        return dict(doc.get("options") or {})
+
+
+def _found_speakers(doc: Mapping[str, Any]) -> int | None:
+    """How many speakers the transcript's diarizer found; None when it didn't run or failed."""
+    if doc.get("rttm"):
+        return len(labels_in(doc["rttm"]))
+    return 0 if (doc.get("engines") or {}).get("diarizer") else None
+
+
+def _asked_speakers(rec: dict[str, Any], o: Options, found: int | None) -> None:
+    if o.speakers is not None and found is not None and found != o.speakers:
+        record.add(rec, problem("speaker_count_differs", expected=o.speakers, found=found))
 
 
 def _from_transcript(path: Path, stem: str, jp: Path, missing: Sequence[str], o: Options, rec: dict[str, Any],
@@ -619,6 +652,9 @@ def _from_transcript(path: Path, stem: str, jp: Path, missing: Sequence[str], o:
                engines=doc.get("engines"), warnings=[], offers=[], speakers=speakers_list(res))
     n_sent, n_words = outputs.word_count(res.asr)
     rec["counts"] = {"sentences": n_sent, "words": n_words, "turns": len(res.turns)}
+    if n_words == 0:
+        record.add(rec, problem("no_speech", file=path.name))
+    _asked_speakers(rec, o, res.spk_count)
     record.carry_offers(rec, record.open_offers(r))
     if revoiced:
         record.add_offer(rec, "names", [])
@@ -1000,8 +1036,7 @@ def _speaker_problems(res: Result, rec: dict[str, Any], o: Options) -> None:
     if res.spk_count is not None:
         if res.spk_count >= SPEAKER_CAP:
             record.add(rec, problem("speaker_cap"))
-        if o.speakers is not None and res.spk_count != o.speakers:
-            record.add(rec, problem("speaker_count_differs", expected=o.speakers, found=res.spk_count))
+        _asked_speakers(rec, o, res.spk_count)
     if res.rttm_text:
         segs = record.segments(res.rttm_text)
         gone, total = untranscribed(segs, _sentences(res.asr))
@@ -1225,8 +1260,8 @@ def result_from_doc(r: record.Ref) -> Result:
     if kept:
         res.speakers = {"engine": (doc.get("engines") or {}).get("speaker_id"),
                         "labels": {k: dict(v) for k, v in kept.items() if isinstance(v, Mapping)}}
-    if res.rttm_text:
-        res.spk_count = len(labels_in(res.rttm_text))
+    res.spk_count = _found_speakers(doc)
+    if res.spk_count is not None:
         res.runs = 1
     return res
 
