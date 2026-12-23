@@ -118,6 +118,7 @@ CODES: dict[str, tuple[str, int | None]] = {
     "already_done": ("note", None),
     "from_transcript": ("note", None),
     "voices_changed": ("note", None),
+    "names_unchanged": ("note", None),
     "no_speech": ("note", None),
     "recorded_at_from_file_date": ("note", None),
     "voices_model_mismatch": ("note", None),
@@ -162,7 +163,7 @@ MESSAGES: dict[str, str] = {
                      "alone. Use `--overwrite` to replace it, or `--outdir` to write elsewhere.",
     "unknown_language": "audiointake doesn't know the language code {code}. It reads {codes}.",
     "unknown_record": "There's no record {id} on this Mac, and no transcript file beside {path} to rebuild it from.",
-    "no_offer": "Record {id} has no {kind} offer, so there's nothing for `{flag}` to act on.",
+    "no_offer": "Record {id} has no open {kind} offer, so there's nothing for `{flag}` to act on.",
     "not_an_option": "{option} isn't one of the options record {id} offers: {options}.",
     "no_transcript_json": "{command} needs the transcript's JSON file, which this run didn't write or which has "
                           "moved: {path}.",
@@ -236,8 +237,8 @@ MESSAGES: dict[str, str] = {
     "speech_not_transcribed": "{minutes} min {seconds} s of speech in this recording produced no words. It may be in "
                               "a language the installed models don't read, very quiet, or people talking over each "
                               "other.",
-    "speakers_failed": "Telling the speakers apart failed for this recording ({step}), so it has {fallback}. The log "
-                       "is at {log}.",
+    "speakers_failed": "Telling the speakers apart or naming them failed for this recording ({step}), so it has "
+                       "{fallback}. The log is at {log}.",
     "merge_failed": "Putting speaker labels on the words failed, so this transcript has no labels. The log is at "
                     "{log}.",
     "speaker_cap": "audiointake tells apart at most 8 speakers, and this recording reached that, so some people may "
@@ -268,6 +269,9 @@ MESSAGES: dict[str, str] = {
                        "transcribed again.",
     "voices_changed": "{file} was already transcribed with these settings, but the voiceprints have changed since; "
                       "`audiointake apply {id} --choice names` updates the names without transcribing again.",
+    "names_unchanged": "The names in {file} stay as they were: the voiceprint folder this offer came from {why}. To "
+                       "compare the voices again, run the same `audiointake transcribe` command with `--voices` and "
+                       "that folder.",
     "no_speech": "No speech was found in {file}; its transcript is empty.",
     "recorded_at_from_file_date": "The recording date comes from the file's date, which may be when it was copied.",
     "voices_model_mismatch": "{count} voiceprint(s) were made with another speaker model and were left out.",

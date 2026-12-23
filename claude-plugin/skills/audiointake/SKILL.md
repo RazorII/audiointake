@@ -195,7 +195,7 @@ The input or command it names didn't run; the rest of the batch did.
 - `output_exists`: a file it would write is already there and wasn't made from this recording with these settings, so it was left alone. Say which. `--overwrite` only on the user's word (section 4).
 - `unknown_language`: a `--lang` code audiointake doesn't read.
 - `unknown_record`: no record with that id, and no transcript file beside the path to rebuild it from.
-- `no_offer`: the record has no offer of that kind, so `apply` has nothing to act on.
+- `no_offer`: the record has no open offer of that kind, so `apply` has nothing to act on.
 - `not_an_option`: the option isn't one the record's offer lists.
 - `no_transcript_json`: the command needs the `(transcript).json`, which wasn't written or has moved.
 - `unknown_label`: the record has no speaker with that label; its message lists the labels it has.
@@ -254,7 +254,7 @@ Every warning goes into the summary, in plain words.
 - `pack_not_installed`: a language whose pack isn't installed was asked for or found, so the core models read the recording; the `language` offer installs the pack and redoes it. When the reason is `no_room`, the pack didn't fit on the disk.
 - `speech_not_transcribed`: minutes of speech produced no words: a language the installed models don't read, very quiet speech, or people talking over each other.
 - `no_speaker_labels`: the speaker program isn't set up, so the transcript has no speaker labels; the `speakers` offer adds them later.
-- `speakers_failed`: telling the speakers apart, or matching voiceprints, failed for this recording; the transcript falls back to fewer or unnamed labels, as its message says.
+- `speakers_failed`: telling the speakers apart, or matching voiceprints, failed for this recording; the transcript falls back to fewer or unnamed labels, or keeps the names it had, as its message says.
 - `merge_failed`: putting the labels on the words failed, so the transcript has none.
 - `speaker_cap`: eight speakers is the most it tells apart, and this recording reached that, so some people may share a label.
 - `speaker_count_differs`: the user said N people spoke and audiointake heard another number; naming the speakers (`relabel`) fixes the transcript.
@@ -275,6 +275,7 @@ One closing line for all of them:
 - `already_done`: already transcribed with these settings; nothing was redone.
 - `from_transcript`: already transcribed; the files that were missing were written from that transcript, with the names it has.
 - `voices_changed`: already transcribed, but the voiceprints changed since; the `names` offer updates the names without transcribing again.
+- `names_unchanged`: the names stayed as they were, because the voiceprint folder that offer came from is gone or no longer known. Run `audiointake transcribe` on the recording again with `--voices` and that folder, or put the folder back and repeat the `apply`.
 - `no_speech`: no speech was found; the transcript is empty.
 - `recorded_at_from_file_date`: the recording date comes from the file's date, which may be when it was copied.
 - `voices_model_mismatch`: some voiceprints were made with another speaker model and were left out.

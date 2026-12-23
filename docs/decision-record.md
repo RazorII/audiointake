@@ -16,7 +16,7 @@ Every audiointake command that changes something writes a **record**: `transcrib
 1. **A record never holds transcript text**: no sentence, turn, word or model output. It holds numbers, codes, pack and label ids, hashes, file names and paths, and the names of speakers who were recognised or named by the user. The transcript itself is the `(transcript).json` beside the recording ([transcript-json.md](transcript-json.md)).
 2. **It names only who was named.** `speakers` lists each label with its display and seconds of speech, and `name` only for a label a voiceprint named or the user named. Never the list of everyone with a voiceprint, a best guess or a runner-up.
 3. **Every vocabulary is closed.** Statuses, offer kinds, warning, note and error codes come from fixed tables in `src/audiointake/errors.py`, and every message is core's own wording filled from the record's params.
-4. **An offer is acted on with ids only**: `audiointake apply <record id> --lang <code>`, `--choice speakers` or `--choice names`, and `audiointake enroll NAME --from <record id> --label speaker_K`. The record id matches `^r-[0-9]{8}-[0-9a-f]{8}$` and a label `^speaker_[0-7]$`. Every command that takes a record id also takes the recording's path or its `(transcript).json` path, so a follow-up works after the record has expired. An offer belongs to the transcript, not to one record: every follow-up's record (and the transcript JSON it rewrites) carries the offers still open and leaves out the ones it settled, so any record id of the chain, the recording's path and the JSON's path all find them.
+4. **An offer is acted on with ids only**: `audiointake apply <record id> --lang <code>`, `--choice speakers` or `--choice names`, and `audiointake enroll NAME --from <record id> --label speaker_K`. The record id matches `^r-[0-9]{8}-[0-9a-f]{8}$` and a label `^speaker_[0-7]$`. Every command that takes a record id also takes the recording's path or its `(transcript).json` path, so a follow-up works after the record has expired. An offer belongs to the transcript, not to one record: every follow-up's record (and the transcript JSON it rewrites) carries the offers still open and leaves out the ones it settled, so any record id of the chain, the recording's path and the JSON's path all find them. A `names` offer is the one exception: each `transcribe` that finds its work done compares the voiceprints again, so its record has its own `names` offer or none.
 5. **Nothing waits.** A record's exit says how the command went, never that something is waiting.
 
 ## Fields
@@ -34,7 +34,7 @@ Every field is present; one with nothing to say is `null`, `{}` or `[]`.
 | `exit` | this record's exit code (below) |
 | `created` | local time with its offset |
 | `input` | `{path, sha256, size, duration_s, channels, spatial, recorded_at, recorded_at_source}`: `channels` lists each audio stream's channel count; `spatial` is `yes` when a stream has exactly 4 channels or is Apple Positional Audio (which ffmpeg can't decode: when it is the recording's default audio stream, the steps read a copy of another audio stream instead, and the record still describes the recording itself); `recorded_at_source` is `filename` (a name starting `YYYYMMDD HHMMSS`), `metadata` (the container's creation time), `file_date` or `null` |
-| `options` | `{lang, speakers, names, speakers_off, format, voices, voices_dir}`: `voices` is `default` or `custom` |
+| `options` | `{lang, speakers, names, speakers_off, format, voices, voices_dir}`: `voices` is `default` or `custom`. `voices` and `voices_dir` name the transcript's own voiceprint folder, also on the record of a repeat that named another one with `--voices` |
 | `options_digest` | a hash of the options that change what a transcript says (languages, names, speaker labels) |
 | `voices_digest` | a hash of the voiceprint set used: each print's file name, model hash and update date, never its vectors; `""` for none |
 | `outputs` | `[{kind, path, sha256}]`, kind `md`, `json`, `txt`, `vtt`, `srt`, `sidecar` or `notes` |
@@ -44,7 +44,7 @@ Every field is present; one with nothing to say is `null`, `{}` or `[]`.
 | `counts` | `{sentences, words, turns}` |
 | `timing` | `{seconds, rtf}` |
 | `warnings`, `notes` | `[{code, params, message}]` |
-| `offers` | `[{kind, options, apply_flag, params, summary}]`; each option is worded with its own figure: a `language` offer's `params.sizes` gives each pack's download size, a `remember` offer's `params.speech_s` each label's seconds of clear speech |
+| `offers` | `[{kind, options, apply_flag, params, summary, voices?}]`; `voices` (`{voices, voices_dir}`), on a `names` offer only, is the folder whose voiceprints changed: a repeat with `--voices DIR` compares that folder. Each option is worded with its own figure: a `language` offer's `params.sizes` gives each pack's download size, a `remember` offer's `params.speech_s` each label's seconds of clear speech |
 | `error` | `{code, params, message}` or `null` |
 | `log` | the run log's path, or `null` |
 
@@ -60,7 +60,7 @@ Some commands add one field: a `transcribe --plan` record has `plan` (`{routes, 
 |---|---|---|---|
 | `language` | `--lang` | a language pack's code | the recording is in a language a pack reads better and that pack isn't installed: asked for with `--lang`, or detected. `apply --lang CODE` downloads the pack (the person asked) and transcribes again |
 | `speakers` | `--choice speakers` | none | speaker labels were unavailable (the speaker program isn't set up). Once it is, `apply --choice speakers` adds them from the kept transcript, without transcribing again |
-| `names` | `--choice names` | none | the voiceprints changed since the transcript was made. `apply --choice names` matches the voices again and updates the names, without transcribing or telling the speakers apart again; names the user gave stay, and the transcript then records the voiceprints it matched (`voices_digest`), so running it again says `already_done` |
+| `names` | `--choice names` | none | the voiceprints changed since the transcript was made. `apply --choice names` matches the voices again and updates the names, without transcribing or telling the speakers apart again; names the user gave stay, and the transcript then records the voiceprints it matched (`voices_digest`), so running it again says `already_done`. The folder it matched becomes the transcript's own, unless it was emptied. Nothing changes, and the offer stays open, when the matching fails, when that folder is gone, or when the record that named it has expired and the transcript's own folder has nothing new |
 | `remember` | none (`enroll NAME --from <id> --label LABEL`) | label ids | a label nobody has named by voiceprint, or one the user named with `relabel`, has at least 8 s of clear speech. Acted on only after the user names the person and has their agreement |
 
 ## Exit codes
@@ -79,7 +79,7 @@ With several records, the process exits with the highest-priority code among the
 
 ## Error codes
 
-**Usage (exit 2):** `bad_arguments` (an argument audiointake doesn't take), `input_missing` (no such file), `input_not_file` (a folder, pipe or device), `input_not_downloaded` (an iCloud file not downloaded to this Mac), `input_not_readable` (macOS didn't let audiointake read it), `unsupported_input` (no audio stream), `output_not_writable` (the output folder takes no file), `output_exists` (an output is already there and wasn't made from this recording with these settings), `unknown_language` (a `--lang` code audiointake doesn't read), `unknown_record` (no such record, and no transcript to rebuild it from), `no_offer` (the record has no offer of that kind), `not_an_option` (the offer doesn't list that option), `no_transcript_json` (the command needs the `(transcript).json`), `unknown_label` (no such speaker label in the transcript), `name_invalid` (1 to 64 characters, no `/`, no line break or other control character, not starting with `.`), `voice_not_found` (no voiceprint by that name), `voice_exists` (`voices rename` to a name another voiceprint has), `voice_other_model` (a file under that name in the voiceprint folder isn't a voiceprint of this speaker model, so `enroll` won't add to it), `core_required` (the core pack can't be removed), `head_invalid` (the notes file already has a `## Transcript` section).
+**Usage (exit 2):** `bad_arguments` (an argument audiointake doesn't take), `input_missing` (no such file), `input_not_file` (a folder, pipe or device), `input_not_downloaded` (an iCloud file not downloaded to this Mac), `input_not_readable` (macOS didn't let audiointake read it), `unsupported_input` (no audio stream), `output_not_writable` (the output folder takes no file), `output_exists` (an output is already there and wasn't made from this recording with these settings), `unknown_language` (a `--lang` code audiointake doesn't read), `unknown_record` (no such record, and no transcript to rebuild it from), `no_offer` (the record has no open offer of that kind), `not_an_option` (the offer doesn't list that option), `no_transcript_json` (the command needs the `(transcript).json`), `unknown_label` (no such speaker label in the transcript), `name_invalid` (1 to 64 characters, no `/`, no line break or other control character, not starting with `.`), `voice_not_found` (no voiceprint by that name), `voice_exists` (`voices rename` to a name another voiceprint has), `voice_other_model` (a file under that name in the voiceprint folder isn't a voiceprint of this speaker model, so `enroll` won't add to it), `core_required` (the core pack can't be removed), `head_invalid` (the notes file already has a `## Transcript` section).
 
 **Setup (exit 3):** `platform_not_macos`, `platform_not_apple_silicon`, `platform_rosetta`, `macos_too_old`, `not_set_up`, `ffmpeg_missing`, `clt_missing`, `xcode_license`, `swift_too_old`, `speakers_build_failed`, `build_timeout`, `no_room`, `download_failed`, `model_changed`, `pack_broken` (a file of the core pack changed on disk; for any other pack it is a warning and that pack's route is off), `pack_outdated` (the core pack was set up for another version of audiointake, whose pinned models differ; for any other pack it is a warning and that pack's route is off), `model_load_failed` (a model matched its fingerprint but didn't load or convert on this Mac, so its pack wasn't set up).
 
@@ -98,7 +98,7 @@ A warning is something the user should hear about. Relay every one.
 - `pack_outdated`: a non-core pack was set up for another version of audiointake; that pack's route is off until `setup` brings it up to date.
 - `speech_not_transcribed`: at least 30 s, and a quarter, of the speech the speaker step found produced no words.
 - `no_speaker_labels`: the speaker program isn't set up, so the transcript has no labels (with a `speakers` offer).
-- `speakers_failed`: telling speakers apart or naming them failed; the transcript has no labels or numbered labels.
+- `speakers_failed`: telling speakers apart or naming them failed; the transcript has no labels or numbered labels. When `apply --choice names` can't match the voices, the transcript keeps the names it had.
 - `merge_failed`: putting labels on the words failed; the plain transcript stands.
 - `speaker_cap`: 8 labels, the most the speaker step tells apart.
 - `speaker_count_differs`: `--speakers N` and the number of labels found differ.
@@ -113,6 +113,7 @@ A warning is something the user should hear about. Relay every one.
 - `already_done`: this recording was already transcribed with these settings; nothing was redone.
 - `from_transcript`: this recording was already transcribed; the text files that were missing were written from its transcript, and nothing was transcribed again.
 - `voices_changed`: as `already_done`, but the voiceprints changed since (with a `names` offer).
+- `names_unchanged`: `apply --choice names` changed nothing, because the voiceprint folder the offer came from is gone or isn't known any more (`why`); the offer stays open.
 - `no_speech`: no speech found; the transcript is empty but written.
 - `recorded_at_from_file_date`: the date comes from the file's date.
 - `voices_model_mismatch`: voiceprints made with another speaker model were left out.

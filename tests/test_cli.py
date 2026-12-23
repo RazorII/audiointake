@@ -241,6 +241,7 @@ COVERED = {
     "already_done": "test_pipeline::test_resume_already_done_then_voices_changed",
     "from_transcript": "test_pipeline::test_subtitles_for_a_transcript_with_a_name_given_by_hand",
     "voices_changed": "test_pipeline::test_resume_already_done_then_voices_changed",
+    "names_unchanged": "test_pipeline::test_a_folder_gone_before_its_offer_is_applied_changes_nothing",
     "no_speech": "test_pipeline::test_no_speech", "recorded_at_from_file_date": "test_pipeline::test_recorded_at_sources",
     "voices_model_mismatch": "test_pipeline::test_voiceprint_folder_notes",
     "voices_skipped": "test_pipeline::test_voiceprint_folder_notes",

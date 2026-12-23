@@ -123,9 +123,11 @@ def _per_option(kind: str, options: list[str], params: Mapping[str, Any]) -> dic
     return {key: out} if out else {}
 
 
-def add_offer(rec: dict[str, Any], kind: str, options: list[str], *, params: Mapping[str, Any] | None = None) -> None:
+def add_offer(rec: dict[str, Any], kind: str, options: list[str], *, params: Mapping[str, Any] | None = None,
+              voices: Mapping[str, Any] | None = None) -> None:
     """Add an offer, or merge its options into the record's offer of that kind. The first params given for a key
-    stay; per-option values (``PER_OPTION``) are merged option by option."""
+    stay; per-option values (``PER_OPTION``) are merged option by option. ``voices``: the voiceprint folder a
+    ``names`` offer came from, kept on records only (it is a path)."""
     params = dict(params or {})
     params.update(_per_option(kind, [str(x) for x in options], params))
     for o in rec["offers"]:
@@ -141,7 +143,7 @@ def add_offer(rec: dict[str, Any], kind: str, options: list[str], *, params: Map
                     have[k] = v
             return
     rec["offers"].append({"kind": kind, "options": list(options), "apply_flag": errors.OFFER_FLAGS[kind],
-                          "params": params})
+                          "params": params, **({"voices": dict(voices)} if voices else {})})
 
 
 def has_warning(rec: Mapping[str, Any], code: str, **match: Any) -> bool:
@@ -398,6 +400,30 @@ def _transcript_beside(path: Path) -> Path | None:
     return None
 
 
+def _line(record_id: Any) -> Iterator[tuple[str, dict[str, Any] | None]]:
+    """(id, record) of a record and its parents, back to the first that isn't kept any more (its record is None)."""
+    seen: set[str] = set()
+    while isinstance(record_id, str) and is_id(record_id) and record_id not in seen:
+        seen.add(record_id)
+        rec = try_load(record_id)
+        yield record_id, rec
+        record_id = (rec or {}).get("parent")
+
+
+def _left_alone(rec: Mapping[str, Any]) -> Path | None:
+    """The transcript JSON a follow-up that changed nothing left as it was; its own record lists no files. It's the
+    one a parent wrote or, once that record has expired, the one beside the recording, if that comes from a parent."""
+    parents = set()
+    for rid, made in _line(rec.get("parent")):
+        parents.add(rid)
+        if json_output(made) is not None:
+            return json_output(made)
+    path = (rec.get("input") or {}).get("path")
+    beside = _transcript_beside(Path(path)) if parents and path else None
+    doc = outputs.parse_transcript(beside.read_bytes()) if beside is not None else None
+    return beside if any(rid in parents for rid, _ in _line((doc or {}).get("record_id"))) else None
+
+
 def _abs(text: str) -> Path:
     return Path(os.path.abspath(os.path.expanduser(text)))
 
@@ -405,7 +431,8 @@ def _abs(text: str) -> Path:
 def resolve(ref: str, *, need_json: bool = True, command: str = "") -> Ref:
     """Turn a REF into the transcript it names, checked.
 
-    A record id loads that record; a path ending in ``(transcript).json`` is the transcript; any other path is a
+    A record id loads that record (one of a follow-up that changed nothing stands for the transcript it left as it
+    was); a path ending in ``(transcript).json`` is the transcript; any other path is a
     recording, found through the newest record that names it or the transcript beside it. The transcript JSON
     then names the newest record of its chain, which is used when it's still kept. The JSON must be exactly what
     audiointake wrote (its seal, and the hash its record lists): otherwise Stale ``transcript_edited``.
@@ -417,7 +444,7 @@ def resolve(ref: str, *, need_json: bool = True, command: str = "") -> Ref:
     given_audio = False
     if is_id(ref):
         rec = load(ref)
-        json_path = _json_output(rec)
+        json_path = _json_output(rec) or (_left_alone(rec) if need_json and rec.get("status") == "done" else None)
     else:
         p = _abs(ref)
         if p.name.endswith(outputs.SUFFIX + ".json"):
@@ -563,14 +590,18 @@ def open_offers(r: Ref) -> list[dict[str, Any]]:
     """The offers still open on a transcript: those of the record that wrote its JSON (the JSON's own once that
     record has expired), plus those of the later records that wrote no JSON of their own (``_later_children``,
     and the record the REF names when it is one of them). An earlier record of the chain never counts: what it
-    offered may have been acted on since."""
+    offered may have been acted on since.
+
+    A later record the REF names is a repeat that compared the voiceprints: it answers for the ``names`` offer
+    itself, with its own or none."""
     base = r.record.get("offers") if r.record is not None else (r.doc or {}).get("offers")
+    named = (r.named or {}) if _later(r) else {}
+    drop = ("names",) if named else ()
     out: dict[str, Any] = {"offers": []}
-    carry_offers(out, base)
+    carry_offers(out, base, drop=drop)
     for d in _later_children(r):
-        carry_offers(out, d.get("offers"))
-    if _later(r):
-        carry_offers(out, (r.named or {}).get("offers"))
+        carry_offers(out, d.get("offers"), drop=drop)
+    carry_offers(out, named.get("offers"))
     return out["offers"]
 
 
@@ -587,12 +618,5 @@ def carry_offers(rec: dict[str, Any], offers: Any, *, drop: tuple[str, ...] = ()
     for o in offers or []:
         if not isinstance(o, Mapping) or o.get("kind") not in errors.OFFER_FLAGS or o.get("kind") in drop:
             continue
-        add_offer(rec, str(o["kind"]), [str(x) for x in o.get("options") or []], params=o.get("params") or None)
-
-
-def later_options(r: Ref) -> dict[str, Any]:
-    """The options of the newest record a follow-up should read: a later re-run's, else the transcript's."""
-    for src in ((r.named if _later(r) else None), r.record):
-        if src is not None and src.get("options"):
-            return dict(src["options"])
-    return dict((r.doc or {}).get("options") or {})
+        add_offer(rec, str(o["kind"]), [str(x) for x in o.get("options") or []], params=o.get("params") or None,
+                  voices=o.get("voices"))

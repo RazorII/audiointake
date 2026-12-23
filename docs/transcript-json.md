@@ -44,8 +44,8 @@ Records are kept 90 days. After that the transcript JSON alone is enough: `relab
 
 Two things need the record and end with it:
 
-- A `names` offer from a re-run that found the voiceprints changed lives on that re-run's record only (the re-run writes nothing). Once it's gone, running `transcribe` on the recording again makes it again.
-- A custom `--voices` folder is named only in the record. After it expires, `apply` can't tell which folder that was, so it names nobody rather than match against the wrong voiceprints.
+- A `names` offer from a re-run that found the voiceprints changed and wrote nothing lives on that re-run's record only. Once it's gone, running `transcribe` on the recording again makes it again. An offer in this file doesn't say which folder it came from: without the record, `apply --choice names` uses the transcript's own folder if its voiceprints changed, else it changes nothing.
+- A custom `--voices` folder is named only in the record. After it expires, `apply` can't tell which folder that was, so `--lang` and `--choice speakers` name nobody rather than match against the wrong voiceprints, and `--choice names` changes nothing.
 
 `notes --check` compares with the hash in the notes record, so after that record expires it always says the notes changed: the safe answer, since nothing then rewrites them.
 

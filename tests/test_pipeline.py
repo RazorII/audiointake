@@ -1,6 +1,7 @@
 """transcribe, apply and relabel on fakes: the steps, every classic sidecar row, warnings, inputs, resume, plan."""
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import shutil
@@ -764,7 +765,7 @@ def test_apply_refusals(fx, tmp_path, capsys):
     assert code == 2 and obj["error"]["code"] == "not_an_option" and "hu" in obj["error"]["message"]
     code, obj, _ = cli_json(capsys, "apply", first["id"], "--choice", "speakers")
     assert code == 2 and obj["error"]["code"] == "no_offer"
-    assert obj["error"]["message"] == (f"Record {first['id']} has no speakers offer, so there's nothing for "
+    assert obj["error"]["message"] == (f"Record {first['id']} has no open speakers offer, so there's nothing for "
                                        "`--choice speakers` to act on.")
     (tmp_path / "x (transcript).md").write_text("my edits")
     code, obj, _ = cli_json(capsys, "apply", first["id"], "--lang", "hu")
@@ -781,7 +782,7 @@ def test_apply_refusals(fx, tmp_path, capsys):
     for ref in (str(a), first["id"]):                  # acted on: neither the newest nor the first offers it now
         code, obj, _ = cli_json(capsys, "apply", ref, "--lang", "hu")
         assert code == 2 and obj["error"]["code"] == "no_offer"
-        assert obj["error"]["message"].startswith(f"Record {newest} has no language offer")
+        assert obj["error"]["message"].startswith(f"Record {newest} has no open language offer")
 
 
 def test_apply_speakers_adds_labels_without_transcribing_again(monkeypatch, tmp_path, capsys):
@@ -1552,7 +1553,7 @@ def test_a_folder_named_now_is_the_one_compared(fx, tmp_path, capsys):
     voiceprint(prints, A)
     code, recs, _ = run(capsys, a, "--voices", prints, "--format", "md,json,vtt")
     assert code == 0 and codes(recs[0], "notes")[-1] == "voices_changed"
-    assert recs[0]["options"]["voices_dir"] == str(prints)
+    assert (_offered(recs[0]), _own(recs[0])) == (str(prints), "default")
 
 
 # --------------------------------------------------------------------------- what a repeat says
@@ -1591,3 +1592,685 @@ def test_a_transcript_whose_speaker_step_found_nobody_keeps_its_header(fx, tmp_p
     assert b"0 speakers" in before
     md.unlink()
     assert codes(run(capsys, a)[1][0], "notes")[-1] == "from_transcript" and md.read_bytes() == before
+
+
+# --------------------------------------------------------------------------- a repeat with another --voices folder
+BOTH = {"speaker_0": A, "speaker_1": B}
+
+
+def _shown(folder):
+    return set(json.loads((folder / TJ).read_text())["displays"].values())
+
+
+def test_names_taken_from_a_folder_survive_a_plain_repeat(fx, tmp_path, capsys):
+    a = audio(tmp_path / "x.m4a", match=BOTH, ensemble={"hu_route": "no_pack", "hu_share": 0.6})
+    run(capsys, a)
+    prints = tmp_path / "prints"
+    voiceprint(prints, A)
+    rec = run(capsys, a, "--voices", prints)[1][0]
+    assert cli_json(capsys, "apply", rec["id"], "--choice", "names")[0] == 0 and A in _shown(tmp_path)
+    rec = run(capsys, a)[1][0]
+    assert codes(rec, "notes")[-1] == "already_done" and "names" not in {o["kind"] for o in rec["offers"]}
+    assert cli_json(capsys, "apply", rec["id"], "--lang", "hu")[0] == 0 and A in _shown(tmp_path)
+
+
+@pytest.mark.parametrize("expired", [False, True])
+@pytest.mark.parametrize("formats", ["md,json", "md,json,vtt"])
+def test_another_folder_named_once_is_not_the_transcripts_own(fx, tmp_path, capsys, formats, expired):
+    voiceprint(voices_dir(), B)
+    a = audio(tmp_path / "x.m4a", match=BOTH, ensemble={"hu_route": "no_pack", "hu_share": 0.6})
+    run(capsys, a)
+    if expired:
+        expire_all()
+    prints = tmp_path / "prints"
+    voiceprint(prints, A)
+    other = run(capsys, a, "--voices", prints, "--format", formats)[1][0]
+    assert codes(other, "notes")[-1] == "voices_changed"
+    rec = run(capsys, a)[1][0]
+    assert codes(rec, "notes")[-1] == "already_done" and rec["options"]["voices"] == "default"
+    assert cli_json(capsys, "apply", rec["id"], "--lang", "hu")[0] == 0 and B in _shown(tmp_path)
+
+
+@pytest.mark.parametrize("step", ["repeat", "relabel"])
+def test_a_named_folder_stays_the_transcripts_own_when_another_is_named_once(fx, tmp_path, capsys, step):
+    own, other = tmp_path / "own", tmp_path / "other"
+    voiceprint(own, B)
+    voiceprint(other, A)
+    a = audio(tmp_path / "x.m4a", match=BOTH, ensemble={"hu_route": "no_pack", "hu_share": 0.6})
+    run(capsys, a, "--voices", own)
+    rec = run(capsys, a, "--voices", other, "--format", "md,json,vtt")[1][0]
+    assert (_offered(rec), _own(rec)) == (str(other), str(own))
+    if step == "relabel":
+        assert cli_json(capsys, "relabel", rec["id"], "--label", "speaker_0", "--name", "Guest")[0] == 0
+    rec = run(capsys, a)[1][0]
+    assert codes(rec, "notes")[-1] == "already_done" and rec["options"]["voices_dir"] == str(own)
+    assert cli_json(capsys, "apply", rec["id"], "--lang", "hu")[0] == 0 and B in _shown(tmp_path)
+
+
+def test_the_folder_named_last_is_the_one_its_names_offer_uses(fx, tmp_path, capsys):
+    voiceprint(voices_dir(), B)
+    a = audio(tmp_path / "x.m4a", match=BOTH)
+    run(capsys, a)
+    prints = tmp_path / "prints"
+    voiceprint(prints, A)
+    rec = run(capsys, a, "--voices", prints, "--format", "md,json,vtt")[1][0]
+    assert cli_json(capsys, "apply", rec["id"], "--choice", "names")[0] == 0 and A in _shown(tmp_path)
+    text = (tmp_path / TJ).read_text()
+    assert str(prints) not in text and str(voices_dir()) not in text   # a path never leaves the record
+    rec = run(capsys, a)[1][0]                                                     # and it's the transcript's own now
+    assert codes(rec, "notes")[-1] == "already_done" and rec["options"]["voices_dir"] == str(prints)
+
+
+def test_a_voices_folder_without_prints_is_not_called_changed(fx, tmp_path, capsys):
+    prints = tmp_path / "prints"
+    voiceprint(prints, A)
+    a = audio(tmp_path / "x.m4a", match=BOTH)
+    run(capsys, a, "--voices", prints)
+    for p in prints.iterdir():
+        p.unlink()
+    assert codes(run(capsys, a)[1][0], "notes")[-1] == "already_done"
+
+
+def test_a_plain_repeat_of_a_silent_recording_says_so_again(fx, tmp_path, capsys):
+    a = audio(tmp_path / "x.m4a", sentences=0)
+    run(capsys, a)
+    assert codes(run(capsys, a)[1][0], "notes")[-2:] == ["no_speech", "already_done"]
+
+
+def test_a_repeat_without_names_records_no_voiceprints(fx, tmp_path, capsys):
+    prints = tmp_path / "prints"
+    voiceprint(prints, A)
+    a = audio(tmp_path / "x.m4a", match=BOTH)
+    run(capsys, a, "--voices", prints, "--no-names")
+    rec = run(capsys, a, "--no-names")[1][0]
+    assert rec["voices_digest"] == "" and _offered(rec) is None and codes(rec, "notes")[-1] == "already_done"
+
+
+def test_a_transcript_without_speakers_never_offers_names(fx, tmp_path, capsys):
+    a = audio(tmp_path / "x.m4a", fail={"diarize": "empty"})
+    run(capsys, a)
+    voiceprint(voices_dir(), A)
+    _plain(capsys, a, own="default")
+
+
+def test_a_label_named_after_such_a_repeat_keeps_the_transcripts_folder(fx, tmp_path, capsys):
+    voiceprint(voices_dir(), B)
+    a = audio(tmp_path / "x.m4a", match=BOTH)
+    run(capsys, a)
+    prints = tmp_path / "prints"
+    voiceprint(prints, A)
+    rec = run(capsys, a, "--voices", prints, "--format", "md,json,vtt")[1][0]
+    got = cli_json(capsys, "relabel", rec["id"], "--label", "speaker_0", "--name", "Guest")
+    assert got[0] == 0, got
+    assert json.loads((tmp_path / TJ).read_text())["options"]["voices"] == "default"
+    assert codes(run(capsys, a)[1][0], "notes")[-1] == "already_done"
+
+
+def test_a_names_offer_outlives_a_label_named_by_hand(fx, tmp_path, capsys):
+    a = audio(tmp_path / "x.m4a", match=BOTH)
+    run(capsys, a)
+    prints = tmp_path / "prints"
+    voiceprint(prints, A)
+    rec = run(capsys, a, "--voices", prints, "--format", "md,json,vtt")[1][0]
+    child = cli_json(capsys, "relabel", rec["id"], "--label", "speaker_1", "--name", "Guest")[1]["record"]
+    assert (_offered(child), _own(child)) == (str(prints), "default")
+    assert cli_json(capsys, "apply", child["id"], "--choice", "names")[0] == 0
+    assert _shown(tmp_path) == {A, "Guest"}
+
+
+def test_an_older_versions_repeat_doesnt_lend_its_folder(fx, tmp_path, capsys):
+    a = audio(tmp_path / "x.m4a", match=BOTH)
+    run(capsys, a)
+    expire_all()
+    prints = tmp_path / "prints"
+    voiceprint(prints, A)
+    rec = run(capsys, a, "--voices", prints)[1][0]
+    p = record.records_dir() / f"{rec['id']}.json"
+    old = json.loads(p.read_text())
+    old["options"].update(voices="custom", voices_dir=str(prints))                 # as 0.1.6 wrote it
+    for o in old["offers"]:
+        o.pop("voices", None)
+    p.write_text(json.dumps(old))
+    rec = run(capsys, a)[1][0]
+    assert codes(rec, "notes")[-1] == "already_done" and rec["options"]["voices"] == "default"
+
+
+def test_a_copy_of_the_folder_doesnt_replace_it(fx, tmp_path, capsys):
+    own, copy = tmp_path / "own", tmp_path / "copy"
+    voiceprint(own, A)
+    shutil.copytree(own, copy)
+    a = audio(tmp_path / "x.m4a", match=BOTH)
+    run(capsys, a, "--voices", own)
+    rec = run(capsys, a, "--voices", copy, "--format", "md,json,vtt")[1][0]
+    assert codes(rec, "notes")[-1] == "from_transcript" and _own(rec) == str(own)
+
+
+def test_a_full_run_after_all_keeps_this_commands_own_settings(fx, tmp_path, capsys):
+    prints = tmp_path / "prints"
+    voiceprint(prints, A)
+    a = audio(tmp_path / "x.m4a", match=BOTH)
+    first = run(capsys, a, "--voices", prints)[1][0]
+    p = record.records_dir() / f"{first['id']}.json"
+    old = json.loads(p.read_text())
+    for o in old["outputs"]:
+        o["sha256"] = "0" * 64 if o["kind"] == "json" else o["sha256"]             # not the JSON its record lists
+    p.write_text(json.dumps(old))
+    rec = run(capsys, a, "--format", "vtt")[1][0]
+    assert "from_transcript" not in codes(rec, "notes")
+    assert _own(rec) == "default" and rec["voices_digest"] == ""
+
+
+@pytest.mark.parametrize("expired", [False, True])
+def test_a_moved_voices_folder_is_taken_up_once_it_is_named(fx, tmp_path, capsys, expired):
+    prints, moved = tmp_path / "prints", tmp_path / "moved"
+    voiceprint(prints, A)
+    a = audio(tmp_path / "x.m4a", match=BOTH)
+    run(capsys, a, "--voices", prints)
+    if expired:
+        expire_all()
+    prints.rename(moved)
+    rec = run(capsys, a, "--voices", moved, "--format", "md,json,vtt")[1][0]
+    assert codes(rec, "notes")[-1] != "voices_changed" and _own(rec) == str(moved)
+    rec = run(capsys, a)[1][0]
+    assert codes(rec, "notes")[-1] == "already_done" and rec["options"]["voices_dir"] == str(moved)
+
+
+# --------------------------------------------------------------------------- chains of repeats and follow-ups
+HU_LATER = {"hu_route": "no_pack", "hu_share": 0.6}
+
+
+def _offered(rec):
+    """The folder of a record's names offer: its path, "default" for the default one; None without an offer."""
+    for o in rec["offers"]:
+        if o["kind"] == "names":
+            return o["voices"]["voices_dir"] if o["voices"]["voices"] == "custom" else "default"
+    return None
+
+
+def _own(rec):
+    return rec["options"]["voices_dir"] if rec["options"]["voices"] == "custom" else "default"
+
+
+def _plain(capsys, a, *args, own, note="already_done", offered=None):
+    """A repeat that names no folder: what it says, what it offers and whose folder it gives as the transcript's."""
+    rec = run(capsys, a, *args)[1][0]
+    assert (codes(rec, "notes")[-1], _offered(rec), _own(rec)) == (note, offered, str(own))
+    return rec
+
+
+def _names(capsys, ref):
+    code, obj, _ = cli_json(capsys, "apply", str(ref), "--choice", "names")
+    return "no_offer" if code == 2 and obj["error"]["code"] == "no_offer" else obj["records"][0]
+
+
+def _no_folder_named(folder, *prints):
+    """No voiceprint folder's path in any file beside the recording, and the JSON's offers have their four keys."""
+    files = [p for p in folder.iterdir() if p.is_file() and "(transcript)" in p.name]
+    assert len(files) >= 2
+    for p in files:
+        assert not [d for d in prints if str(d) in p.read_text(encoding="utf-8")], p.name
+    for o in json.loads((folder / TJ).read_text())["offers"]:
+        assert list(o) == ["kind", "options", "apply_flag", "params"]
+
+
+def _folders(tmp_path, own):
+    """(the transcript's own folder or None for the default one, another one Y that holds ``A``'s voiceprint)."""
+    y = tmp_path / "prints-y"
+    voiceprint(y, A)
+    if own is None:
+        return None, y
+    x = tmp_path / "prints-x"
+    voiceprint(x, B)
+    return x, y
+
+
+@pytest.mark.parametrize("relabel", [None, "id-first", "json-first", "id-last"])
+def test_each_records_names_offer_is_the_one_it_made(fx, tmp_path, capsys, relabel):
+    _x, y = _folders(tmp_path, None)
+    a = audio(tmp_path / "x.m4a", match=BOTH)
+    run(capsys, a)
+    vtt = run(capsys, a, "--voices", y, "--format", "md,json,vtt")[1][0]
+    assert codes(vtt, "notes")[-2:] == ["from_transcript", "voices_changed"]
+    assert (_offered(vtt), _own(vtt)) == (str(y), "default")
+    label = ("--label", "speaker_1", "--name", "Guest")
+    if relabel in ("id-first", "json-first"):
+        ref = vtt["id"] if relabel == "id-first" else tmp_path / TJ
+        child = cli_json(capsys, "relabel", ref, *label)[1]["record"]
+        assert (_offered(child), _own(child)) == (str(y), "default")
+    plain = _plain(capsys, a, own="default")
+    assert _names(capsys, plain["id"]) == "no_offer" and _names(capsys, a) == "no_offer"
+    if relabel == "id-last":
+        child = cli_json(capsys, "relabel", vtt["id"], *label)[1]["record"]
+        assert (_offered(child), _own(child)) == (str(y), "default")
+    _no_folder_named(tmp_path, y)
+    done = _names(capsys, vtt["id"])
+    assert (done["exit"], _offered(done), _own(done)) == (0, None, str(y))
+    assert _shown(tmp_path) == {A, "Guest" if relabel else "Speaker 2"}
+    _no_folder_named(tmp_path, y)
+    _plain(capsys, a, own=y)
+
+
+@pytest.mark.parametrize("formats", ["md,json", "md,json,vtt"])
+def test_the_transcripts_own_folder_outlasts_a_chain(fx, tmp_path, capsys, formats):
+    x, y = _folders(tmp_path, "x")
+    a = audio(tmp_path / "x.m4a", match=BOTH)
+    run(capsys, a, "--voices", x)
+    other = run(capsys, a, "--voices", y, "--format", formats)[1][0]
+    assert (codes(other, "notes")[-1], _offered(other), _own(other)) == ("voices_changed", str(y), str(x))
+    _plain(capsys, a, own=x)
+    child = cli_json(capsys, "relabel", other["id"], "--label", "speaker_0", "--name", "Guest")[1]["record"]
+    assert (_offered(child), _own(child)) == (str(y), str(x))
+    rec = _plain(capsys, a, own=x)
+    child = cli_json(capsys, "relabel", rec["id"], "--label", "speaker_0", "--name", "Guest two")[1]["record"]
+    assert (_offered(child), _own(child)) == (None, str(x))                        # the plain repeat has none to carry
+    assert _shown(tmp_path) == {"Guest two", B}
+    _plain(capsys, a, own=x)
+    _no_folder_named(tmp_path, x, y)
+
+
+@pytest.mark.parametrize("formats", ["md,json", "md,json,vtt"])
+def test_a_folder_gone_before_its_offer_is_applied_changes_nothing(fx, tmp_path, capsys, formats):
+    x, y = _folders(tmp_path, "x")
+    a = audio(tmp_path / "x.m4a", match=BOTH)
+    run(capsys, a, "--voices", x)
+    rec = run(capsys, a, "--voices", y, "--format", formats)[1][0]
+    aside = y.rename(tmp_path / "aside")
+    before = (tmp_path / TJ).read_bytes()
+    done = _names(capsys, rec["id"])
+    assert (done["exit"], done["choice"], done["outputs"], _offered(done)) == (0, "names", [], str(y))
+    assert (tmp_path / TJ).read_bytes() == before and B in _shown(tmp_path)
+    assert [n["params"] for n in done["notes"] if n["code"] == "names_unchanged"] == [
+        {"file": "x.m4a", "why": "isn't there any more"}]
+    _plain(capsys, a, own=x)
+    aside.rename(y)
+    done = _names(capsys, rec["id"])
+    assert _own(done) == str(y) and A in _shown(tmp_path)
+
+
+@pytest.mark.parametrize("fail", [{"diar_wav": 1}, {"match": "exit"}, {"match": "garbage"}, {"match": "nofile"}])
+@pytest.mark.parametrize("own", [None, "x"])
+def test_a_match_that_fails_keeps_the_names_and_the_offer(fx, tmp_path, capsys, monkeypatch, own, fail):
+    x, y = _folders(tmp_path, own)
+    voiceprint(voices_dir(), B)
+    a = audio(tmp_path / "x.m4a", match=BOTH)
+    run(capsys, a, *(("--voices", x) if x else ()))
+    rec = run(capsys, a, "--voices", y)[1][0]
+    before, real = (tmp_path / TJ).read_bytes(), pipeline._read_again
+    bad = audio(tmp_path / "bad.m4a", match=BOTH, fail=fail)
+    monkeypatch.setattr(pipeline, "_read_again", lambda *args: real(*args) and bad)
+    done = _names(capsys, rec["id"])
+    assert (done["exit"], done["outputs"], _offered(done), _own(done)) == (0, [], str(y), str(x or "default"))
+    step = "audio conversion" if "diar_wav" in fail else "speaker ID"
+    assert [(w["code"], w["params"]["step"], w["params"]["fallback"]) for w in done["warnings"]] == [
+        ("speakers_failed", step, "the same names as before")]
+    assert (tmp_path / TJ).read_bytes() == before
+    monkeypatch.setattr(pipeline, "_read_again", real)
+    done = _names(capsys, rec["id"])                                               # the same offer works again
+    assert _own(done) == str(y) and A in _shown(tmp_path)
+
+
+def test_a_missing_speaker_model_keeps_the_names(fx, tmp_path, capsys, monkeypatch):
+    _x, y = _folders(tmp_path, None)
+    voiceprint(voices_dir(), B)
+    a = audio(tmp_path / "x.m4a", match=BOTH)
+    run(capsys, a)
+    rec = run(capsys, a, "--voices", y)[1][0]
+    before, real = (tmp_path / TJ).read_bytes(), pipeline.setup_api
+    def without(**kw):
+        rt, probs = real().resolve(**kw)
+        return dataclasses.replace(rt, models={k: v for k, v in rt.models.items() if k != "campplus"}), probs
+    monkeypatch.setattr(pipeline, "setup_api", lambda: SimpleNamespace(**{**vars(real()), "resolve": without}))
+    done = _names(capsys, rec["id"])
+    assert (done["exit"], done["outputs"], _offered(done)) == (0, [], str(y))
+    assert codes(done, "warnings") == ["speakers_failed"] and (tmp_path / TJ).read_bytes() == before
+
+
+def test_a_names_offer_never_matches_another_offers_folder(fx, tmp_path, capsys):
+    _x, y = _folders(tmp_path, None)
+    z = tmp_path / "prints-z"
+    voiceprint(z, "Cara Moss")
+    voiceprint(voices_dir(), B)
+    a = audio(tmp_path / "x.m4a", match=BOTH)
+    run(capsys, a)
+    first = run(capsys, a, "--voices", y)[1][0]
+    second = run(capsys, a, "--voices", z, "--format", "md,json,vtt")[1][0]        # rewrites the JSON with its own offer
+    before = (tmp_path / TJ).read_bytes()
+    code, obj, _ = cli_json(capsys, "apply", first["id"], "--choice", "names")
+    assert code == 2 and obj["error"]["code"] == "no_offer" and (tmp_path / TJ).read_bytes() == before
+    assert obj["error"]["message"].startswith(f"Record {first['id']} has no open names offer")
+    assert _own(_names(capsys, second["id"])) == str(z)
+
+
+def _expire():
+    for p in record.records_dir().glob("r-*.json"):
+        p.unlink()
+
+
+def _printed(rec, kind):
+    """The record id in the command an offer's own sentence tells the reader to run."""
+    summary = " ".join(next(o["summary"] for o in rec["offers"] if o["kind"] == kind))
+    return summary.split("audiointake apply ")[1].split()[0]
+
+
+@pytest.mark.parametrize("expired", [False, True])
+@pytest.mark.parametrize("why", ["match-failed", "folder-gone", "no-speaker-program"])
+def test_a_follow_up_that_changed_nothing_prints_a_command_that_works(monkeypatch, tmp_path, capsys, why, expired):
+    fs = use_fakes(monkeypatch, tmp_path, fluidaudio=why != "no-speaker-program")
+    voiceprint(voices_dir(), B)
+    y = tmp_path / "prints-y"
+    voiceprint(y, A)
+    a = audio(tmp_path / "x.m4a", match=BOTH)
+    first = run(capsys, a)[1][0]
+    kind, real = "speakers" if why == "no-speaker-program" else "names", pipeline._read_again
+    ref = first["id"] if kind == "speakers" else run(capsys, a, "--voices", y)[1][0]["id"]
+    if why == "match-failed":
+        bad = audio(tmp_path / "bad.m4a", match=BOTH, fail={"match": "exit"})
+        monkeypatch.setattr(pipeline, "_read_again", lambda *args: real(*args) and bad)
+    elif why == "folder-gone":
+        y.rename(tmp_path / "aside")
+    before = (tmp_path / TJ).read_bytes()
+    done = cli_json(capsys, "apply", ref, "--choice", kind)[1]["records"][0]
+    assert (done["exit"], done["outputs"]) == (0, []) and (tmp_path / TJ).read_bytes() == before
+    if expired:                                                        # every record of the chain but this last one
+        kept = {p: p.read_bytes() for p in record.records_dir().glob(f"{done['id']}.json")}
+        _expire()
+        for p, data in kept.items():
+            p.write_bytes(data)
+    monkeypatch.setattr(pipeline, "_read_again", real)
+    fs.fluidaudio = True
+    if why == "folder-gone":
+        (tmp_path / "aside").rename(y)
+    assert _printed(done, kind) == done["id"]
+    again = cli_json(capsys, "apply", done["id"], "--choice", kind)[1]["records"][0]
+    assert again["exit"] == 0 and again["outputs"] and (tmp_path / TJ).read_bytes() != before
+    assert (B if kind == "speakers" else A) in _shown(tmp_path)
+
+
+def test_an_offer_without_a_folder_isnt_said_to_be_gone(fx, tmp_path, capsys):
+    x, y = _folders(tmp_path, "x")
+    a = audio(tmp_path / "x.m4a", match=BOTH)
+    run(capsys, a, "--voices", x)
+    rec = run(capsys, a, "--voices", y)[1][0]
+    p = record.records_dir() / f"{rec['id']}.json"
+    old = json.loads(p.read_text())
+    for o in old["offers"]:
+        o.pop("voices", None)                                                      # 0.1.6 didn't write it
+    p.write_text(json.dumps(old))
+    shutil.rmtree(x)                                                   # the transcript's own folder, not the offer's
+    done = _names(capsys, rec["id"])
+    assert [n["params"]["why"] for n in done["notes"] if n["code"] == "names_unchanged"] == ["isn't known any more"]
+
+
+def test_a_name_can_be_given_with_the_id_of_a_follow_up_that_changed_nothing(fx, tmp_path, capsys):
+    _x, y = _folders(tmp_path, None)
+    a = audio(tmp_path / "x.m4a", match=BOTH)
+    run(capsys, a)
+    rec = run(capsys, a, "--voices", y)[1][0]
+    y.rename(tmp_path / "aside")
+    done = _names(capsys, rec["id"])
+    code, obj, _ = cli_json(capsys, "relabel", done["id"], "--label", "speaker_1", "--name", "Guest")
+    assert code == 0 and "Guest" in _shown(tmp_path)
+    assert _names(capsys, obj["record"]["id"])["notes"][-1]["code"] == "names_unchanged"      # Y is still on offer
+
+
+def test_follow_ups_find_their_transcript_through_each_other(fx, tmp_path, capsys):
+    _x, y = _folders(tmp_path, None)
+    a = audio(tmp_path / "x.m4a", match=BOTH)
+    first = run(capsys, a)[1][0]
+    rec = run(capsys, a, "--voices", y)[1][0]
+    aside = y.rename(tmp_path / "aside")
+    one = _names(capsys, rec["id"])
+    for r in (first, rec):
+        (record.records_dir() / f"{r['id']}.json").unlink()
+    two = _names(capsys, one["id"])
+    assert two["parent"] == one["id"] and two["notes"][-1]["code"] == "names_unchanged"
+    child = cli_json(capsys, "relabel", two["id"], "--label", "speaker_1", "--name", "Guest")[1]["record"]
+    assert child["exit"] == 0 and "Guest" in _shown(tmp_path)
+    aside.rename(y)
+    assert _names(capsys, one["id"])["exit"] == 0 and _shown(tmp_path) == {A, "Guest"}
+
+
+def test_a_follow_up_that_failed_stands_for_no_transcript(fx, tmp_path, capsys):
+    _x, y = _folders(tmp_path, None)
+    a = audio(tmp_path / "x.m4a", match=BOTH)
+    run(capsys, a)
+    rec = run(capsys, a, "--voices", y)[1][0]
+    (tmp_path / "x (transcript).md").write_text("my edits")
+    failed = _names(capsys, rec["id"])
+    assert failed["status"] != "done" and failed["error"]["code"] == "output_changed"
+    code, obj, _ = cli_json(capsys, "apply", failed["id"], "--choice", "names")
+    assert code == 2 and obj["error"]["code"] == "no_transcript_json"
+
+
+@pytest.mark.parametrize("elsewhere", [False, True])
+def test_an_expired_transcripts_follow_up_never_takes_another_transcript(fx, tmp_path, capsys, elsewhere):
+    _x, y = _folders(tmp_path, None)
+    a, out = audio(tmp_path / "x.m4a", match=BOTH), tmp_path / "out"
+    out.mkdir()
+    first = run(capsys, a, "--outdir", out)[1][0]
+    rec = run(capsys, a, "--outdir", out, "--voices", y)[1][0]
+    aside = y.rename(tmp_path / "aside")
+    done = _names(capsys, rec["id"])
+    assert done["parent"] == first["id"]
+    aside.rename(y)
+    if elsewhere:                                                      # the same recording, transcribed again beside it
+        run(capsys, a, "--overwrite")
+        before = (tmp_path / TJ).read_bytes()
+    for r in (first, rec):
+        (record.records_dir() / f"{r['id']}.json").unlink()
+    code, obj, _ = cli_json(capsys, "apply", done["id"], "--choice", "names")
+    assert code == 2 and obj["error"]["code"] == "no_transcript_json"
+    assert not elsewhere or (tmp_path / TJ).read_bytes() == before
+
+
+def test_a_folder_that_goes_while_its_voices_are_matched_keeps_the_names(fx, tmp_path, capsys, monkeypatch):
+    _x, y = _folders(tmp_path, None)
+    voiceprint(voices_dir(), B)
+    a = audio(tmp_path / "x.m4a", match=BOTH)
+    run(capsys, a)
+    rec = run(capsys, a, "--voices", y)[1][0]
+    before = (tmp_path / TJ).read_bytes()
+    monkeypatch.setattr(pipeline, "_match", lambda *args: shutil.rmtree(y) or {})   # the matcher found no voiceprint
+    done = _names(capsys, rec["id"])
+    assert (done["exit"], done["outputs"], _offered(done), _own(done)) == (0, [], str(y), "default")
+    assert codes(done, "warnings") == ["speakers_failed"] and (tmp_path / TJ).read_bytes() == before
+
+
+@pytest.mark.parametrize("own", [None, "x"])
+def test_an_emptied_folder_takes_the_names_but_not_the_place(fx, tmp_path, capsys, own):
+    x, y = _folders(tmp_path, own)
+    voiceprint(voices_dir(), B)
+    a = audio(tmp_path / "x.m4a", match=BOTH)
+    run(capsys, a, *(("--voices", x) if x else ()))
+    assert B in _shown(tmp_path)
+    rec = run(capsys, a, "--voices", y)[1][0]
+    for p in y.iterdir():
+        p.unlink()
+    done = _names(capsys, rec["id"])
+    assert (done["exit"], done["voices_digest"], _own(done)) == (0, "", str(x or "default"))
+    assert _shown(tmp_path) == {"Speaker 1", "Speaker 2"}
+    rec = _plain(capsys, a, own=x or "default", note="voices_changed", offered=str(x or "default"))
+    _names(capsys, rec["id"])
+    assert B in _shown(tmp_path)
+    _plain(capsys, a, own=x or "default")
+    _no_folder_named(tmp_path, y, *([x] if x else []))
+
+
+@pytest.mark.parametrize("formats", ["md,json", "md,json,vtt"])
+def test_a_moved_folder_named_again_goes_on_naming(fx, tmp_path, capsys, formats):
+    x, _y = _folders(tmp_path, "x")
+    a = audio(tmp_path / "x.m4a", match=BOTH, ensemble=HU_LATER)
+    run(capsys, a, "--voices", x)
+    moved = x.rename(tmp_path / "moved")
+    rec = run(capsys, a, "--voices", moved, "--format", formats)[1][0]
+    assert "voices_changed" not in codes(rec, "notes") and _own(rec) == str(moved)
+    rec = _plain(capsys, a, own=moved)
+    done = cli_json(capsys, "apply", rec["id"], "--lang", "hu")[1]["records"][0]
+    assert _own(done) == str(moved) and B in _shown(tmp_path)
+
+
+def test_an_emptied_default_folder_still_takes_the_names(fx, tmp_path, capsys):
+    voiceprint(voices_dir(), B)
+    a = audio(tmp_path / "x.m4a", match=BOTH)
+    run(capsys, a)
+    shutil.rmtree(voices_dir())
+    rec = _plain(capsys, a, own="default", note="voices_changed", offered="default")
+    assert _names(capsys, rec["id"])["outputs"] and _shown(tmp_path) == {"Speaker 1", "Speaker 2"}
+    _plain(capsys, a, own="default")
+
+
+@pytest.mark.parametrize("prints", ["none", "another model's"])
+def test_a_folder_without_a_usable_print_is_never_offered(fx, tmp_path, capsys, prints):
+    voiceprint(voices_dir(), B)
+    a = audio(tmp_path / "x.m4a", match=BOTH)
+    run(capsys, a)
+    y = tmp_path / "prints-y"
+    y.mkdir()
+    if prints != "none":
+        voiceprint(y, A, model_sha256="0" * 64)
+    for formats in ("md,json", "md,json,vtt"):
+        rec = run(capsys, a, "--voices", y, "--format", formats)[1][0]
+        assert "voices_changed" not in codes(rec, "notes") and _offered(rec) is None and _own(rec) == "default"
+
+
+def test_the_default_folder_never_counts_as_moved(fx, tmp_path, capsys):
+    voiceprint(voices_dir(), B)
+    a = audio(tmp_path / "x.m4a", match=BOTH)
+    run(capsys, a)
+    copy = tmp_path / "copy"
+    shutil.copytree(voices_dir(), copy)
+    for p in voices_dir().iterdir():
+        p.unlink()
+    assert _own(run(capsys, a, "--voices", copy, "--format", "md,json,vtt")[1][0]) == "default"
+    _plain(capsys, a, own="default", note="voices_changed", offered="default")
+
+
+def test_two_empty_folders_are_not_one_that_moved(fx, tmp_path, capsys):
+    x, z = tmp_path / "prints-x", tmp_path / "prints-z"
+    x.mkdir()
+    z.mkdir()
+    a = audio(tmp_path / "x.m4a", match=BOTH)
+    run(capsys, a, "--voices", x)
+    assert _own(run(capsys, a, "--voices", z, "--format", "md,json,vtt")[1][0]) == str(x)
+    voiceprint(x, B)
+    _plain(capsys, a, own=x, note="voices_changed", offered=str(x))
+
+
+@pytest.mark.parametrize("own", [None, "x"])
+def test_a_names_offer_whose_folder_expired_changes_nothing(fx, tmp_path, capsys, own):
+    x, y = _folders(tmp_path, own)
+    a = audio(tmp_path / "x.m4a", match=BOTH)
+    run(capsys, a, *(("--voices", x) if x else ()))
+    run(capsys, a, "--voices", y, "--format", "md,json,vtt")
+    expire_all()
+    before = (tmp_path / TJ).read_bytes()
+    done = _names(capsys, tmp_path / TJ)
+    assert (done["exit"], done["outputs"]) == (0, [])
+    assert sorted(kinds(done)) == sorted(o["kind"] for o in json.loads(before)["offers"])     # they all stay open
+    assert "voices" not in next(o for o in done["offers"] if o["kind"] == "names")
+    assert (tmp_path / TJ).read_bytes() == before
+    if x is None:                                                                  # the default folder is still known
+        voiceprint(voices_dir(), C)
+        done = _names(capsys, tmp_path / TJ)
+        assert _own(done) == "default" and done["voices_digest"] == voices.digest(voices_dir())
+        _plain(capsys, a, own="default")
+
+
+def test_an_older_versions_names_offer_uses_the_transcripts_own_folder(fx, tmp_path, capsys):
+    x, _y = _folders(tmp_path, "x")
+    a = audio(tmp_path / "x.m4a", match=BOTH)
+    run(capsys, a, "--voices", x)
+    voiceprint(x, A)
+    rec = run(capsys, a)[1][0]
+    p = record.records_dir() / f"{rec['id']}.json"
+    old = json.loads(p.read_text())
+    for o in old["offers"]:
+        o.pop("voices", None)                                                      # 0.1.6 didn't write it
+    p.write_text(json.dumps(old))
+    done = _names(capsys, rec["id"])
+    assert _own(done) == str(x) and _shown(tmp_path) == {A, B}
+
+
+@pytest.mark.parametrize("own", [None, "x"])
+def test_another_language_names_from_the_folder_on_offer(fx, tmp_path, capsys, own):
+    x, y = _folders(tmp_path, own)
+    a = audio(tmp_path / "x.m4a", match=BOTH, ensemble=HU_LATER)
+    run(capsys, a, *(("--voices", x) if x else ()))
+    rec = run(capsys, a, "--voices", y)[1][0]
+    done = cli_json(capsys, "apply", rec["id"], "--lang", "hu")[1]["records"][0]   # 0.1.6 named from it too
+    assert (done["exit"], _own(done)) == (0, str(y)) and A in _shown(tmp_path)
+    _plain(capsys, a, "--lang", "hu", own=y)
+    _no_folder_named(tmp_path, y)
+
+
+@pytest.mark.parametrize("gone", [None, "deleted", "emptied"])
+@pytest.mark.parametrize("ref", ["plain", "other"])
+def test_another_language_keeps_the_own_folder_without_an_offer_to_use(fx, tmp_path, capsys, ref, gone):
+    x, y = _folders(tmp_path, "x")
+    a = audio(tmp_path / "x.m4a", match=BOTH, ensemble=HU_LATER)
+    run(capsys, a, "--voices", x)
+    rec = run(capsys, a, "--voices", y, "--format", "md,json,vtt")[1][0]
+    plain = _plain(capsys, a, own=x)
+    if gone:
+        shutil.rmtree(y)
+        if gone == "emptied":
+            y.mkdir()
+    expect = (y, A) if ref == "other" and gone is None else (x, B)
+    done = cli_json(capsys, "apply", (plain if ref == "plain" else rec)["id"], "--lang", "hu")[1]["records"][0]
+    assert (done["exit"], _own(done)) == (0, str(expect[0])) and expect[1] in _shown(tmp_path)
+    _plain(capsys, a, "--lang", "hu", own=expect[0])
+
+
+def test_added_files_settle_the_names_offer_in_the_json_too(fx, tmp_path, capsys):
+    x, y = _folders(tmp_path, "x")
+    a = audio(tmp_path / "x.m4a", match=BOTH)
+    run(capsys, a, "--voices", x)
+
+    def in_json():
+        return "names" in {o["kind"] for o in json.loads((tmp_path / TJ).read_text())["offers"]}
+
+    first = run(capsys, a, "--voices", y, "--format", "md,json,vtt")[1][0]
+    assert _offered(first) == str(y) and in_json()
+    rec = run(capsys, a, "--format", "md,json,srt")[1][0]
+    assert codes(rec, "notes")[-1] == "from_transcript" and _offered(rec) is None and not in_json()
+    assert _names(capsys, first["id"]) == "no_offer"                               # the JSON has moved on
+    rec = run(capsys, a, "--voices", y, "--format", "md,json,txt")[1][0]
+    assert _offered(rec) == str(y) and in_json()
+    _no_folder_named(tmp_path, x, y)
+
+
+def test_the_folder_named_last_wins_on_every_path(fx, tmp_path, capsys):
+    x, y = _folders(tmp_path, "x")
+    z = tmp_path / "prints-z"
+    voiceprint(z, C)
+    a = audio(tmp_path / "x.m4a", match={"speaker_0": A, "speaker_1": C})
+    run(capsys, a, "--voices", x)
+    first = run(capsys, a, "--voices", y, "--format", "md,json,vtt")[1][0]
+    second = run(capsys, a, "--voices", z)[1][0]
+    kept = {str(first["id"]): y, str(second["id"]): z, str(a): z, str(tmp_path / TJ): z}
+    for ref, folder in kept.items():
+        offers = record.open_offers(record.resolve(ref))
+        assert [o["voices"]["voices_dir"] for o in offers if o["kind"] == "names"] == [str(folder)]
+    assert _own(_names(capsys, a)) == str(z) and C in _shown(tmp_path)
+
+
+def test_a_notes_file_carries_the_offers_folder(fx, tmp_path, capsys):
+    x, y = _folders(tmp_path, "x")
+    a = audio(tmp_path / "x.m4a", match=BOTH)
+    run(capsys, a, "--voices", x)
+    rec = run(capsys, a, "--voices", y)[1][0]
+    into = tmp_path / "notes.md"
+    into.write_text("- they talked\n", encoding="utf-8")
+    note = cli_json(capsys, "notes", rec["id"], "--into", into)[1]["record"]
+    assert _offered(note) == str(y) and str(y) not in into.read_text(encoding="utf-8")
+    record.record_path(rec["id"]).unlink()                                         # only the notes record has it now
+    assert _own(_names(capsys, a)) == str(y) and A in _shown(tmp_path)
+
+
+def test_a_repeat_that_fails_still_names_the_own_folder(fx, tmp_path, capsys):
+    x, y = _folders(tmp_path, "x")
+    a = audio(tmp_path / "x.m4a", match=BOTH)
+    run(capsys, a, "--voices", x)
+    (tmp_path / "x (transcript).md").write_text("mine now", encoding="utf-8")
+    code, recs, _ = run(capsys, a, "--voices", y)
+    assert code == 2 and recs[0]["error"]["code"] == "output_exists" and _own(recs[0]) == str(x)

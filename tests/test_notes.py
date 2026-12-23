@@ -170,3 +170,12 @@ def test_a_signal_while_the_notes_are_written_waits_for_their_record(made, capsy
     code, obj, _ = cli_json(capsys, "notes", rec["id"], "--check", n)
     assert code == 0 and obj["unchanged"] is True
 
+
+def test_check_with_the_notes_own_record_is_about_the_notes_only(made, tmp_path, capsys):
+    a, _rec, n = made
+    own = cli_json(capsys, "notes", str(a), "--into", n)[1]
+    rid = (own.get("record") or own["records"][0])["id"]
+    transcript = tmp_path / "Team sync (transcript).json"
+    transcript.write_bytes(transcript.read_bytes() + b" ")             # the transcript was edited, the notes weren't
+    code, obj, _ = cli_json(capsys, "notes", rid, "--check", n)
+    assert code == 0, obj

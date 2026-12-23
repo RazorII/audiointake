@@ -445,7 +445,7 @@ def _one(path: Path, stem: str, i: int, n: int, o: Options, rt: Runtime, vdigest
         for code, count in vnotes:
             record.add(rec, problem(code, count=count))
         if o.replace is None and not o.overwrite:
-            if _resume(path, stem, outdir, sha, o, rec, vdigest):
+            if _resume(path, stem, outdir, sha, o, rec):
                 return rec
             for name in outputs.names(stem, o.formats):
                 if os.path.lexists(outdir / name):
@@ -536,25 +536,26 @@ def _kept(stem: str, outdir: Path, sha: str, o: Options, rec: Mapping[str, Any])
     return (jp, doc) if as_it_is or doc.get("options_digest") == rec["options_digest"] else None
 
 
-def _resume(path: Path, stem: str, outdir: Path, sha: str, o: Options, rec: dict[str, Any], vdigest: str) -> bool:
+def _resume(path: Path, stem: str, outdir: Path, sha: str, o: Options, rec: dict[str, Any]) -> bool:
     """Whether an earlier transcript answers this request, with nothing transcribed again; its record is saved then.
 
     ``already_done`` when every requested file is there as audiointake wrote it. The ones that aren't there are
     written from the transcript JSON (``from_transcript``), beside the ones that are: a ``.md`` edited by hand stays
     as it is. With nothing to add, a requested file that changed since is ``output_exists``, and one audiointake
     didn't write always is. Either way ``voices_changed`` when the voiceprints changed: the ones in the folder this
-    command names, else in the folder the transcript was made with."""
+    command names, else in the transcript's own. That folder goes with the ``names`` offer; the record's options keep
+    naming the transcript's own, which only ``apply`` changes."""
     kept = _kept(stem, outdir, sha, o, rec)
     if kept is None:
         return False
     jp, doc = kept
     before = _made_with(jp, doc)
-    if o.voices is None and before.get("voices") == "custom":
-        rec["options"].update(voices="custom", voices_dir=before.get("voices_dir"))
-        known = Path(before["voices_dir"]) if before.get("voices_dir") else None
-        # a folder that is gone, or that only an expired record knew, can't be compared: nothing is said then
-        vdigest = voices.digest(known) if known and known.is_dir() else str(doc.get("voices_digest") or "")
-        rec["voices_digest"] = vdigest
+    own, asked = _folder(before), _folder(rec["options"])
+    folder = own if o.voices is None else asked
+    last = str(doc.get("voices_digest") or "")
+    vdigest = _compared(folder, last)
+    own = _moved(own, folder, last)
+    rec["options"].update(own)
     listed = {x.get("kind"): x.get("sha256") for x in doc.get("outputs") or []}
     there: list[dict[str, Any]] = []
     missing: list[str] = []
@@ -570,23 +571,30 @@ def _resume(path: Path, stem: str, outdir: Path, sha: str, o: Options, rec: dict
         else:
             changed = changed or p
     made = doc.get("options") or {}
-    revoiced = (bool(doc.get("rttm")) and bool(made.get("names", True)) and not made.get("speakers_off")
-                and str(doc.get("voices_digest") or "") != vdigest)
+    named = bool(made.get("names", True)) and not made.get("speakers_off")
+    revoiced = folder if doc.get("rttm") and named and vdigest != last else None
     if missing:
-        return _from_transcript(path, stem, jp, missing, o, rec, revoiced)
+        if _from_transcript(path, stem, jp, missing, o, rec, revoiced):
+            return True
+        rec["options"].update(asked)                     # a full run follows, with this command's own settings
+        return False
     if changed is not None:
         raise UsageError("output_exists", out=changed.name, path=str(changed))
     # the transcript's settings, not this command's: it may have named none of them
     rec["options"] = {**before, **{k: rec["options"][k] for k in ("format", "voices", "voices_dir")}}
     rec["options_digest"] = doc.get("options_digest")
+    rec["voices_digest"] = vdigest if named else ""
     _asked_speakers(rec, o, _found_speakers(doc))
     rec["outputs"] = there + [{"kind": "json", "path": str(jp), "sha256": fsutil.sha256_file(jp)}]
     rec["parent"] = doc.get("record_id")
     rec["engines"] = doc.get("engines")
-    record.carry_offers(rec, doc.get("offers"))          # what the transcript still offers stays on offer
+    if outputs.word_count(doc.get("asr"))[1] == 0:
+        record.add(rec, problem("no_speech", file=path.name))
+    # what the transcript still offers stays on offer, but for names: this run has just compared the voiceprints
+    record.carry_offers(rec, doc.get("offers"), drop=("names",))
     if revoiced:
         record.add(rec, problem("voices_changed", file=path.name))
-        record.add_offer(rec, "names", [])
+        record.add_offer(rec, "names", [], voices=revoiced)
     else:
         record.add(rec, problem("already_done", file=path.name))
     record.finish(rec, 0)
@@ -616,8 +624,9 @@ def _asked_speakers(rec: dict[str, Any], o: Options, found: int | None) -> None:
 
 
 def _from_transcript(path: Path, stem: str, jp: Path, missing: Sequence[str], o: Options, rec: dict[str, Any],
-                     revoiced: bool) -> bool:
-    """Write the ``missing`` text formats from the transcript JSON at ``jp``, and list them in it.
+                     revoiced: Mapping[str, Any] | None) -> bool:
+    """Write the ``missing`` text formats from the transcript JSON at ``jp``, and list them in it. ``revoiced`` is
+    the folder whose voiceprints aren't the transcript's any more, or None.
 
     The turns are the JSON's own, never merged again, so the words, times and names are the ones it holds, names
     given by hand included. In the JSON only the record, the tool, the formats, the outputs, the offers and the seal
@@ -644,7 +653,7 @@ def _from_transcript(path: Path, stem: str, jp: Path, missing: Sequence[str], o:
     before = _parent_options(r)
     formats = [*(before.get("format") or outputs.DEFAULT_FORMATS)]
     formats += [k for k in ("json", *missing) if k not in formats]
-    # this record becomes the transcript's: its settings are the transcript's, the voiceprint folder this run's, and
+    # this record becomes the transcript's: its settings are the transcript's (``_resume`` set the folder), and
     # what setup found today (a missing pack or speaker program) says nothing about a transcript already made
     rec.update(parent=r.id, options={**before, "format": formats, "voices": rec["options"]["voices"],
                                      "voices_dir": rec["options"]["voices_dir"]},
@@ -655,9 +664,9 @@ def _from_transcript(path: Path, stem: str, jp: Path, missing: Sequence[str], o:
     if n_words == 0:
         record.add(rec, problem("no_speech", file=path.name))
     _asked_speakers(rec, o, res.spk_count)
-    record.carry_offers(rec, record.open_offers(r))
+    record.carry_offers(rec, record.open_offers(r), drop=("names",))
     if revoiced:
-        record.add_offer(rec, "names", [])
+        record.add_offer(rec, "names", [], voices=revoiced)
     old = [x for x in doc.get("outputs") or [] if x.get("name") and (jp.parent / x["name"]).is_file()]
     items = build_items(res, rec, missing, jp.parent)
     new = [{"kind": k, "name": p.name, "sha256": fsutil.sha256_bytes(d)} for k, p, d in items]
@@ -1195,10 +1204,13 @@ def json_bytes(res: Result, rec: Mapping[str, Any], siblings: list[dict[str, Any
 
 # --------------------------------------------------------------------------- apply, relabel (from the kept JSON)
 def _offer(r: record.Ref, kind: str, flag: str) -> dict[str, Any]:
+    # a record's own names offer is about its folder: once a later one put another folder on offer, it's settled
+    folder = next((o.get("voices") for o in (r.named or {}).get("offers") or [] if o.get("kind") == "names"), None)
     for o in record.open_offers(r):
-        if o.get("kind") == kind:
+        if o.get("kind") == kind and (kind != "names" or not folder or o.get("voices") == folder):
             return o
-    raise UsageError("no_offer", id=record.offers_id(r), kind=kind, flag=flag)
+    raise UsageError("no_offer", id=r.named_id if kind == "names" and folder else record.offers_id(r), kind=kind,
+                     flag=flag)
 
 
 def _replace_map(r: record.Ref) -> dict[str, str]:
@@ -1222,21 +1234,53 @@ def _replace_map(r: record.Ref) -> dict[str, str]:
     return m
 
 
-def _parent_options(r: record.Ref) -> dict[str, Any]:
-    src = r.record if r.record is not None else None
-    opts = (src or {}).get("options") or (r.doc or {}).get("options") or {}
-    return dict(opts)
-
-
-def _voices_for(r: record.Ref) -> tuple[bool, Path | None]:
-    """(names on, the voiceprint folder) a follow-up matches against: the newest run's choice (a re-run that found
-    the voiceprints changed may have named another ``--voices`` folder), else the transcript's. A custom folder that
-    only an expired record knew is None: nobody is named rather than matched against the wrong set."""
-    opts = record.later_options(r)
-    names = bool(opts.get("names", True)) and not bool(opts.get("speakers_off", False))
+def _folder(opts: Mapping[str, Any]) -> dict[str, Any]:
+    """The voiceprint folder in these options; ``voices_dir`` is None for a custom one only an expired record knew."""
     if opts.get("voices") == "custom":
-        return names, (Path(opts["voices_dir"]) if opts.get("voices_dir") else None)
-    return names, voices.default_dir()
+        return {"voices": "custom", "voices_dir": opts.get("voices_dir")}
+    return {"voices": "default", "voices_dir": str(voices.default_dir())}
+
+
+def _dir(folder: Mapping[str, Any]) -> Path | None:
+    return Path(folder["voices_dir"]) if folder["voices_dir"] else None
+
+
+def _prints(folder: Mapping[str, Any]) -> str:
+    """The digest of a folder's voiceprints, "" when it has no usable one."""
+    return voices.digest(_dir(folder))
+
+
+def _compared(folder: Mapping[str, Any], last: str) -> str:
+    """The digest to hold against a transcript's (``last``). A custom folder that is gone, unknown or without a usable
+    voiceprint can't be compared, so it never counts as changed; an emptied default folder does."""
+    return _prints(folder) or (last if folder["voices"] == "custom" else "")
+
+
+def _moved(own: dict[str, Any], folder: dict[str, Any], last: str) -> dict[str, Any]:
+    """The transcript's own folder: ``folder`` when that has the transcript's voiceprints and the own one, a custom
+    folder, has none any more."""
+    return folder if own["voices"] == "custom" and not _prints(own) and last and _prints(folder) == last else own
+
+
+def _parent_options(r: record.Ref) -> dict[str, Any]:
+    """The transcript's settings, its own voiceprint folder among them."""
+    doc = r.doc or {}
+    made = doc.get("options") or {}
+    opts = dict((r.record or {}).get("options") or made)
+    if made.get("voices") == "default":                  # 0.1.6 and before put a repeat's own --voices folder here
+        opts.update(_folder(made))
+    elif (r.named or {}).get("options"):                 # a repeat that wrote nothing may have named the moved folder
+        opts.update(_moved(_folder(opts), _folder(r.named["options"]), str(doc.get("voices_digest") or "")))
+    return opts
+
+
+def _voices_for(r: record.Ref) -> tuple[bool, dict[str, Any]]:
+    """(names on, the voiceprint folder) a follow-up matches against: the one the open ``names`` offer came from,
+    else the transcript's own."""
+    opts = _parent_options(r)
+    names = bool(opts.get("names", True)) and not bool(opts.get("speakers_off", False))
+    offer = next((o for o in record.open_offers(r) if o["kind"] == "names"), {})
+    return names, _folder(offer.get("voices") or opts)
 
 
 def _stem_of(r: record.Ref) -> str:
@@ -1381,13 +1425,19 @@ def _new_numbers(labels: Sequence[str], keep: Mapping[str, str], need: Iterable[
 
 def apply_choice(ref: str, choice: str, *, overwrite: bool = False,
                  progress: Callable[[str], None] | None = None) -> dict[str, Any]:
-    """``apply REF --choice speakers|names``: diarize and/or match again and re-merge from the kept ASR JSON."""
+    """``apply REF --choice speakers|names``: diarize and/or match again and re-merge from the kept ASR JSON.
+
+    The folder it matched becomes the transcript's own if it has a usable voiceprint. ``names`` changes nothing and
+    stays on offer when nobody could be matched, when that folder is gone, or when the offer doesn't say which one it
+    was and the transcript's own has nothing new."""
     r = record.resolve(ref, need_json=True, command="apply")
     flag = f"--choice {choice}"
-    _offer(r, choice, flag)
+    offer = _offer(r, choice, flag)
     path = record.reseal(r, required=True)
     assert path is not None
-    names, vdir = _voices_for(r)
+    names, folder = _voices_for(r)
+    vdir, last = _dir(folder), str((r.doc or {}).get("voices_digest") or "")
+    gone = folder["voices"] == "custom" and not (vdir and vdir.is_dir())
     rt, probs = setup_api().resolve(need=frozenset(), voices_dir=vdir, names=names and vdir is not None,
                                     speakers=True)
     # labels from a new diarization replace the old ones, so every offer about labels is settled too
@@ -1403,12 +1453,16 @@ def apply_choice(ref: str, choice: str, *, overwrite: bool = False,
         work = _work(rt, "apply")
         if progress:
             progress(f"1 of 1: {path.name}: {choice}")
+        if (rt.tools.fluidaudiocli is None or "nemotron" not in rt.models if choice == "speakers"
+                else gone or (not offer.get("voices") and _compared(folder, last) == last)):
+            if choice == "names":
+                why = "isn't there any more" if gone and vdir and offer.get("voices") else "isn't known any more"
+                record.add(rec, problem("names_unchanged", file=path.name, why=why))
+            record.carry_offers(rec, [offer])            # still open: nothing changed
+            record.finish(rec, 0)
+            _save(rec, runlog)
+            return rec
         if choice == "speakers":
-            if rt.tools.fluidaudiocli is None or "nemotron" not in rt.models:
-                record.carry_offers(rec, [{"kind": "speakers", "options": []}])   # still open: nothing changed
-                record.finish(rec, 0)
-                _save(rec, runlog)
-                return rec
             res.rttm_text, res.spk_count, res.runs, res.displays, res.speakers = None, None, None, {}, None
             wav = _diarize(eng, _read_again(path, rt, work, runlog), res.stem, rt, work, runlog, res, rec)
             names_map: dict[str, str] = {}
@@ -1427,11 +1481,18 @@ def apply_choice(ref: str, choice: str, *, overwrite: bool = False,
             res.speakers = None
             if not c.ok:
                 runlog(f"names: the 16 kHz conversion failed (exit {c.returncode})")
-                record.add(rec, problem("speakers_failed", step="audio conversion", fallback="numbered speakers"))
             elif rt.voices_dir is not None and "campplus" in rt.models:
                 rttm = work / f"{res.stem}.diar.rttm"
                 _write_work(rttm, res.rttm_text or "")
                 voice_names = _match(wav, rttm, rt, work, res.stem, runlog, res, rec, rt.voices_dir)
+            if res.speakers is None and rt.voices_dir is not None:   # no match: the names stay, and so does the offer
+                rec["warnings"] = [w for w in rec["warnings"] if w["code"] != "speakers_failed"]
+                record.add(rec, problem("speakers_failed", step="speaker ID" if c.ok else "audio conversion",
+                                        fallback="the same names as before"))
+                record.carry_offers(rec, [offer])
+                record.finish(rec, 0)
+                _save(rec, runlog)
+                return rec
             keep = {lab: d for lab, d in res.displays.items()
                     if lab not in before and lab not in res.names_override and lab not in voice_names}
             need = [lab for lab in labels if lab not in keep and lab not in voice_names
@@ -1441,6 +1502,8 @@ def apply_choice(ref: str, choice: str, *, overwrite: bool = False,
             res.displays = {**displays, **res.displays}
         # the voiceprint set this transcript now matches: the next re-run is already_done, not a names offer
         rec["voices_digest"] = voices.digest(rt.voices_dir) if names else ""
+        if rt.voices_dir is not None:                    # and the folder it matched is the transcript's own from here
+            rec["options"].update(folder)
         _speaker_problems(res, rec, Options())
         unnamed = [lab for lab in labels_in(res.rttm_text) if lab not in _named_labels(res)]
         _rewrite(r, res, rec, overwrite=overwrite, rt=rt, runlog=runlog, remember=unnamed)
@@ -1528,8 +1591,10 @@ def apply_lang(ref: str, code: str, *, overwrite: bool = False,
             extra.append(problem("pack_fetched", pack=code, size=fetched / GB))
     opts = _parent_options(r)
     speakers_off = bool(opts.get("speakers_off", False))
-    names, vdir = _voices_for(r)
-    custom = record.later_options(r).get("voices") == "custom"
+    names, folder = _voices_for(r)
+    if not _prints(folder):                              # the one on offer is gone or empty: the transcript's own
+        folder = _folder(opts)
+    vdir, custom = _dir(folder), folder["voices"] == "custom"
     langs = redo_langs(opts.get("lang"), code)
     need = frozenset(ROUTE_OF_LANG[c] for c in langs if c in ROUTE_OF_LANG)
     rt, probs = api.resolve(need=need, voices_dir=vdir, names=names and vdir is not None, speakers=not speakers_off)
