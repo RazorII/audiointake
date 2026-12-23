@@ -3,6 +3,7 @@ happens without word times. The files' layout is tested in tests/test_outputs.py
 from __future__ import annotations
 
 import json
+import time
 import unicodedata
 from pathlib import Path
 
@@ -214,3 +215,74 @@ def test_a_remark_during_someone_elses_sentence_is_readable():
                turn("and I mean it.", 24.6, 26.6, "a")])
     assert [c.lines[0] for c in got if c.turn == 1] == ["Yeah."]
     assert all(c.end - c.start >= 500 for c in got)
+
+
+@pytest.mark.parametrize("wrong_at", [309.0, 3.0])
+@pytest.mark.parametrize("second", ["a", "b"])
+def test_a_mistimed_first_word_after_a_pause_stays_with_its_sentence(wrong_at, second):
+    late = said("Then we start again after lunch.", 300.0)
+    late["w"][0][:2] = [wrong_at, wrong_at + 0.3]
+    first = said("We close the first part here.", 10.0)
+    got = cut([first, late], [turn(first["text"], 10.0, 12.0, "a"), turn(late["text"], 300.0, 303.0, second)])
+    assert [" ".join(c.lines) for c in got] == ["We close the first part here.", "Then we start again after lunch."]
+    assert 300000 <= got[1].start <= 300500
+
+
+def test_a_mistimed_very_first_word_waits_for_the_speech():
+    s = said("Good morning and welcome to everybody.", 120.0)
+    s["w"][0][:2] = [130.0, 130.3]
+    got = cut([s])
+    assert got[0].start >= 120000 and got[0].lines[0].startswith("Good morning")
+
+
+@pytest.mark.parametrize("off", [30.0, 300.0, -30.0])
+@pytest.mark.parametrize("wrong, total", [(20, 60), (45, 100)])
+def test_a_long_mistimed_opening_ends_where_the_rest_of_its_sentence_starts(wrong, total, off):
+    first = said(" ".join(f"one{i}" for i in range(80)) + ".", 60.0)               # till 100
+    words = [f"two{i}" for i in range(total)]
+    late = said(" ".join(words), 105.0)
+    for w in late["w"][:wrong]:
+        w[:2] = [w[0] + off, w[1] + off]
+    got = [c for c in cut([first, late]) if c.lines[0].startswith("two")]
+    for c in got:
+        said_at = 105000 + 500 * words.index(c.lines[0].split()[0])
+        assert abs(c.start - said_at) <= 1500 and c.end - c.start >= 500, c
+
+
+def test_a_mistimed_opening_waits_for_the_sentence_before():
+    units = [cues._Unit(0, True, "a", 1000, 5000)]
+    units += [cues._Unit(1, True, "b", 90000 + 500 * i, 90500 + 500 * i) for i in range(4)]
+    units += [cues._Unit(1, True, "c", 6000 + 500 * i, 6500 + 500 * i) for i in range(5)]
+    assert [(u.start, u.end) for u in cues._in_order(units)][:6] == [
+        (1000, 5000), (5000, 5500), (5500, 6000), (6000, 6000), (6000, 6000), (6000, 6500)]
+
+
+def test_each_mistimed_opening_counts_its_own_words_only():
+    units = [cues._Unit(0, True, "a", 1000, 2000)]
+    for s, start in ((1, 20000), (2, 40000)):
+        units += [cues._Unit(s, True, "b", 90000 + 1000 * s, 90500 + 1000 * s)]
+        units += [cues._Unit(s, True, "c", start + 500 * i, start + 500 + 500 * i) for i in range(3)]
+    assert [u.start for u in cues._in_order(units)] == [1000, 19500, 20000, 20500, 21000, 39500, 40000, 40500, 41000]
+
+
+def test_a_mistimed_first_word_with_a_wrong_length_stays_with_its_sentence():
+    late = said("Then we start again after lunch.", 300.0)
+    late["w"][0][:2] = [3.0, 300.4]                                                # its end is right, its start isn't
+    got = cut([said("We close the first part here.", 10.0), late])
+    assert [" ".join(c.lines) for c in got] == ["We close the first part here.", "Then we start again after lunch."]
+    assert 299000 <= got[1].start <= 300500
+
+
+def test_mistimed_words_end_before_the_next_one_starts():
+    units = [cues._Unit(0, True, "a", 1000, 1200), cues._Unit(0, True, "b", 9000, 9900), cues._Unit(0, True, "c", 1300, 1500)]
+    got = cues._in_order(units)
+    assert [(u.start, u.end) for u in got] == [(1000, 1200), (1200, 1300), (1300, 1500)]
+
+
+def test_many_mistimed_words_at_the_end_take_no_time():
+    n = 20000
+    units = [cues._Unit(i, True, "a", 1000 * i, 1000 * i + 300) for i in range(n)]
+    units += [cues._Unit(n + i, True, "b", 500 * i % 7000, 500 * i % 7000 + 300) for i in range(n)]
+    began = time.process_time()
+    got = cues._in_order(units)
+    assert time.process_time() - began < 5 and all(a.start <= b.start for a, b in zip(got, got[1:]))

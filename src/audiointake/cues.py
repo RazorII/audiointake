@@ -9,9 +9,10 @@
   sentences of one turn share a cue while they fit, and one that doesn't fit is cut into the fewest cues, after
   punctuation if possible, else between words.
 * Times come from the words. A sentence without word times is cut in proportion to its characters. Words whose times
-  run against the order of the text (a mistimed word, two people at once) take their place from their neighbours.
+  run against the order of the text (a mistimed word, two people at once) take their place from their neighbours;
+  the ones that open a sentence are said right before the rest of it.
 * One cue is on the screen at a time. When people interrupt each other, each cue gets half a second by starting the
-  next one late, by a second at most.
+  next one late, by a second at most; where they go on for long, the cues get shorter instead.
 * A word is only broken when it is longer than a line (Thai writes a phrase without spaces), and then never inside
   a character with its marks.
 
@@ -35,6 +36,7 @@ MIN_MS = 1000               # the shortest, when the next cue leaves room
 SHOWN_MS = 500              # what a cue gets by starting the next one late
 LATE_MS = 1000              # the most a cue starts late for that
 PAUSE_MS = 1000             # a pause this long ends a cue
+WORD_MS = 1000              # the longest a word out of its place counts: its length can be as wrong as its start
 SLOW = 21                   # characters: an untimed sentence longer than MAX_MS is cut no finer than this
 STOPS = ".?!\u2026,;:\u2013\u2014)"           # a cut right after one of these costs nothing
 # Never the first character of a line: Thai vowels and signs written after their consonant, and the joiners.
@@ -195,7 +197,9 @@ def _room(text: str, start: int, end: int, following: int | None) -> int:
 
 def _in_order(units: list[_Unit]) -> list[_Unit]:
     """The units with starts that never go back. The fewest that contradict the order of the text (all but a longest
-    run of rising starts) follow the one before them, for as long as they last but not past the one after them."""
+    run of rising starts) follow the one before them, for as long as they last but not past the one after them. The
+    ones that open a sentence whose rest is in its place end where that rest starts, for as long as there is room
+    after the sentence before."""
     if all(a.start <= b.start for a, b in zip(units, units[1:])):
         return units
     tops: list[int] = []                                # the lowest start a rising run of each length can end on
@@ -212,14 +216,22 @@ def _in_order(units: list[_Unit]) -> list[_Unit]:
         i = before[i]
     good = set(kept)
     following = [0] * len(units)                        # the start of the next kept unit
-    nxt: int | None = None
+    opens = [False] * len(units)                        # whether that unit is in the same sentence
+    lasts = [0] * len(units)                            # how long the units from here to that one last together
+    nxt, sentence, spoken = max(u.end for u in units), -1, 0
     for i in range(len(units) - 1, -1, -1):
-        following[i] = nxt if nxt is not None else max(u.end for u in units)
-        nxt = units[i].start if i in good else nxt
+        following[i], opens[i] = nxt, units[i].sentence == sentence
+        if i in good:
+            nxt, sentence, spoken = units[i].start, units[i].sentence, 0
+        else:
+            spoken += min(units[i].end - units[i].start, WORD_MS)
+            lasts[i] = spoken
     out: list[_Unit] = []
     for i, u in enumerate(units):
         if i not in good:
             start = min(out[-1].end if out else 0, following[i])
+            if opens[i] and (not out or out[-1].sentence != u.sentence):
+                start = max(start, following[i] - lasts[i])
             u = replace(u, start=start, end=min(start + u.end - u.start, following[i]))
         out.append(u)
     return out
