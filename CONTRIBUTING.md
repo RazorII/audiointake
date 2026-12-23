@@ -9,7 +9,7 @@ Thanks for helping. Open an issue first for anything bigger than a small fix, so
 | Support another platform | [docs/add-a-platform.md](docs/add-a-platform.md) |
 | Anything else | an issue |
 
-If you work with Claude, the repo's [CLAUDE.md](CLAUDE.md) points it to the right guide.
+If you work with a coding agent, the repo's [AGENTS.md](AGENTS.md) points it to the right guide.
 
 ## Set up
 

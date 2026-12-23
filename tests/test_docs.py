@@ -25,6 +25,8 @@
 * **THIRD-PARTY.md** has a row for every runtime dependency in pyproject.toml, its six sections,
   the CAM++, BUT-RTTM and NemoTextProcessing findings, the ported key map's MIT notice, and every model repo a
   pack manifest pins.
+* **One guide for coding agents**: AGENTS.md holds it, and CLAUDE.md only imports it (``@AGENTS.md``), so Claude
+  Code and every other agent read the same file.
 * **No ``{{TBD: …}}`` marker is left** in a doc. Markers hold the places measurements fill in; they fail only
   under AUDIOINTAKE_RELEASE_STRICT=1, which scripts/release.sh sets.
 
@@ -597,6 +599,12 @@ def test_every_host_is_named(doc: Path):
     text = _read(doc)
     missing = sorted(h for h in set(HOSTS) | hosts_in_code() if f"`{h}`" not in text)
     assert missing == [], f"{doc.relative_to(ROOT)} doesn't name {missing}"
+
+
+def test_claude_md_only_imports_agents_md():
+    assert _read(ROOT / "CLAUDE.md") == "@AGENTS.md\n"
+    agents = _read(ROOT / "AGENTS.md")
+    assert agents.startswith("# AGENTS.md\n") and "## Run the tests" in agents
 
 
 def data_names_in_code(src: Path = SRC) -> set[str]:
