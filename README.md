@@ -175,10 +175,8 @@ Limits you can run into today, with what to do meanwhile, are in SUPPORT.md's [K
 Nothing here has a date yet. What the next release will hold is in [What's next](https://github.com/RazorII/audiointake/issues/2), updated whenever the plan changes.
 
 - A Norwegian pack. Norwegian speech comes out as Swedish today.
-- A warning when the speech isn't in a language audiointake reads.
-- A German route like the Hungarian one, where Whisper large-v3 votes on German speech. It helps most on dialect and phone audio.
+- Better German on dialect and phone audio: Whisper large-v3 or Cohere Transcribe 2 helping the current models, whichever does better.
 - Memory and speed measured on Macs with 16 GB, the Hungarian and Thai routes included.
-- Newer versions of the speech libraries, once a byte-for-byte comparison shows what they change in a transcript.
 - Later: a better or faster Thai model, after a comparison.
 
 ## Use it with Claude
@@ -222,5 +220,7 @@ MIT. audiointake ships only its own code: the models are downloaded at setup, th
 - **Typhoon Whisper large-v3**: by [Typhoon](https://huggingface.co/typhoon-ai/typhoon-whisper-large-v3), fine-tuned from Whisper large-v3. MIT; its model card also says that using the model means agreeing to the [OpenTyphoon Terms and Conditions](https://opentyphoon.ai/tac).
 - **CAM++ speaker model**: from [3D-Speaker](https://github.com/modelscope/3D-Speaker), as shipped by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx). Apache-2.0.
 - **Test and benchmark audio**: the [AMI Meeting Corpus](https://groups.inf.ed.ac.uk/ami/corpus/) and [FLEURS](https://huggingface.co/datasets/google/fleurs), both CC BY 4.0, fetched when needed and never shipped.
+
+Typhoon, the Thai pack's model, is MIT-licensed by its publisher. Its model page names GigaSpeech 2 among its training data, and that dataset's access terms allow only non-commercial research and education.
 
 Not legal advice: check the licences yourself for your use.

@@ -82,6 +82,8 @@ Downloaded at setup from Hugging Face or GitHub, each file at a pinned revision 
 | Whisper large-v3, MLX conversion | `hu`, `th` | MIT | OpenAI's Whisper large-v3, in the MLX conversion [mlx-community/whisper-large-v3-mlx](https://huggingface.co/mlx-community/whisper-large-v3-mlx). |
 | Typhoon Whisper large-v3 | `th` | MIT | [typhoon-ai/typhoon-whisper-large-v3](https://huggingface.co/typhoon-ai/typhoon-whisper-large-v3), a Thai fine-tune of Whisper large-v3 by Typhoon, MIT "inherited from OpenAI Whisper" (its model card). The same card says that by using the model you agree to the [OpenTyphoon Terms and Conditions](https://opentyphoon.ai/tac) and acknowledge its [Privacy Notice](https://opentyphoon.ai/privacy). audiointake downloads it from Hugging Face only when you install the `th` pack, and converts it to MLX on your Mac with the key map below. |
 
+Typhoon, the Thai pack's model, is MIT-licensed by its publisher. Its model page names GigaSpeech 2 among its training data, and that dataset's access terms allow only non-commercial research and education.
+
 ## Built at setup on your Mac
 
 The speaker program, `fluidaudiocli`, is built by `audiointake setup` from [FluidAudio](https://github.com/FluidInference/FluidAudio) at tag v0.18.0, commit `e15287985625dbf544a343df679436789ffb03fb`, with the Swift toolchain of Apple's Command Line Tools or Xcode. It is built on your Mac and never redistributed by this project, and no prebuilt copy is ever shipped. Its licences are in FluidAudio's `LICENSE` and `ThirdPartyLicenses/` folder at that commit; `audiointake about` points to them.
