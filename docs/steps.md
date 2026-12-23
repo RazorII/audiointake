@@ -24,6 +24,7 @@ later) and exits 128 + the signal. A SIGKILL can't be caught: a program killed t
 | `ensemble.py` | in process; starts the recognisers, Whisper and the Thai worker as children | Parakeet Ultra as the primary model, Parakeet v3 filling its gaps; the vote route for a language Parakeet reads less well; the Thai turns put in place |
 | `parakeet_guard.py` | child (`python -I -B -X utf8 -m audiointake.steps.parakeet_guard AUDIO --model ...`), once per Parakeet model; setup's model check runs it too | parakeet-mlx's own command line, with 0.8.2's stft counting its frames as 0.5.3 did: 0.8.2 drops a recording's last partial frame, which changes how the model reads the whole last chunk. That frame reads zeros, never past the audio (0.5.3 read up to 112 samples past the end, and a NaN there turned a whole chunk into `<unk>`). Every frame 0.8.2 makes is unchanged; any other stft runs as it is, with one line on stderr |
 | `whisper_guard.py` | child (`python -I -B -X utf8 -m audiointake.steps.whisper_guard AUDIO --model ...`), on the vote route; setup's model check runs it too | mlx_whisper's own command line with less memory on a long recording: the spectrogram is computed 60 seconds at a time, scaled by the whole recording's loudest value as mlx_whisper does, so its bytes are the same, and MLX keeps at most 1 GiB of freed buffers. Any other version's spectrogram runs as it is, with one line on stderr |
+| `holes.py` | finding the holes and putting the words in: in process; reading them: child (`python -I -B -X utf8 -m audiointake.steps.holes WAV --model DIR --holes HOLES.json --out OUT.json`), after the diarizer, only when there is a hole | reads the parts of speaker turns that have no word in the transcript, each on its own |
 | `thai.py` | child (`python -I -B -m audiointake.steps.thai run ...`) | screens for Thai with Whisper's language ID, finds the Thai speaker turns, transcribes them with the Thai model |
 | `speaker_id.py` | `match` as a child (`python -I -B -m audiointake.steps.speaker_id match ...`); enrolment and the voiceprint calls in process | names diarizer labels from enrolled voiceprints; enrols voices with a check against mixed or misattributed speech |
 | `merge_speakers.py` | in process | puts a speaker label on every word; `Speaker N` numbering; names |
@@ -95,6 +96,29 @@ switches, and nothing else in the package reads them: `THAI=off` drops the
 Thai routes, and `PARAKEET_FILL_MODEL` set to the empty string runs without the fill model. Children never see either
 (they get the runtime's environment only). The other variables the reference implementation read (the model names, the
 Whisper and diarizer paths, the voiceprint folder) are not read: the package runs its pinned, verified models.
+
+## holes
+
+Where a recording changes language, both Parakeet models can leave out whole speaker turns, and gap fill has nothing
+to add there. So once the speakers are known, the pipeline looks for speech without words and has Ultra read it again.
+
+- **Finding.** A hole is a part of a speaker's turn, 2 seconds or longer, without a word in the transcript. It ends
+  where the turn ends, so two speakers' languages never share a clip. A sentence without word times (Whisper's, the
+  Thai model's) counts as covered from 1 second before it to 1 second after it, because those times are that loose.
+  Where two speakers' holes overlap, no moment is read twice.
+- **Reading.** One child process, Ultra, each hole cut out by itself with 0.1 seconds on either side. A hole longer
+  than 60 seconds is cut at a quiet moment. Only the holes are loaded, never the whole recording.
+- **Putting in.** A reading goes in when its words have a mean confidence of at least 0.87, as sentences marked
+  `"fill": true`. Nothing already in the transcript changes: a sentence that spans a hole is split there, with the
+  same words at the same times. A word the transcript already has right beside the hole isn't written again.
+- **What stays missing.** Shorter gaps, and readings the model isn't sure of: unclear speech, people talking over each
+  other, a language Parakeet can't read. The limit isn't perfect there: in 300 Thai clips read without the Thai pack,
+  13 of the 365 turns that had no words got made-up ones.
+- **When it doesn't run.** Without speakers (`--no-speakers`, or no diarizer installed), because nothing then says
+  where speech is; and in `apply`, which works from the transcript there is. A failed reading leaves the transcript
+  as it was.
+
+Both numbers, 2 seconds and 0.87, were measured with the pinned models. Another model needs them measured again.
 
 ## The Thai worker
 

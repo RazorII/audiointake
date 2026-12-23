@@ -65,9 +65,9 @@ SPEAKER_PROGRAM_CODES = frozenset({"clt_missing", "xcode_license", "swift_too_ol
 # --------------------------------------------------------------------------- the other units, imported late
 def engine() -> SimpleNamespace:
     """The engine's step functions (``steps.*``), imported when a step first runs."""
-    from .steps import ensemble, merge_speakers, slim_asr, speaker_id
+    from .steps import ensemble, holes, merge_speakers, slim_asr, speaker_id
     return SimpleNamespace(
-        transcribe=ensemble.transcribe, merge=merge_speakers.merge, count_speakers=merge_speakers.count_speakers,
+        transcribe=ensemble.transcribe, find_holes=holes.find, fill_holes=holes.put, merge=merge_speakers.merge, count_speakers=merge_speakers.count_speakers,
         NoSentences=getattr(merge_speakers, "NoSentences", ()), slim=slim_asr.slim,
         enroll_clips=speaker_id.enroll_clips, enroll_label=speaker_id.enroll_label,
         HeldBack=speaker_id.HeldBack, TooLittleSpeech=speaker_id.TooLittleSpeech,
@@ -748,6 +748,8 @@ def _steps(path: Path, stem: str, sha: str, info: Mapping[str, Any], o: Options,
     if not o.speakers_off and rt.tools.fluidaudiocli is not None and "nemotron" in rt.models:
         say("speakers")
         wav = _diarize(eng, audio, stem, rt, work, log, res, rec)
+        if wav is not None and res.rttm_text is not None:
+            _read_holes(eng, wav, rt, work, log, res)
         if wav is not None and res.rttm_text is not None and rt.voices_dir is not None and "campplus" in rt.models:
             say("names")
             names_map = _match(wav, work / f"{stem}.diar.rttm", rt, work, stem, log, res, rec, rt.voices_dir)
@@ -756,7 +758,7 @@ def _steps(path: Path, stem: str, sha: str, info: Mapping[str, Any], o: Options,
     say("merging")
     _merge_into(eng, res, names_map, log, rec)
     try:
-        res.slim = eng.slim(asr)
+        res.slim = eng.slim(res.asr)
     except Exception as exc:                       # the slim sidecar is best-effort, as it always was
         log(f"slim: skipped ({type(exc).__name__})")
         res.slim = None
@@ -920,6 +922,35 @@ def _diarize(eng: SimpleNamespace, path: Path, stem: str, rt: Runtime, work: Pat
     if nonempty:
         res.rttm_left = rttm.read_bytes()
     return wav
+
+
+def _read_holes(eng: SimpleNamespace, wav: Path, rt: Runtime, work: Path, log: Callable[[str], None],
+                res: Result) -> None:
+    """Have Parakeet read each part of a speaker's turn that has no word by itself, and add what it's sure of
+    (``steps.holes``). A recording without a hole starts nothing; if anything fails, the transcript stays as it is."""
+    try:
+        turns = [(s["start"], s["start"] + s["dur"]) for s in record.segments(res.rttm_text)]
+        holes = eng.find_holes(res.asr, turns)
+        if not holes:
+            return
+        listed, out = work / "holes.json", work / "holes.out.json"
+        _write_work(listed, json.dumps(holes))
+        c = proc.run(argv.holes(rt.tools.python, wav, rt.models["ultra"].path, listed, out), env=rt.env,
+                     timeout=_timeout("parakeet", res.duration_s), allowed=_allowed(rt), stdout="discard")
+        for ln in c.stderr_tail:
+            log(f"  {ln}")
+        if not c.ok or not out.is_file():
+            log(f"holes: reading them failed (exit {c.returncode}{', timed out' if c.timed_out else ''})")
+            return
+        asr, filled, added = eng.fill_holes(res.asr, json.loads(out.read_text(encoding="utf-8")))
+    except Exception as exc:                       # a bonus step: it never costs a transcript that's already there
+        log(f"holes: skipped ({type(exc).__name__})")
+        return
+    log(f"holes: {filled} of {len(holes)} filled (+{added})")
+    if added:
+        res.asr = asr
+        res.ens_text = outputs.plain_text(asr)
+        res.ens_raw = res.ens_text.encode("utf-8")
 
 
 def named_line(path: Path) -> str:

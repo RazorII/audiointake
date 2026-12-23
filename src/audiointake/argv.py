@@ -24,6 +24,7 @@ DIAR_THRESHOLD = "0.4"
 DIAR_WAV_SUFFIX = ".16k.wav"     # the diarizer names each RTTM line after the wav's stem: <stem>.16k
 PARAKEET_GUARD = "audiointake.steps.parakeet_guard"   # parakeet-mlx's command line with its stft fixed
 WHISPER_GUARD = "audiointake.steps.whisper_guard"     # mlx_whisper's, with its memory held down
+HOLES = "audiointake.steps.holes"                     # reads again what Parakeet left out of a speaker's turn
 
 
 def _abs(p: PathLike, what: str) -> str:
@@ -122,6 +123,13 @@ def parakeet(python: PathLike, audio: PathLike, model: PathLike, outdir: PathLik
     return [_abs(python, "python"), "-I", "-B", "-X", "utf8", "-m", PARAKEET_GUARD, _abs(audio, "audio"),
             "--model", _abs(model, "model"), "--output-format", "json", "--output-dir", _abs(outdir, "outdir"),
             "--output-template", template]
+
+
+def holes(python: PathLike, wav: PathLike, model: PathLike, listed: PathLike, out: PathLike) -> list[str]:
+    """``steps/holes.py`` on the diarizer's wav: Parakeet reads each hole ``listed`` names by itself, into ``out``.
+    The same Python and the same mode as ``parakeet``."""
+    return [_abs(python, "python"), "-I", "-B", "-X", "utf8", "-m", HOLES, _abs(wav, "wav"),
+            "--model", _abs(model, "model"), "--holes", _abs(listed, "holes"), "--out", _abs(out, "out")]
 
 
 def whisper_command(python: PathLike) -> list[str]:

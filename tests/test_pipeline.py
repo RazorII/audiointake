@@ -460,6 +460,70 @@ def test_speech_not_transcribed(fx, tmp_path, capsys):
     assert " min " in w["message"] and "produced no words" in w["message"]
 
 
+# --------------------------------------------------------------------------- what Parakeet left out
+def steps_run(argvs):
+    return [a[a.index("-m") + 1].rsplit(".", 1)[1] for a in argvs if "-m" in a]
+
+
+HEARD = ("Lorvin", "Embrask", "Tuvane")
+
+
+def test_a_turn_without_a_word_is_read_again(fx, tmp_path, capsys, argvs):
+    """The diarizer hears 12 s after the last word: those are read alone, and every output has the words."""
+    quiet = audio(tmp_path / "quiet.m4a", diar_duration=40.0)
+    code, recs, _ = run(capsys, quiet, "--format", "md,json,txt,sidecars,vtt")
+    before = json.loads((tmp_path / "quiet (transcript).json").read_text())
+    assert steps_run(argvs) == ["holes"] and "Lorvin" not in json.dumps(before)
+    code, recs, _ = run(capsys, audio(tmp_path / "x.m4a", diar_duration=40.0, holes={"words": HEARD}),
+                        "--format", "md,json,txt,sidecars,vtt")
+    assert code == 0 and recs[0]["status"] == "done"
+    for name in ("x (transcript).md", "x (transcript).json", "x (transcript).txt", "x (transcript).vtt", "x.txt", "x.asr.json"):
+        assert "Tuvane" in (tmp_path / name).read_text(), name
+    assert "asr=" + GAPFILL in diarmeta(tmp_path, "x")
+
+
+@pytest.mark.parametrize("how", ["exit", "partial", "garbage", "nofile", "notext"])
+def test_a_failed_reading_leaves_the_transcript_as_it_is(fx, tmp_path, capsys, how):
+    run(capsys, audio(tmp_path / "x.m4a", diar_duration=40.0), "--format", "txt")
+    code, recs, _ = run(capsys, audio(tmp_path / "y.m4a", diar_duration=40.0, holes={"words": HEARD},
+                                      fail={"holes": how}), "--format", "txt")
+    assert code == 0 and recs[0]["status"] == "done"
+    assert (tmp_path / "y (transcript).txt").read_bytes() == (tmp_path / "x (transcript).txt").read_bytes()
+
+
+def test_a_failed_merge_still_has_the_added_words(fx, tmp_path, capsys, monkeypatch):
+    stub = pipeline.engine()
+
+    def broken(*a):
+        raise RuntimeError("no merge")
+    monkeypatch.setattr(pipeline, "engine", lambda: SimpleNamespace(**{**vars(stub), "merge": broken}))
+    code, recs, _ = run(capsys, audio(tmp_path / "x.m4a", diar_duration=40.0, holes={"words": HEARD}), "--format", "txt")
+    assert "merge_failed" in codes(recs[0]) and "Tuvane" in (tmp_path / "x (transcript).txt").read_text()
+
+
+def test_adding_speakers_later_never_reads_again(monkeypatch, tmp_path, capsys, argvs):
+    """``apply --choice speakers`` labels the transcript that's there; it promises not to transcribe again."""
+    use_fakes(monkeypatch, tmp_path, fluidaudio=False)
+    _, recs, _ = run(capsys, audio(tmp_path / "x.m4a", diar_duration=40.0, holes={"words": HEARD}))
+    use_fakes(monkeypatch, tmp_path)
+    code, obj, _ = cli_json(capsys, "apply", recs[0]["id"], "--choice", "speakers")
+    assert code == 0 and steps_run(argvs) == []
+    assert any("nemotron3-diarize" in a for a in argvs) and "**Speaker 1**" in (tmp_path / "x (transcript).md").read_text()
+
+
+def test_an_unsure_reading_changes_nothing_and_the_warning_stays(fx, tmp_path, capsys):
+    say = {"words": HEARD, "conf": 0.8}
+    code, recs, _ = run(capsys, audio(tmp_path / "x.m4a", diar_duration=600.0, holes=say), "--format", "txt")
+    assert "speech_not_transcribed" in codes(recs[0]) and "Lorvin" not in (tmp_path / "x (transcript).txt").read_text()
+
+
+def test_nothing_is_read_again_without_speakers_or_without_a_hole(fx, tmp_path, capsys, argvs):
+    run(capsys, audio(tmp_path / "x.m4a", diar_duration=40.0, holes={"words": HEARD}), "--no-speakers")
+    run(capsys, audio(tmp_path / "y.m4a", diar_duration=40.0, holes={"words": HEARD}, fail={"diarize": "empty"}))
+    run(capsys, audio(tmp_path / "z.m4a", sentences=1, diar_duration=1.0, holes={"words": HEARD}))
+    assert steps_run(argvs) == []
+
+
 def test_untranscribed_arithmetic():
     segs = [{"start": 0.0, "dur": 100.0, "spk": "speaker_0"}, {"start": 50.0, "dur": 100.0, "spk": "speaker_1"}]
     gone, total = pipeline.untranscribed(segs, [{"start": 0, "end": 40, "text": "x"}, {"start": 60, "end": 70,

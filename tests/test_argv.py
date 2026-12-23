@@ -89,6 +89,12 @@ def test_whisper_runs_through_its_memory_guard():
         "/t/python", "-I", "-B", "-X", "utf8", "-m", "audiointake.steps.whisper_guard"]
 
 
+def test_holes_run_as_parakeet_does():
+    assert argv.holes("/t/python", WAV, "/m/ultra", "/w/holes.json", "/w/out.json") == [
+        "/t/python", "-I", "-B", "-X", "utf8", "-m", "audiointake.steps.holes", WAV, "--model", "/m/ultra",
+        "--holes", "/w/holes.json", "--out", "/w/out.json"]
+
+
 @pytest.mark.parametrize("bad", ["", "a/b", "a\x00b"])
 def test_parakeet_template_is_a_plain_name(bad):
     with pytest.raises(ValueError):

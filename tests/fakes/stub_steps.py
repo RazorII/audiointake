@@ -5,7 +5,8 @@ ensemble runs parakeet-mlx, and writes ``<outdir>/<template>.json`` and ``.txt``
 ``ensemble`` says (``hu_route``, ``hu_share``, ``thai``) comes back on the ``EnsembleResult``, with the tag the
 real ensemble would print. ``merge`` is a sentence-level merge with the engine's numbering rule; ``count_speakers``,
 ``slim``, ``enroll_clips`` and ``enroll_label`` behave as the engine's do, on made-up data: the same return shapes,
-``results`` on an exception from a multi-clip enroll, and ``SpeakerIdError`` for the engine's own failures.
+``results`` on an exception from a multi-clip enroll, and ``SpeakerIdError`` for the engine's own failures. Finding
+and filling holes is the engine's own (``steps.holes``, plain Python there); the fake tool Python stands in for its child.
 """
 from __future__ import annotations
 
@@ -240,6 +241,7 @@ def enroll_label(name: str, wav: Path, rttm_text: str, label: str, source: str, 
 
 
 def namespace() -> SimpleNamespace:
-    return SimpleNamespace(transcribe=transcribe, merge=merge, count_speakers=count_speakers, NoSentences=NoSentences,
-                           slim=slim, enroll_clips=enroll_clips, enroll_label=enroll_label, HeldBack=HeldBack,
+    from audiointake.steps import holes
+    return SimpleNamespace(find_holes=holes.find, fill_holes=holes.put, transcribe=transcribe, merge=merge,
+                           count_speakers=count_speakers, NoSentences=NoSentences, slim=slim, enroll_clips=enroll_clips, enroll_label=enroll_label, HeldBack=HeldBack,
                            TooLittleSpeech=TooLittleSpeech, SpeakerIdError=SpeakerIdError)

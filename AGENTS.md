@@ -13,7 +13,7 @@ You're helping someone contribute to audiointake: a command that transcribes rec
 ## Stop and check with the person
 
 - Any change to a model, a model revision, a package pin or the speaker program's tag: these change every transcript, so they need measurements before and after.
-- Any change to a threshold (the speaker-naming score and lead, the 8-second minimum, the language-detection floors).
+- Any change to a threshold (the speaker-naming score and lead, the 8-second minimum, the language-detection floors, the shortest gap read again and its confidence limit). The last two belong to the pinned models: measure them again when a model changes.
 - Any test or CI failure you can't explain.
 
 ## Never
