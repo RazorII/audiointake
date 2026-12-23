@@ -1,4 +1,5 @@
-"""Output names and formats, the digests, the diarmeta line, the sealed transcript JSON, the .md renderer, the probe."""
+"""Output names and formats, the digests, the diarmeta line, the sealed transcript JSON, the .md, .vtt and .srt
+renderers, the probe."""
 from __future__ import annotations
 
 import json
@@ -19,9 +20,10 @@ from fakes import audio, use_fakes
 def test_formats_default_and_order():
     assert outputs.parse_formats(None) == ("md", "json")
     assert outputs.parse_formats("sidecars,txt, md") == ("md", "txt", "sidecars")
+    assert outputs.parse_formats("srt,sidecars,vtt,json,md") == ("md", "json", "vtt", "srt", "sidecars")
 
 
-@pytest.mark.parametrize("value", ["", ",", "md,pdf", "srt"])
+@pytest.mark.parametrize("value", ["", ",", "md,pdf", "webvtt", "md,json,ass"])
 def test_formats_refuse_unknown(value):
     with pytest.raises(UsageError) as e:
         outputs.parse_formats(value)
@@ -32,6 +34,8 @@ def test_names():
     assert outputs.name_for("Team sync", "md") == "Team sync (transcript).md"
     assert outputs.names("a", ("md", "json", "txt")) == ["a (transcript).md", "a (transcript).json",
                                                          "a (transcript).txt"]
+    assert outputs.names("a", ("md", "json", "vtt", "srt")) == ["a (transcript).md", "a (transcript).json",
+                                                                "a (transcript).vtt", "a (transcript).srt"]
     assert outputs.names("a", ("sidecars",)) == ["a.txt", "a.asr.json", "a.diar.rttm", "a.speakers.json",
                                                  "a.diarmeta.txt"]
 
@@ -446,3 +450,55 @@ def test_apac_on_real_files(tmp_path, shape):
     meant = run(pcm + [str(f), "-map", f"0:a:{want}"] + tail).stdout  # the stream itself, decoded in place
     assert heard and heard == meant
     assert probe.probe(copy, tools(True), env=env)["decode_stream"] is None          # the copy decodes as it is
+
+
+# --------------------------------------------------------------------------- subtitles: WebVTT and SRT
+SUB_TURNS = [
+    {"label": "speaker_0", "display": "Jane Doe", "start": 0.32, "end": 4.42, "text": "Hello there."},
+    {"label": "speaker_1", "display": "Speaker 2", "start": 3725.5, "end": 3727.25, "text": "Fish & <chips> --> yes"},
+    {"label": None, "display": "", "start": 3730.0, "end": 3731.0, "text": "A paragraph\nwith  no speaker."},
+]
+
+
+def test_cue_times_over_an_hour_and_past_99_hours():
+    assert render.cue_time(0, sep=".") == "00:00:00.000"
+    assert render.cue_time(3_725_500, sep=".") == "01:02:05.500"
+    assert render.cue_time(3_725_500, sep=",") == "01:02:05,500"
+    assert render.cue_time(100 * 3_600_000 + 1, sep=".") == "100:00:00.001"
+
+
+def test_vtt_file():
+    assert render.vtt_file(SUB_TURNS) == (
+        "WEBVTT\n"
+        "\n00:00:00.320 --> 00:00:04.420\n<v Jane Doe>Hello there.</v>\n"
+        "\n01:02:05.500 --> 01:02:07.250\n<v Speaker 2>Fish &amp; &lt;chips&gt; --&gt; yes</v>\n"
+        "\n01:02:10.000 --> 01:02:11.000\nA paragraph with no speaker.\n")
+    assert render.vtt_file([]) == "WEBVTT\n"
+
+
+def test_vtt_escapes_display_names_and_names_only_labelled_turns():
+    turns = [{"label": "speaker_0", "display": "A&B <Co> Ltd", "start": 1, "end": 2, "text": "x"},
+             {"label": "speaker_0", "display": "Jane Doe", "start": 2, "end": 3, "text": "  "},    # no text, no cue
+             {"label": "speaker_1", "display": "", "start": 3, "end": 3, "text": "no display"},
+             {"label": None, "display": "Speaker 1", "start": 4, "end": 5, "text": "no label"}]
+    assert render.vtt_file(turns) == (
+        "WEBVTT\n"
+        "\n00:00:01.000 --> 00:00:02.000\n<v A&amp;B &lt;Co&gt; Ltd>x</v>\n"
+        "\n00:00:03.000 --> 00:00:03.001\nno display\n"                       # a cue always ends after it starts
+        "\n00:00:04.000 --> 00:00:05.000\nno label\n")
+
+
+def test_srt_file():
+    assert render.srt_file(SUB_TURNS) == (
+        "1\n00:00:00,320 --> 00:00:04,420\nJane Doe: Hello there.\n"
+        "\n2\n01:02:05,500 --> 01:02:07,250\nSpeaker 2: Fish & <chips> --> yes\n"
+        "\n3\n01:02:10,000 --> 01:02:11,000\nA paragraph with no speaker.\n")
+    assert render.srt_file([]) == ""
+    assert render.srt_file([{"label": None, "display": "Speaker 1", "start": 0, "end": 1, "text": "x"}]) == (
+        "1\n00:00:00,000 --> 00:00:01,000\nx\n")
+
+
+def test_subtitles_render_turns_and_their_json_form_alike():
+    turns = [render.as_turn(t) for t in SUB_TURNS]
+    assert render.vtt_file(turns) == render.vtt_file(SUB_TURNS)
+    assert render.srt_file(turns) == render.srt_file(SUB_TURNS)

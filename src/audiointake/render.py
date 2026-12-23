@@ -1,4 +1,4 @@
-"""How a transcript reads: the ``(transcript).md`` file, and the dialogue ``notes --into`` appends.
+"""How a transcript reads: the ``(transcript).md`` file, the dialogue ``notes --into`` appends, and the subtitles.
 
 The ``.md`` file::
 
@@ -16,6 +16,20 @@ Timestamps are ``[h:mm:ss]`` once the recording is longer than an hour. The date
 the recording date is unknown, and the speaker part when there are no speaker labels. Without speaker labels
 the sentences are grouped into paragraphs wherever the speech pauses for 2 s or more, each headed by its start
 time and no name.
+
+The subtitles (``.vtt`` and ``.srt``) have one cue per turn with text, its text on one line::
+
+    WEBVTT
+
+    00:00:00.320 --> 00:00:04.420
+    <v <display>><turn text></v>
+
+    1
+    00:00:00,320 --> 00:00:04,420
+    <display>: <turn text>
+
+WebVTT's voice span and SRT's ``<display>: `` are there only when the turn has a speaker label and a display.
+WebVTT writes ``&``, ``<`` and ``>`` in the text and the display as ``&amp;``, ``&lt;`` and ``&gt;``.
 
 Pure functions: nothing here reads or writes a file.
 """
@@ -134,3 +148,58 @@ def md_file(*, title: str, recorded_at: str | None, duration_s: float | None,
     head = header(title=title, recorded_at=recorded_at, duration_s=duration_s, speakers=speakers)
     body = dialogue(turns, duration_s=duration_s)
     return head + ("\n" + body if body else "")
+
+
+# --------------------------------------------------------------------------- subtitles: WebVTT and SRT
+def _ms(seconds: Any) -> int:
+    return max(0, int(round(_num(seconds, 0.0) * 1000)))
+
+
+def cue_time(ms: int, *, sep: str) -> str:
+    """``HH:MM:SS.mmm`` (WebVTT, ``sep`` ".") or ``HH:MM:SS,mmm`` (SRT, ``sep`` ","); hours grow past 99."""
+    h, rem = divmod(ms, 3_600_000)
+    m, rem = divmod(rem, 60_000)
+    s, rest = divmod(rem, 1000)
+    return f"{h:02d}:{m:02d}:{s:02d}{sep}{rest:03d}"
+
+
+def _cues(turns: Iterable[Turn | Mapping[str, Any]]) -> list[tuple[int, int, str, str]]:
+    """(start ms, end ms, display or "", text) for each turn with text, its text on one line. A cue ends after it
+    starts, as both formats need, so a turn of no length lasts a millisecond."""
+    out = []
+    for t in turns:
+        t = as_turn(t)
+        text = " ".join(t.text.split())
+        if not text:
+            continue
+        start = _ms(t.start)
+        end = max(_ms(t.end), start + 1)
+        display = " ".join(t.display.split()) if t.label is not None else ""
+        out.append((start, end, display, text))
+    return out
+
+
+def vtt_escape(text: str) -> str:
+    """``&``, ``<`` and ``>`` as WebVTT's character references, so text never reads as a tag or a timing."""
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def vtt_file(turns: Iterable[Turn | Mapping[str, Any]]) -> str:
+    """The ``(transcript).vtt`` text: ``WEBVTT``, then one cue per turn, its text inside a ``<v DISPLAY>`` voice
+    span when the turn has a speaker label and a display."""
+    blocks = ["WEBVTT\n"]
+    for start, end, display, text in _cues(turns):
+        body = vtt_escape(text)
+        if display:
+            body = f"<v {vtt_escape(display)}>{body}</v>"
+        blocks.append(f"{cue_time(start, sep='.')} --> {cue_time(end, sep='.')}\n{body}\n")
+    return "\n".join(blocks)
+
+
+def srt_file(turns: Iterable[Turn | Mapping[str, Any]]) -> str:
+    """The ``(transcript).srt`` text: numbered cues, ``DISPLAY: `` before the text of a turn with a speaker label."""
+    blocks = []
+    for n, (start, end, display, text) in enumerate(_cues(turns), start=1):
+        line = f"{display}: {text}" if display else text
+        blocks.append(f"{n}\n{cue_time(start, sep=',')} --> {cue_time(end, sep=',')}\n{line}\n")
+    return "\n".join(blocks)

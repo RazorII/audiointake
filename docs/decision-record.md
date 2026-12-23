@@ -37,7 +37,7 @@ Every field is present; one with nothing to say is `null`, `{}` or `[]`.
 | `options` | `{lang, speakers, names, speakers_off, format, voices, voices_dir}`: `voices` is `default` or `custom` |
 | `options_digest` | a hash of the options that change what a transcript says (languages, names, speaker labels) |
 | `voices_digest` | a hash of the voiceprint set used: each print's file name, model hash and update date, never its vectors; `""` for none |
-| `outputs` | `[{kind, path, sha256}]`, kind `md`, `json`, `txt`, `sidecar` or `notes` |
+| `outputs` | `[{kind, path, sha256}]`, kind `md`, `json`, `txt`, `vtt`, `srt`, `sidecar` or `notes` |
 | `engines` | `{asr_tag, diarizer, speaker_id, packs[{id, version}]}` |
 | `signals` | `{hu_word_share, hu_detected, hu_route, thai_screened, thai_windows, thai_turns, thai_seconds, speaker_count}`: numbers and route names only |
 | `speakers` | `[{label, display, speech_s, name?, score?, why?}]` |

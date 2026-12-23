@@ -6,6 +6,10 @@ Formats (``--format``, comma-separated, default ``md,json``):
 * ``json``: ``<stem> (transcript).json``, the machine transcript (format 1, ``docs/transcript-json.md``);
   ``relabel``, ``notes``, ``apply`` and ``enroll --from`` work from it.
 * ``txt``: ``<stem> (transcript).txt``, the classic plain-text transcript, byte for byte.
+* ``vtt``: ``<stem> (transcript).vtt``, WebVTT subtitles from the turns, each speaker in a voice span
+  (``render.vtt_file``).
+* ``srt``: ``<stem> (transcript).srt``, SubRip subtitles from the turns, ``<display>: `` before each speaker's text
+  (``render.srt_file``).
 * ``sidecars``: the classic set under the classic names: ``<stem>.txt`` (always), ``<stem>.asr.json``,
   ``<stem>.diar.rttm`` and ``<stem>.speakers.json`` (each only when there is something in it), and
   ``<stem>.diarmeta.txt`` (always).
@@ -23,12 +27,12 @@ from typing import Any
 
 from .errors import UsageError
 
-FORMATS = ("md", "json", "txt", "sidecars")
+FORMATS = ("md", "json", "txt", "vtt", "srt", "sidecars")
 DEFAULT_FORMATS = ("md", "json")
 TRANSCRIPT_FORMAT = "audiointake-transcript"
 TRANSCRIPT_VERSION = 1
 SUFFIX = " (transcript)"
-NAMED_KINDS = ("md", "json", "txt")
+NAMED_KINDS = ("md", "json", "txt", "vtt", "srt")
 SIDECARS = (("txt", ".txt"), ("asr", ".asr.json"), ("rttm", ".diar.rttm"), ("speakers", ".speakers.json"),
             ("diarmeta", ".diarmeta.txt"))
 ZERO_SEAL = "0" * 64
@@ -48,7 +52,7 @@ def parse_formats(value: str | None) -> tuple[str, ...]:
 
 
 def name_for(stem: str, kind: str) -> str:
-    """``<stem> (transcript).<md|json|txt>``."""
+    """``<stem> (transcript).<md|json|txt|vtt|srt>``."""
     if kind not in NAMED_KINDS:
         raise ValueError(kind)
     return f"{stem}{SUFFIX}.{kind}"

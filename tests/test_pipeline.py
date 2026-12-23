@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from audiointake import __version__, fsutil, outputs, pipeline, platforms, record, voices
+from audiointake import __version__, fsutil, outputs, pipeline, platforms, record, render, voices
 
 from fakes import CANARY, audio, cli, cli_json, stub_steps, use_fakes, voiceprint
 
@@ -630,6 +630,106 @@ def test_plan_writes_only_its_record(fx, tmp_path, capsys):
     assert rec["plan"]["routes"] == ["asr", "diarization"] and rec["plan"]["estimate_s"] > 0
     assert "pack_not_installed" in codes(rec) and len(stub_steps.CALLS) == n
     assert sorted(p.name for p in tmp_path.iterdir() if p.name.startswith("x")) == ["x.m4a"]
+
+
+# --------------------------------------------------------------------------- subtitles
+SUBS = "md,json,vtt,srt"
+
+
+def _subtitles(folder: Path, stem: str) -> tuple[dict, str, str]:
+    """The transcript JSON, and its .vtt and .srt, each checked against the JSON: rendered from its turns and
+    listed in its outputs with their SHA-256."""
+    doc = json.loads((folder / f"{stem} (transcript).json").read_text(encoding="utf-8"))
+    vtt, srt = folder / f"{stem} (transcript).vtt", folder / f"{stem} (transcript).srt"
+    listed = {o["kind"]: o for o in doc["outputs"]}
+    for kind, path in (("vtt", vtt), ("srt", srt)):
+        assert listed[kind] == {"kind": kind, "name": path.name, "sha256": fsutil.sha256_file(path)}
+    assert vtt.read_text(encoding="utf-8") == render.vtt_file(doc["turns"])
+    assert srt.read_text(encoding="utf-8") == render.srt_file(doc["turns"])
+    return doc, vtt.read_text(encoding="utf-8"), srt.read_text(encoding="utf-8")
+
+
+def test_vtt_and_srt_are_written_from_the_turns_and_listed(fx, tmp_path, capsys):
+    a = audio(tmp_path / "Team sync.m4a")
+    code, recs, _ = run(capsys, a, "--format", SUBS)
+    assert code == 0
+    rec = recs[0]
+    assert [o["kind"] for o in rec["outputs"]] == ["md", "vtt", "srt", "json"]
+    for o in rec["outputs"]:
+        assert fsutil.sha256_file(o["path"]) == o["sha256"]
+    doc, vtt, srt = _subtitles(tmp_path, "Team sync")
+    assert doc["options"]["format"] == ["md", "json", "vtt", "srt"] == rec["options"]["format"]
+    assert vtt.startswith("WEBVTT\n\n00:00:") and "<v Speaker 1>" in vtt and "</v>" in vtt
+    assert srt.startswith("1\n00:00:") and "\nSpeaker 1: " in srt
+    # the format never enters the options digest: a run that adds subtitles has the digest one without them has
+    assert doc["options_digest"] == rec["options_digest"] == outputs.options_digest(langs=[], names=True,
+                                                                                    speakers_off=False)
+
+
+def test_subtitles_without_speaker_labels_name_nobody(fx, tmp_path, capsys):
+    code, recs, _ = run(capsys, audio(tmp_path / "Memo.m4a"), "--no-speakers", "--format", SUBS)
+    assert code == 0
+    doc, vtt, srt = _subtitles(tmp_path, "Memo")
+    assert {t["label"] for t in doc["turns"]} == {None}
+    assert "<v " not in vtt and ": " not in srt.replace(" --> ", "")
+
+
+def test_a_repeat_with_subtitles_is_already_done(fx, tmp_path, capsys):
+    a = audio(tmp_path / "x.m4a")
+    first = run(capsys, a, "--format", SUBS)[1][0]
+    n = len(stub_steps.CALLS)
+    code, recs, _ = run(capsys, a, "--format", SUBS)
+    assert code == 0 and codes(recs[0], "notes")[-1] == "already_done" and len(stub_steps.CALLS) == n
+    assert recs[0]["parent"] == first["id"]
+    assert sorted(o["kind"] for o in recs[0]["outputs"]) == ["json", "md", "srt", "vtt"]
+    # a subtitle file someone changed is in the way, as a changed .md is
+    (tmp_path / "x (transcript).srt").write_text("edited", encoding="utf-8")
+    code, recs, _ = run(capsys, a, "--format", SUBS)
+    assert code == 2 and recs[0]["error"]["code"] == "output_exists"
+    # and asking for subtitles a run didn't write isn't a repeat of it (as with txt)
+    b = audio(tmp_path / "y.m4a")
+    run(capsys, b)
+    code, recs, _ = run(capsys, b, "--format", "md,json,vtt")
+    assert code == 2 and recs[0]["error"]["code"] == "output_exists"
+
+
+def test_relabel_and_apply_names_write_the_subtitles_again(fx, tmp_path, capsys):
+    a = audio(tmp_path / "x.m4a", speakers=3, sentences=20, match={"speaker_1": B})
+    first = run(capsys, a, "--format", SUBS)[1][0]
+    code, obj, _ = cli_json(capsys, "relabel", first["id"], "--label", "speaker_0", "--name", C)
+    assert code == 0, obj
+    assert sorted(o["kind"] for o in obj["record"]["outputs"]) == ["json", "md", "srt", "vtt"]
+    doc, vtt, srt = _subtitles(tmp_path, "x")
+    assert doc["displays"]["speaker_0"] == C and f"<v {C}>" in vtt and f"\n{C}: " in srt
+    voiceprint(voices_dir(), B)
+    rec = run(capsys, a, "--format", SUBS)[1][0]
+    assert codes(rec, "notes")[-1] == "voices_changed"
+    code, obj, _ = cli_json(capsys, "apply", rec["id"], "--choice", "names")
+    assert code == 0, obj
+    doc, vtt, srt = _subtitles(tmp_path, "x")
+    assert doc["displays"]["speaker_1"] == B and f"<v {B}>" in vtt and f"\n{B}: " in srt
+    assert doc["displays"]["speaker_0"] == C and f"<v {C}>" in vtt
+    code, recs, _ = run(capsys, a, "--format", SUBS)
+    assert code == 0 and codes(recs[0], "notes")[-1] == "already_done"
+
+
+def test_apply_speakers_and_apply_lang_write_the_subtitles_again(monkeypatch, tmp_path, capsys):
+    fs = use_fakes(monkeypatch, tmp_path, fluidaudio=False)
+    a = audio(tmp_path / "x.m4a", ensemble={"hu_route": "no_pack", "hu_share": 0.4})
+    first = run(capsys, a, "--format", SUBS)[1][0]
+    doc, vtt, _ = _subtitles(tmp_path, "x")
+    assert doc["rttm"] is None and "<v " not in vtt
+    fs.fluidaudio = True
+    code, obj, _ = cli_json(capsys, "apply", first["id"], "--choice", "speakers")
+    assert code == 0, obj
+    doc, vtt, srt = _subtitles(tmp_path, "x")
+    assert doc["rttm"] and "<v Speaker 1>" in vtt and "\nSpeaker 1: " in srt
+    code, obj, _ = cli_json(capsys, "apply", obj["records"][0]["id"], "--lang", "hu")
+    assert code == 0, obj
+    rec = obj["records"][0]
+    assert sorted(o["kind"] for o in rec["outputs"]) == ["json", "md", "srt", "vtt"]
+    doc, _, _ = _subtitles(tmp_path, "x")
+    assert doc["record_id"] == rec["id"] and doc["options"]["format"] == ["md", "json", "vtt", "srt"]
 
 
 # --------------------------------------------------------------------------- apply

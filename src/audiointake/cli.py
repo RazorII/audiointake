@@ -6,7 +6,7 @@ Commands::
     audiointake packs list|remove ID [--json]
     audiointake transcribe AUDIO... [--paths-from FILE] [--lang CODE[,CODE...]] [--speakers N]
                            [--no-names] [--no-speakers] [--voices DIR] [--outdir DIR]
-                           [--format md,json,txt,sidecars] [--overwrite] [--plan] [--json]
+                           [--format md,json,txt,vtt,srt,sidecars] [--overwrite] [--plan] [--json]
     audiointake apply REF (--lang CODE | --choice speakers | --choice names) [--overwrite] [--json]
     audiointake relabel REF --label speaker_K --name NAME [--label ... --name ...] [--overwrite] [--json]
     audiointake notes REF --into NOTES.md [--json]
@@ -122,7 +122,7 @@ def build_parser() -> _Parser:
     s.add_argument("--no-speakers", action="store_true", help="a plain transcript without speaker labels")
     s.add_argument("--voices", metavar="DIR", help="read voiceprints from DIR instead of audiointake's own folder")
     s.add_argument("--outdir", metavar="DIR", help="write the outputs into DIR")
-    s.add_argument("--format", metavar="md,json,txt,sidecars", help="what to write (default md,json)")
+    s.add_argument("--format", metavar="md,json,txt,vtt,srt,sidecars", help="what to write (default md,json)")
     s.add_argument("--overwrite", action="store_true", help="replace outputs that are already there")
     s.add_argument("--plan", action="store_true", help="check and probe the inputs and say what would run")
     s.add_argument("--json", action="store_true")

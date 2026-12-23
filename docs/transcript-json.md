@@ -19,7 +19,7 @@ UTF-8, indented by one space, with a trailing newline. Keys in this order:
 | `options_digest`, `voices_digest` | the same digests as the record: a later `transcribe` of the same recording with the same options says `already_done`, or `voices_changed` when only the voiceprints changed. `apply --choice names` and `--choice speakers` set `voices_digest` to the voiceprints they matched against, so the next run says `already_done` again |
 | `options` | `{lang, names, speakers_off, format, voices}`, the options of the run; `voices` is `"default"` or `"custom"` (`--voices DIR`). No folder path is ever written here, since the file is shared: the record keeps a custom folder's path |
 | `engines` | `{asr_tag, diarizer, speaker_id, packs[{id, version}]}` |
-| `outputs` | `[{kind, name, sha256}]` for the files written beside this one in the same run, never this file itself |
+| `outputs` | `[{kind, name, sha256}]` for the files written beside this one in the same run, never this file itself; `kind` is `md`, `txt`, `vtt`, `srt` or `sidecar` |
 | `asr` | the speech ensemble's JSON exactly as it wrote it: `{"text", "sentences": [{"text", "start", "end", "tokens"?, …}]}`. Word timings come from `tokens` where the model gave them |
 | `rttm` | the speaker step's RTTM text, verbatim (`SPEAKER <file id> 1 <start> <duration> <NA> <NA> speaker_K <NA> <NA>`, one line per turn), or `null` when there were no speaker labels |
 | `speakers` | `{label: {name, score, speech_s, why}}` for the labels a voiceprint named, and only those |
@@ -29,6 +29,8 @@ UTF-8, indented by one space, with a trailing newline. Keys in this order:
 | `turns` | `[{label, display, start, end, text}]`, the rendered dialogue's turns. Without speaker labels, `label` is `null`, `display` is `""` and each turn is a paragraph (a pause of 2 s or more starts a new one) |
 
 Speaker labels are the speaker program's own (`speaker_0` to `speaker_7`). Numbers are seconds from the start of the recording.
+
+The subtitles are rendered from `turns`, one cue per turn with text, and every command that rewrites the `.md` rewrites them too. `<stem> (transcript).vtt` (`--format md,json,vtt`) is WebVTT: a `WEBVTT` line, then each cue timed `HH:MM:SS.mmm --> HH:MM:SS.mmm`, its text in a `<v display>` voice span when the turn has a `label` and a `display`, with `&`, `<` and `>` written as `&amp;`, `&lt;` and `&gt;`. `<stem> (transcript).srt` (`--format md,json,srt`) is SubRip: numbered cues timed `HH:MM:SS,mmm --> HH:MM:SS,mmm`, with `display: ` before the text when the turn has a `label` and a `display`.
 
 A key added to format 1 is optional and leaves the version at 1, as `tool` did in 0.1.1: a reader ignores keys it doesn't know, so older files and older readers keep working. Removing a key or changing what one means would make a format 2.
 

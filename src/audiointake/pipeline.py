@@ -531,7 +531,7 @@ def _resume(path: Path, stem: str, outdir: Path, sha: str, o: Options, rec: dict
         return False
     listed = {x.get("kind"): x for x in doc.get("outputs") or []}
     existing = []
-    for kind in ("md", "txt"):
+    for kind in (k for k in outputs.NAMED_KINDS if k != "json"):
         if kind in o.formats:
             p = outdir / outputs.name_for(stem, kind)
             if kind not in listed or not p.is_file() or fsutil.sha256_file(p) != listed[kind].get("sha256"):
@@ -996,6 +996,11 @@ def build_items(res: Result, rec: Mapping[str, Any], formats: Sequence[str], out
         items.append(("txt", outdir / outputs.name_for(stem, "txt"), txt))
     if "md" in formats:
         items.append(("md", outdir / outputs.name_for(stem, "md"), md_bytes(res)))
+    turns = [render.turn_dict(t) for t in res.turns]       # the subtitles come from the turns as the JSON keeps them
+    if "vtt" in formats:
+        items.append(("vtt", outdir / outputs.name_for(stem, "vtt"), render.vtt_file(turns).encode("utf-8")))
+    if "srt" in formats:
+        items.append(("srt", outdir / outputs.name_for(stem, "srt"), render.srt_file(turns).encode("utf-8")))
     if "json" in formats:
         siblings = [{"kind": k, "name": p.name, "sha256": fsutil.sha256_bytes(d)} for k, p, d in items]
         items.append(("json", outdir / outputs.name_for(stem, "json"), json_bytes(res, rec, siblings)))
@@ -1166,8 +1171,8 @@ def _prune_remember(rec: dict[str, Any], res: Result) -> None:
 
 def _rewrite(r: record.Ref, res: Result, rec: dict[str, Any], *, overwrite: bool, rt: Runtime | None,
              runlog: record.RunLog | None, remember: Iterable[str] = ()) -> None:
-    """Write the re-merged transcript over the outputs the transcript's run wrote (md, json, txt), then save the
-    record, with SIGTERM and SIGHUP held back for both.
+    """Write the re-merged transcript over the outputs the transcript's run wrote (md, json, txt, vtt, srt), then
+    save the record, with SIGTERM and SIGHUP held back for both.
 
     ``remember``: labels that get a ``remember`` offer when they have enough clean speech; added before the
     transcript JSON is built, so the JSON carries the offer too."""
