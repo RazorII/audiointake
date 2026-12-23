@@ -1,6 +1,6 @@
 # <img src="https://raw.githubusercontent.com/RazorII/audiointake/main/claude-plugin/.claude-plugin/icon.png" alt="audiointake icon" width="40" height="40" align="top"> audiointake
 
-[![test](https://github.com/RazorII/audiointake/actions/workflows/test.yml/badge.svg)](https://github.com/RazorII/audiointake/actions/workflows/test.yml)
+[![release](https://img.shields.io/github/v/release/RazorII/audiointake?sort=semver)](https://github.com/RazorII/audiointake/releases/latest) [![license](https://img.shields.io/github/license/RazorII/audiointake)](LICENSE) [![test](https://github.com/RazorII/audiointake/actions/workflows/test.yml/badge.svg)](https://github.com/RazorII/audiointake/actions/workflows/test.yml) ![platform](https://img.shields.io/badge/platform-macOS%20(Apple%20silicon)-black?logo=apple) [![Agent Skills](https://img.shields.io/badge/Agent%20Skills-compatible-0A7CFF)](https://github.com/agentskills/agentskills)
 
 Transcribe recordings on a Mac with Apple silicon, with speakers named word by word.
 
