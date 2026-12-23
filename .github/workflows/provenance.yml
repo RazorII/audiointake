@@ -3,17 +3,23 @@ name: provenance
 # When a release is published, rebuilds its wheel from the tagged commit exactly as scripts/release.sh
 # builds it (`python3 tools/build_wheel.py`: `uv build --wheel` from a clean export, with the build
 # backend pinned exactly), checks that the rebuilt wheel's SHA-256 equals the wheel attached to the
-# release, and fails if it doesn't. Then it attests the wheel's build provenance (SLSA, signed with
+# release, and fails if it doesn't. Then it attests that digest's build provenance (SLSA, signed with
 # this run's GitHub identity), so anyone can check a downloaded wheel with
 #   gh attestation verify audiointake-X.Y.Z-py3-none-any.whl --repo RazorII/audiointake
 # The release itself, its scan and the real-model tests stay with scripts/release.sh on the
-# maintainer's Mac; this job changes nothing in the release.
+# maintainer's Mac; this workflow changes nothing in the release.
+#
+# rebuild  on macos-15 (arm64), because the release wheel is built on a Mac: the wheel's bytes depend
+#          on the zlib its build's Python deflates with, and Pythons on a Mac link Apple's. It
+#          prints the Python and zlib versions before it compares, so a mismatch can be traced.
+# attest   on ubuntu-24.04, once the rebuild matched: the attest action alone, given the wheel's name
+#          and digest, never the file or the checkout.
 #
 # Safety: runs only when a release is published, never on a pull request. The workflow's token is
-# read-only, and the one job adds only what an attestation needs: id-token: write for its signing
-# certificate and attestations: write to store it. No stored secrets, the checkout keeps no
-# credentials, and the tag reaches a script only through an environment variable, used only after
-# it matches vX.Y.Z. Actions are pinned to commit SHAs (tests/test_workflows.py).
+# read-only, and so is the rebuild's; only the attest job adds what an attestation needs: id-token:
+# write for its signing certificate and attestations: write to store it. No stored secrets, the
+# checkout keeps no credentials, and the tag reaches a script only through an environment variable,
+# used only after it matches vX.Y.Z. Actions are pinned to commit SHAs (tests/test_workflows.py).
 
 on:
   release:
@@ -23,13 +29,14 @@ permissions:
   contents: read
 
 jobs:
-  attest:
+  rebuild:
     runs-on: macos-15
     timeout-minutes: 20
     permissions:
       contents: read
-      id-token: write
-      attestations: write
+    outputs:
+      wheel: ${{ steps.build.outputs.wheel }}
+      sha256: ${{ steps.compare.outputs.sha256 }}
     env:
       PYTHONUTF8: "1"
       PYTHONDONTWRITEBYTECODE: "1"
@@ -53,8 +60,14 @@ jobs:
           python3 tools/build_wheel.py --out "$RUNNER_TEMP/rebuilt"
           [ "$(ls "$RUNNER_TEMP/rebuilt")" = "$wheel" ] \
             || { echo "::error::the build made $(ls "$RUNNER_TEMP/rebuilt"), not $wheel"; exit 1; }
-          echo "wheel=$RUNNER_TEMP/rebuilt/$wheel" >> "$GITHUB_OUTPUT"
+          echo "wheel=$wheel" >> "$GITHUB_OUTPUT"
+      - name: The Pythons and zlib the build used
+        run: |
+          for py in python3 "$(uv python find)"; do
+            "$py" -c 'import sys, zlib; print(sys.executable, sys.version.split()[0], "zlib", zlib.ZLIB_RUNTIME_VERSION)'
+          done
       - name: Check it is the wheel the release attaches, byte for byte
+        id: compare
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -66,7 +79,19 @@ jobs:
           echo "attached to the release: sha256:$released"
           [ "$built" = "$released" ] \
             || { echo "::error::the wheel rebuilt from $TAG isn't the wheel the release attaches"; exit 1; }
+          echo "sha256=$built" >> "$GITHUB_OUTPUT"
+
+  attest:
+    needs: rebuild
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
       - name: Attest the wheel's build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: ${{ steps.build.outputs.wheel }}
+          subject-name: ${{ needs.rebuild.outputs.wheel }}
+          subject-digest: sha256:${{ needs.rebuild.outputs.sha256 }}
