@@ -12,7 +12,9 @@ The rest checks the release machinery itself, never against GitHub:
 
 * the workflows keep their purpose (test.yml's suite, offline and ci-ok jobs; install-smoke, by hand only,
   installs the release's wheel the way the README does, checked against the SHA-256 the release lists; resolve
-  runs weekly, wheels only; mlx-probe by hand only);
+  runs weekly, wheels only; mlx-probe by hand only; provenance, on each published release, rebuilds the wheel
+  from the tag the way release.sh builds it, checks it equals the wheel the release attaches, and only then attests
+  its build provenance);
 * CODEOWNERS and the pull-request template;
 * ``scripts/release.sh`` runs against a fake ``git``, ``gh``, ``scripts/models-local.sh``, ``tools/build_wheel.py``
   and release scan in a temporary repo. Without a RELEASE_SCAN command it can find (unset, empty, more than one
@@ -251,6 +253,40 @@ def test_mlx_probe_is_by_hand_and_pins_the_projects_mlx():
     for pkg in re.findall(r'"([A-Za-z0-9_.-]+[=<>!~][^"]*)"', runs):
         assert re.fullmatch(r"[A-Za-z0-9_.-]+==[0-9][0-9A-Za-z.]*", pkg), f"not an exact pin: {pkg}"
     assert "mx.ones(4).sum()" in runs and "model.predict" in runs
+
+
+def test_provenance_rebuilds_the_released_wheel_checks_it_and_attests_it():
+    wf = _wf("provenance.yml")
+    assert wf["on"] == {"release": {"types": ["published"]}}
+    assert wf["permissions"] == {"contents": "read"}
+    (job,) = wf["jobs"].values()
+    assert job["permissions"] == {"contents": "read", "id-token": "write", "attestations": "write"}
+    assert job["env"]["TAG"] == "${{ github.event.release.tag_name }}"
+    steps = job["steps"]
+
+    def at(test) -> int:
+        (i,) = [n for n, s in enumerate(steps) if test(s)]
+        return i
+    check = at(lambda s: '[[ "$TAG" =~ ^v[0-9]+\\.[0-9]+\\.[0-9]+$ ]]' in str(s.get("run", "")))
+    checkout = at(lambda s: str(s.get("uses", "")).startswith("actions/checkout@"))
+    build = at(lambda s: "tools/build_wheel.py" in str(s.get("run", "")))
+    compare = at(lambda s: "gh release download" in str(s.get("run", "")))
+    attest = at(lambda s: str(s.get("uses", "")).startswith("actions/attest-build-provenance@"))
+    assert check < checkout < build < compare < attest, "the wheel is attested only after it matches the release's"
+    # the same build as release.sh's Gate 4, from the commit the tag names
+    release_sh = (SCRIPTS / "release.sh").read_text(encoding="utf-8")
+    assert 'py="${PYTHON:-python3}"' in release_sh and '"$py" tools/build_wheel.py --out ' in release_sh
+    built = steps[build]["run"]
+    assert 'python3 tools/build_wheel.py --out "$RUNNER_TEMP/rebuilt"' in built
+    assert '[ "$(git rev-parse HEAD)" = "$(git rev-parse "refs/tags/$TAG^{commit}")" ]' in built
+    assert 'wheel="audiointake-${TAG#v}-py3-none-any.whl"' in built
+    compared = steps[compare]["run"]
+    assert steps[compare]["env"] == {"GH_TOKEN": "${{ github.token }}"}
+    assert 'shasum -a 256 "$RUNNER_TEMP/rebuilt/$wheel"' in compared
+    assert 'shasum -a 256 "$RUNNER_TEMP/released/$wheel"' in compared
+    assert '[ "$built" = "$released" ]' in compared and "exit 1" in compared
+    assert steps[attest]["with"] == {"subject-path": "${{ steps.build.outputs.wheel }}"}
+    assert steps[build]["id"] == "build" and 'echo "wheel=$RUNNER_TEMP/rebuilt/$wheel" >> "$GITHUB_OUTPUT"' in built
 
 
 def test_codeowners_require_razorii():

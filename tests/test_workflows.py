@@ -5,8 +5,9 @@
   the same tag.
 * No run script holds a ``${{ ... }}`` expression: a value reaches the shell only through an environment
   variable, so nothing a workflow is handed (an input, a ref, a job's result) is ever pasted into a script.
-* Every workflow's token is read-only (``contents: read``) and no job asks for more; no workflow runs on
-  ``pull_request_target``, reads a stored secret, or keeps the checkout's credentials.
+* Every workflow's token is read-only (``contents: read``) and no job asks for more, but provenance.yml's
+  ``attest`` job, which adds exactly what an attestation needs (``id-token: write``, ``attestations: write``);
+  no workflow runs on ``pull_request_target``, reads a stored secret, or keeps the checkout's credentials.
 * Every workflow runs one uv version: each ``astral-sh/setup-uv`` step names it exactly.
 * ``.gitattributes`` turns line-ending conversion off for every file, so a checkout is byte for byte the repo.
 * **The offline job proves a whole run, not just its edges.** test.yml's ``offline`` job runs the
@@ -31,6 +32,9 @@ TESTS = ROOT / "tests"
 WORKFLOWS = ROOT / ".github" / "workflows"
 FILES = sorted(WORKFLOWS.glob("*.yml"))
 
+# The one job that may ask for more than contents: read, and exactly what it asks for: signing and storing the
+# release wheel's build provenance (tests/test_release.py checks what it attests).
+ATTESTING = {("provenance.yml", "attest"): {"contents": "read", "id-token": "write", "attestations": "write"}}
 USES_LINE = re.compile(r"^\s*(?:-\s+)?uses:\s*(?P<ref>\S+)(?P<rest>.*)$")
 PINNED = re.compile(r"^(?P<action>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_./-]+)?)@(?P<sha>[0-9a-f]{40})$")
 TAG_COMMENT = re.compile(r"^\s+#\s*(?P<tag>v\d+(?:\.\d+){0,2})\s*$")
@@ -60,8 +64,9 @@ def pin_problems(lines: list[tuple[str, int, str, str]]) -> list[str]:
     return problems
 
 
-def test_there_are_the_five_workflows():
-    assert {p.name for p in FILES} == {"test.yml", "resolve.yml", "install-smoke.yml", "mlx-probe.yml", "pins.yml"}
+def test_there_are_the_six_workflows():
+    assert {p.name for p in FILES} == {"test.yml", "resolve.yml", "install-smoke.yml", "mlx-probe.yml", "pins.yml",
+                                       "provenance.yml"}
 
 
 def test_pins_runs_weekly_and_checks_every_release_pin():
@@ -140,6 +145,9 @@ def test_every_token_is_read_only(path: Path):
     assert wf["permissions"] == {"contents": "read"}, path.name
     for job_id, job in wf["jobs"].items():
         perms = job.get("permissions")
+        if (path.name, job_id) in ATTESTING:
+            assert perms == ATTESTING[(path.name, job_id)], f"{job_id}: permissions: {perms!r}"
+            continue
         if perms is None:
             continue
         assert isinstance(perms, dict), f"{job_id}: permissions: {perms!r} is wider than contents: read"
