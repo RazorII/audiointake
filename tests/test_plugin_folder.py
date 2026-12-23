@@ -7,8 +7,9 @@
   that shows one and asks it to point to the tool's own install steps instead, so the plugin never
   installs audiointake.
 * Only text and image files of the allowed types, each non-image under 256 KiB, at most 512 files.
-* SKILL.md's frontmatter is exactly ``name`` and ``description``, and no file names
-  ``${CLAUDE_*}`` (a plugin-runtime variable a directory plugin must not depend on).
+* SKILL.md's frontmatter is ``name`` and ``description`` and, of the Agent Skills spec's optional fields, only
+  ``license`` (MIT) and ``compatibility`` (1 to 500 characters, the spec's limit); the real skill has both. No
+  file names ``${CLAUDE_*}`` (a plugin-runtime variable a directory plugin must not depend on).
 * The frontmatter grants no question tool: a run never asks, so it never lists one. tests/test_docs.py checks
   the skill's text.
 * plugin.json has the fields the directory shows (``name``, ``displayName``, ``version``, ``description``,
@@ -38,7 +39,8 @@ ALLOWED_SUFFIXES = {".md", ".json", ".png", ".txt"}
 IMAGE_SUFFIXES = {".png"}
 MAX_TEXT_BYTES = 256 * 1024
 MAX_FILES = 512
-FRONTMATTER_KEYS = {"name", "description"}
+FRONTMATTER_KEYS = {"name", "description", "license", "compatibility"}
+COMPATIBILITY_MAX = 500                  # the Agent Skills spec's limit for `compatibility`
 PACKAGE_MANAGER_FILES = {
     ".npmrc", ".yarnrc", ".yarnrc.yml", ".pnpmfile.cjs", "package.json", "package-lock.json", "yarn.lock",
     "pnpm-lock.yaml", "bun.lockb", "bun.lock", "uv.toml", "uv.lock", "pyproject.toml", "setup.py", "setup.cfg",
@@ -165,6 +167,12 @@ def skill_problems(skill: Path) -> list[str]:
     desc = fm.get("description", "").strip().strip('"')
     if len(desc) > 1024:
         problems.append(f"the description is {len(desc)} characters, at most 1024")
+    if "license" in fm and fm["license"].strip().strip('"') != "MIT":
+        problems.append("the frontmatter's license must be MIT")
+    if "compatibility" in fm:
+        n = len(fm["compatibility"].strip().strip('"'))
+        if not 1 <= n <= COMPATIBILITY_MAX:
+            problems.append(f"compatibility is {n} characters, 1 to {COMPATIBILITY_MAX} allowed")
     return problems
 
 
@@ -298,7 +306,9 @@ def test_the_plugin_shows_no_download_and_run_command():
 def test_skill_frontmatter():
     _need(SKILL, "SKILL.md")
     assert skill_problems(SKILL) == []
-    assert frontmatter(SKILL.read_text(encoding="utf-8"))["name"].strip() == "audiointake"
+    fm = frontmatter(SKILL.read_text(encoding="utf-8"))
+    assert fm["name"].strip() == "audiointake"
+    assert fm.get("license") == "MIT" and fm.get("compatibility"), "the skill states its licence and what it needs"
 
 
 def test_plugin_manifest():
@@ -400,8 +410,14 @@ def test_download_rule_lets_plain_prose_say_install(tmp_path: Path):
 
 def test_frontmatter_rules(tmp_path: Path):
     skill = tmp_path / "SKILL.md"
-    skill.write_text("---\nname: x\ndescription: y\nlicense: MIT\nhooks: []\n---\n", encoding="utf-8")
-    assert skill_problems(skill) == ["frontmatter key 'hooks' isn't allowed", "frontmatter key 'license' isn't allowed"]
+    skill.write_text("---\nname: x\ndescription: y\nlicense: MIT\nhooks: []\nmetadata: {}\n---\n", encoding="utf-8")
+    assert skill_problems(skill) == ["frontmatter key 'hooks' isn't allowed", "frontmatter key 'metadata' isn't allowed"]
+    skill.write_text('---\nname: x\ndescription: y\nlicense: "MIT"\ncompatibility: "A Mac."\n---\n', encoding="utf-8")
+    assert skill_problems(skill) == []
+    skill.write_text("---\nname: x\ndescription: y\nlicense: Apache-2.0\ncompatibility: \"\"\n---\n", encoding="utf-8")
+    assert skill_problems(skill) == ["the frontmatter's license must be MIT", "compatibility is 0 characters, 1 to 500 allowed"]
+    skill.write_text("---\nname: x\ndescription: y\ncompatibility: " + "z" * 501 + "\n---\n", encoding="utf-8")
+    assert skill_problems(skill) == ["compatibility is 501 characters, 1 to 500 allowed"]
     skill.write_text("no frontmatter\n", encoding="utf-8")
     assert skill_problems(skill) == ["SKILL.md has no frontmatter block"]
     skill.write_text("---\nname: x\n---\n", encoding="utf-8")

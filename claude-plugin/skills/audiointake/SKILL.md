@@ -1,6 +1,8 @@
 ---
 name: audiointake
 description: "Transcribe recordings on a Mac with Apple silicon using audiointake, which tells speakers apart word by word and names the ones whose voices the user enrolled, then write notes: a summary, decisions, action items with owners, and the speaker-labelled transcript. Meetings, calls, interviews and voice memos in English, Spanish, German and the other languages of its core models, with optional packs for Hungarian and Thai. Runs whole batches without stopping to ask. Use whenever the user wants a recording transcribed, meeting notes or minutes from audio, who said what in a recording, action items from a call, or a voice remembered for later transcripts. Needs Claude Code on that Mac; it can't run in claude.ai's cloud sandbox."
+license: MIT
+compatibility: "Needs a Mac with Apple silicon (M1 or later) and macOS 14 Sonoma or newer, and audiointake installed with uv, which brings Python 3.14; ffmpeg comes with audiointake. Speaker labels need Apple's Command Line Tools. Runs in Claude Code on that Mac, not in claude.ai's cloud sandbox."
 ---
 
 # audiointake: recordings to transcripts and meeting notes
