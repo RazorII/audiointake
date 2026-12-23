@@ -6,10 +6,10 @@ Formats (``--format``, comma-separated, default ``md,json``):
 * ``json``: ``<stem> (transcript).json``, the machine transcript (format 1, ``docs/transcript-json.md``);
   ``relabel``, ``notes``, ``apply`` and ``enroll --from`` work from it.
 * ``txt``: ``<stem> (transcript).txt``, the classic plain-text transcript, byte for byte.
-* ``vtt``: ``<stem> (transcript).vtt``, WebVTT subtitles from the turns, each speaker in a voice span
-  (``render.vtt_file``).
-* ``srt``: ``<stem> (transcript).srt``, SubRip subtitles from the turns, ``<display>: `` before each speaker's text
-  (``render.srt_file``).
+* ``vtt``: ``<stem> (transcript).vtt``, WebVTT subtitles, at most two lines a cue, each speaker in a
+  voice span (``render.vtt_file``).
+* ``srt``: ``<stem> (transcript).srt``, SubRip subtitles, at most two lines a cue, ``<display>: ``
+  before a turn's first cue (``render.srt_file``).
 * ``sidecars``: the classic set under the classic names: ``<stem>.txt`` (always), ``<stem>.asr.json``,
   ``<stem>.diar.rttm`` and ``<stem>.speakers.json`` (each only when there is something in it), and
   ``<stem>.diarmeta.txt`` (always).
