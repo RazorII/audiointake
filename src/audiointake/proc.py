@@ -297,7 +297,7 @@ _TIMEOUTS: dict[str, Callable[[float], float]] = {
     "whisper": lambda d: max(900.0, 3 * d),
     "thai": lambda d: max(900.0, 3 * d),
     "fluidaudio": lambda d: max(300.0, d),
-    "speaker_id": lambda d: 600.0,
+    "speaker_id": lambda d: max(600.0, d / 4),
     "ffmpeg": lambda d: max(120.0, d / 4),
     "ffprobe": lambda d: max(120.0, d / 4),
 }
