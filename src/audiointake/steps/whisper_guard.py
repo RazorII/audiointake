@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import hashlib
 import inspect
-import os
 import sys
 import wave
 from types import ModuleType
@@ -42,11 +41,16 @@ def _pcm16(path: str) -> wave.Wave_read | None:
     """The wav, open, when it is 16 kHz mono 16-bit PCM and as long as its header says; None for anything else."""
     try:
         w = wave.open(path, "rb")
-    except (OSError, EOFError, wave.Error):
+    except (OSError, EOFError, RuntimeError, wave.Error):   # RuntimeError: sizes that contradict each other
         return None
-    if ((w.getframerate(), w.getnchannels(), w.getsampwidth()) == (16000, 1, 2) and w.getnframes() > 0
-            and os.path.getsize(path) >= 44 + 2 * w.getnframes()):        # 44: the shortest header
-        return w
+    try:
+        if (w.getframerate(), w.getnchannels(), w.getsampwidth()) == (16000, 1, 2) and w.getnframes() > 0:
+            w.setpos(w.getnframes() - 1)
+            if len(w.readframes(1)) == 2:                      # its last sample is there
+                w.rewind()
+                return w
+    except (OSError, RuntimeError):                            # a length that contradicts another one in the header
+        pass
     w.close()
     return None
 
