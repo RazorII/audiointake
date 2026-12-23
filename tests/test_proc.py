@@ -207,13 +207,22 @@ def test_keep_awake_without_caffeinate(tmp_path):
         assert pid is None
 
 
+def test_how_a_child_ended():
+    def how(rc, **kw):
+        return proc.Completed(rc, b"", **kw).how
+    assert (how(0), how(3), how(-9)) == ("exited 0", "exited 3", "killed by signal 9")
+    assert how(-15, timed_out=True, seconds=168.4) == "stopped at its time limit, after 168 s"
+    assert how(-15, stalled=True, seconds=60.0) == "stopped after 60 s, it had stopped working"
+
+
 # --------------------------------------------------------------------------- tables
 def test_child_timeouts():
     assert proc.child_timeout("parakeet", 100) == 600 and proc.child_timeout("parakeet", 1000) == 3000
     assert proc.child_timeout("whisper", 100) == 900 and proc.child_timeout("thai", 600) == 1800
     assert proc.child_timeout("fluidaudio", 100) == 300 and proc.child_timeout("fluidaudio", 4000) == 4000
     assert proc.child_timeout("speaker_id", 100) == 600 and proc.child_timeout("speaker_id", 14400) == 3600
-    assert proc.child_timeout("ffmpeg", 100) == 120 and proc.child_timeout("ffprobe", 4000) == 1000
+    assert proc.child_timeout("ffmpeg", 100) == 600 and proc.child_timeout("ffmpeg", 4000) == 4000
+    assert proc.child_timeout("ffprobe", 4000) == 1000
     with pytest.raises(ValueError):
         proc.child_timeout("swift", 10)
 

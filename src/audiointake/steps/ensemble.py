@@ -465,6 +465,8 @@ def transcribe(audio: Path, outdir: Path, template: str, fmt: str, rt: Runtime, 
             r = proc.run(args, env=rt.env, timeout=timeout("ffmpeg"), allowed=allowed, stdout="discard")
             for line in r.stderr_tail:
                 log(f"  ffmpeg: {line}")
+            if not r.ok:
+                log(f"  ffmpeg: {r.how}")
             return r.ok
 
         prim = asr(primary, "primary")
@@ -508,6 +510,7 @@ def transcribe(audio: Path, outdir: Path, template: str, fmt: str, rt: Runtime, 
                         if not ok:
                             for line in r.stderr_tail:
                                 log(f"  whisper: {line}")
+                            log(f"  whisper: {r.how}, no transcript")
                     if ok:
                         hu(f"{tmp}/whisper/whisper.json", prim, fj, wav, f"{tmp}/merged.json", outro=entry.outro,
                            log=log)
@@ -542,9 +545,8 @@ def transcribe(audio: Path, outdir: Path, template: str, fmt: str, rt: Runtime, 
                 else:
                     tag += "+th-failed"
                     summary = ThaiSummary(False, failed=True)
-                    last = list(r.stderr_tail) if r is not None else []
-                    log("asr: Thai screen failed — transcript kept without it: "
-                        + (last[-1][-300:] if last else "no 16 kHz wav"))
+                    last = [*r.stderr_tail[-1:], r.how] if r is not None else ["no 16 kHz wav"]
+                    log("asr: Thai screen failed — transcript kept without it: " + "; ".join(x[-300:] for x in last))
             d = load(merged)
             json_path = txt_path = None
             if fmt in ("json", "all"):

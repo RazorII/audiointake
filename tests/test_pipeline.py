@@ -1225,7 +1225,7 @@ def test_the_fluidaudio_tag_comes_from_the_runtime(monkeypatch, tmp_path, capsys
 def test_an_unknown_length_gets_the_engines_long_cap():
     from audiointake.steps.ensemble import NO_DURATION_TIMEOUT
     assert pipeline._timeout("fluidaudio", None) == pipeline._timeout("ffmpeg", 0.0) == NO_DURATION_TIMEOUT
-    assert pipeline._timeout("fluidaudio", 100.0) == 300.0 and pipeline._timeout("ffmpeg", 4000.0) == 1000.0
+    assert pipeline._timeout("fluidaudio", 100.0) == 300.0 and pipeline._timeout("ffmpeg", 4000.0) == 4000.0
 
 
 def test_a_custom_folder_only_an_expired_record_knew_names_nobody(monkeypatch, tmp_path, capsys):

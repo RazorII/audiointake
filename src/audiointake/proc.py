@@ -67,6 +67,15 @@ class Completed:
     def ok(self) -> bool:
         return self.returncode == 0 and not self.timed_out and not self.stalled
 
+    @property
+    def how(self) -> str:
+        """How it ended, for a log line. A child stopped at its limit has often written nothing."""
+        if self.timed_out:
+            return f"stopped at its time limit, after {self.seconds:.0f} s"
+        if self.stalled:
+            return f"stopped after {self.seconds:.0f} s, it had stopped working"
+        return f"killed by signal {-self.returncode}" if self.returncode < 0 else f"exited {self.returncode}"
+
 
 _LIVE: dict[int, subprocess.Popen] = {}         # pid (= process group id) -> child
 _LIVE_LOCK = threading.Lock()
@@ -298,7 +307,9 @@ _TIMEOUTS: dict[str, Callable[[float], float]] = {
     "thai": lambda d: max(900.0, 3 * d),
     "fluidaudio": lambda d: max(300.0, d),
     "speaker_id": lambda d: max(600.0, d / 4),
-    "ffmpeg": lambda d: max(120.0, d / 4),
+    # evening out the loudness of 11 minutes took 9 s, and 73 s on a very busy Mac: a limit of a quarter of the length
+    # is close enough to that to stop work that would have finished
+    "ffmpeg": lambda d: max(600.0, d),
     "ffprobe": lambda d: max(120.0, d / 4),
 }
 CHILD_KINDS = tuple(_TIMEOUTS)

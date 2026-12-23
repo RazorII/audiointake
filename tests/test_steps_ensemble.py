@@ -281,7 +281,22 @@ def test_vote_that_leaves_no_file_keeps_the_primary(rig):
     (rig.models["whisper"].path / "skip").write_text("")
     res, _, lines = rig.run(rig.runtime(keys=("ultra", "v3", "whisper"), routes={"hu_vote"}), force_lang="hu")
     assert res.hu_route == "vote_failed" and res.tag == "parakeet-ultra-mlx+hu-failed"
-    assert any("the Whisper vote failed" in x for x in lines)
+    assert any("the Whisper vote failed" in x for x in lines) and "  whisper: exited 0, no transcript" in lines
+
+
+def test_the_log_says_when_the_vote_was_dropped_at_a_time_limit(rig, monkeypatch):
+    """ffmpeg evens out the loudness before the vote. Stopped at its limit it leaves nothing on stderr."""
+    _vote_rig(rig)
+    real = proc.run
+
+    def slow(argv, **kw):
+        if any("loudnorm" in str(a) for a in argv):
+            return proc.Completed(-15, b"", timed_out=True, seconds=168.4)
+        return real(argv, **kw)
+    monkeypatch.setattr(proc, "run", slow)
+    res, _, lines = rig.run(rig.runtime(keys=("ultra", "v3", "whisper"), routes={"hu_vote"}), force_lang="hu")
+    assert res.hu_route == "vote_failed" and "  ffmpeg: stopped at its time limit, after 168 s" in lines
+    assert rig.calls(rig.models["whisper"].path) == []
 
 
 def test_vote_failing_keeps_the_primary(rig):
@@ -392,7 +407,7 @@ def test_children_timeouts_follow_the_duration(rig, monkeypatch):
                                                        encoding="utf-8")
     rt = rig.runtime(keys=("ultra", "v3", "whisper"), routes={"thai_screen"})
     rig.run(rt, duration_s=1000.0)
-    assert dict(seen) == {"audiointake.steps.parakeet_guard": 3000.0, "ffmpeg": 250.0,
+    assert dict(seen) == {"audiointake.steps.parakeet_guard": 3000.0, "ffmpeg": 1000.0,
                           "audiointake.steps.thai": 3000.0}
     seen.clear()
     rig.run(rt)
