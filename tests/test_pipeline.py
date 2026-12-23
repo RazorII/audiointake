@@ -1366,7 +1366,7 @@ def test_added_formats_take_the_transcripts_own_settings(fx, tmp_path, capsys, f
     assert code == 0 and codes(recs[0], "notes")[-1] == "already_done"
     # a setting named has to be the transcript's, and the plain command still asks for its own
     for flags in (("--format", "md,json,vtt", "--no-speakers"), ("--format", "md,vtt", "--lang", "fr"),
-                  ("--format", "md,vtt", "--speakers", "2"), ()):
+                  ("--format", "md,vtt", "--speakers", "2"), (), ("--format", "json"), ("--format", "md")):
         code, recs, _ = run(capsys, a, *flags)
         assert code == 2 and recs[0]["error"]["code"] == "output_exists"
     assert not (tmp_path / "x (transcript).vtt").exists()

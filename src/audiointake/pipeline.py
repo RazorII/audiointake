@@ -519,7 +519,7 @@ def _kept(stem: str, outdir: Path, sha: str, o: Options, rec: Mapping[str, Any])
     """The transcript JSON an earlier run left in this folder, when it is unchanged (its seal), of this recording and
     not made with other settings than this command names; else None.
 
-    A command that asks for other formats than the usual two and names no setting takes the transcript as it is: who
+    A command that asks for a format beyond the usual two and names no setting takes the transcript as it is: who
     transcribed with ``--lang de`` won't type it again to get subtitles. The plain command still has to match, so a
     plain run after ``--no-speakers`` never reads as done."""
     if "sidecars" in o.formats:                          # the recogniser's own files aren't kept in the transcript
@@ -531,7 +531,7 @@ def _kept(stem: str, outdir: Path, sha: str, o: Options, rec: Mapping[str, Any])
     doc = outputs.parse_transcript(data)
     if doc is None or not outputs.seal_ok(data) or (doc.get("input") or {}).get("sha256") != sha:
         return None
-    as_it_is = (set(o.formats) != set(outputs.DEFAULT_FORMATS) and o.speakers is None
+    as_it_is = (not set(o.formats) <= set(outputs.DEFAULT_FORMATS) and o.speakers is None
                 and o.digest() == Options().digest())
     return (jp, doc) if as_it_is or doc.get("options_digest") == rec["options_digest"] else None
 
