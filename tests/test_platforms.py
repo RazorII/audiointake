@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -122,9 +123,11 @@ def test_parse_version(text, want):
     assert platforms.parse_version(text) == want
 
 
-def test_free_bytes(tmp_path):
+def test_free_bytes(tmp_path, monkeypatch):
     assert platforms.free_bytes(tmp_path) > 0
-    assert platforms.free_bytes(tmp_path / "not" / "yet") == platforms.free_bytes(tmp_path)
+    asked = []                       # not two measurements compared: other programs write to the disk in between
+    monkeypatch.setattr(os, "statvfs", lambda p: asked.append(p) or SimpleNamespace(f_bavail=3, f_frsize=4096))
+    assert platforms.free_bytes(tmp_path / "not" / "yet") == 3 * 4096 and asked == [tmp_path]
 
 
 # --------------------------------------------------------------------------- the Swift toolchain helpers
