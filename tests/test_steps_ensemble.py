@@ -38,15 +38,10 @@ print("parakeet-mlx ran without the stft guard", file=sys.stderr)
 sys.exit(9)
 '''
 
-FAKE_WHISPER = RECORDER + r'''
-a = sys.argv[1:]
-model, d = a[a.index("--model") + 1], a[a.index("--output-dir") + 1]
-record(model, "calls.jsonl")
-if os.path.exists(os.path.join(model, "fail")):
-    sys.exit(2)
-os.makedirs(d, exist_ok=True)
-with open(os.path.join(model, "result.json"), encoding="utf-8") as src, open(os.path.join(d, "whisper.json"), "w", encoding="utf-8") as dst:
-    dst.write(src.read())
+FAKE_WHISPER = r'''
+import sys
+print("mlx_whisper ran without its memory guard", file=sys.stderr)
+sys.exit(9)
 '''
 
 FAKE_FFMPEG = RECORDER + r'''
@@ -75,6 +70,17 @@ if a[:len(GUARD)] == GUARD:                              # parakeet-mlx, through
         sys.exit(1)
     os.makedirs(d, exist_ok=True)
     with open(os.path.join(model, "result.json"), encoding="utf-8") as src, open(os.path.join(d, t + ".json"), "w", encoding="utf-8") as dst:
+        dst.write(src.read())
+    sys.exit(0)
+if a[:6] == [*GUARD[:5], "audiointake.steps.whisper_guard"]:   # mlx_whisper, through its memory guard
+    model, d = a[a.index("--model") + 1], a[a.index("--output-dir") + 1]
+    record(model, "calls.jsonl")
+    if os.path.exists(os.path.join(model, "fail")):
+        sys.exit(2)
+    if os.path.exists(os.path.join(model, "skip")):      # its command line exits 0 after any error, with no file
+        sys.exit(0)
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(model, "result.json"), encoding="utf-8") as src, open(os.path.join(d, "whisper.json"), "w", encoding="utf-8") as dst:
         dst.write(src.read())
     sys.exit(0)
 record(here, "thai-calls.jsonl")
@@ -268,6 +274,14 @@ def test_detected_language_takes_the_vote(rig, tmp_path):
 def _lang_doc(seed):
     from fixtures.steps import synth
     return synth.lang_input(seed, sorted(ensemble.HU_WORDS))
+
+
+def test_vote_that_leaves_no_file_keeps_the_primary(rig):
+    _vote_rig(rig)
+    (rig.models["whisper"].path / "skip").write_text("")
+    res, _, lines = rig.run(rig.runtime(keys=("ultra", "v3", "whisper"), routes={"hu_vote"}), force_lang="hu")
+    assert res.hu_route == "vote_failed" and res.tag == "parakeet-ultra-mlx+hu-failed"
+    assert any("the Whisper vote failed" in x for x in lines)
 
 
 def test_vote_failing_keeps_the_primary(rig):

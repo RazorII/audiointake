@@ -23,6 +23,7 @@ DIAR_VARIANT = "offline"
 DIAR_THRESHOLD = "0.4"
 DIAR_WAV_SUFFIX = ".16k.wav"     # the diarizer names each RTTM line after the wav's stem: <stem>.16k
 PARAKEET_GUARD = "audiointake.steps.parakeet_guard"   # parakeet-mlx's command line with its stft fixed
+WHISPER_GUARD = "audiointake.steps.whisper_guard"     # mlx_whisper's, with its memory held down
 
 
 def _abs(p: PathLike, what: str) -> str:
@@ -121,6 +122,12 @@ def parakeet(python: PathLike, audio: PathLike, model: PathLike, outdir: PathLik
     return [_abs(python, "python"), "-I", "-B", "-X", "utf8", "-m", PARAKEET_GUARD, _abs(audio, "audio"),
             "--model", _abs(model, "model"), "--output-format", "json", "--output-dir", _abs(outdir, "outdir"),
             "--output-template", template]
+
+
+def whisper_command(python: PathLike) -> list[str]:
+    """mlx_whisper's command line through ``steps/whisper_guard.py`` (its memory held down on a long recording);
+    mlx_whisper's own arguments follow. The same Python and the same mode as ``parakeet``."""
+    return [_abs(python, "python"), "-I", "-B", "-X", "utf8", "-m", WHISPER_GUARD]
 
 
 def diarize(fluidaudiocli: PathLike, wav: PathLike, rttm: PathLike, *, models: PathLike) -> list[str]:

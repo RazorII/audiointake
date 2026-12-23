@@ -165,6 +165,22 @@ def test_lid_model_is_required():
     assert ei.value.code == 2
 
 
+def test_the_worker_caps_mlxs_buffer_cache_before_it_loads_a_model(monkeypatch):
+    done = []
+    core = types.ModuleType("mlx.core")
+    core.set_cache_limit, core.float16 = (lambda n: done.append(("limit", n))), "float16"
+    mlx, whisper = types.ModuleType("mlx"), types.ModuleType("mlx_whisper")
+    mlx.core = core
+    load, tok = types.ModuleType("mlx_whisper.load_models"), types.ModuleType("mlx_whisper.tokenizer")
+    load.load_model = lambda path, dtype: done.append(("load", path)) or types.SimpleNamespace(
+        is_multilingual=True, num_languages=100)
+    tok.get_tokenizer = lambda multilingual, num_languages: "tok"
+    for m in (mlx, core, whisper, load, tok):
+        monkeypatch.setitem(sys.modules, m.__name__, m)
+    thai.LID("/m/whisper")
+    assert done == [("limit", 1 << 30), ("load", "/m/whisper")]
+
+
 def test_window_size_is_whispers():
     """Read from mlx_whisper's source, not imported (importing it needs mlx and a Metal device)."""
     import importlib.util

@@ -122,6 +122,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+`src/audiointake/steps/whisper_guard.py` follows the `stft` and `log_mel_spectrogram` functions of [mlx-whisper](https://github.com/ml-explore/mlx-examples/tree/main/whisper) `mlx_whisper/audio.py`, as released on PyPI as 0.4.3 (the module pins their source by its SHA-256). It is changed to work through a recording in blocks with the same result. mlx-whisper is under the MIT licence above, with the same copyright line.
+
 `src/audiointake/steps/parakeet_guard.py` holds a copy of the `stft` function from [senstella/parakeet-mlx](https://github.com/senstella/parakeet-mlx) `parakeet_mlx/audio.py`, as released on PyPI as 0.8.2 (the repository has no tags; the module pins the function's source by its SHA-256). It is changed in two places, marked in the code: the frames are counted as parakeet-mlx 0.5.3 counted them, which audiointake's transcripts were made with, and the padded audio gets zeros after it, so that last frame never reads past it (parakeet-mlx issue #66). parakeet-mlx is under this licence (its terms below; the file's appendix on applying it to your own work is left out), and has no NOTICE file:
 
 ```

@@ -186,8 +186,8 @@ def test_smoke_commands_run_the_programs_a_run_uses(kind, tmp_path):
     elif kind == "campplus":
         assert cmd[1:5] == ["-I", "-B", "-m", "audiointake.setup.smoke"]
     else:
-        assert cmd[0].endswith("mlx_whisper") and cmd[cmd.index("--language") + 1] == ("th" if kind == "typhoon"
-                                                                                         else "hu")
+        assert cmd[1:7] == ["-I", "-B", "-X", "utf8", "-m", "audiointake.steps.whisper_guard"]
+        assert cmd[cmd.index("--language") + 1] == ("th" if kind == "typhoon" else "hu")
 
 
 def _verified_fallback(tmp_path, monkeypatch):

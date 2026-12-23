@@ -1,9 +1,9 @@
 """Setup's smoke tests: does each verified model load and run on generated audio, and the canary's check.
 
 A smoke is a 3 s generated sine (``argv.tone_wav``) run through the model's own program in a child, exactly as a
-run calls it, offline: ``parakeet-mlx`` for the two Parakeet models, ``mlx_whisper`` for Whisper and the
-converted Typhoon, and this module's own ``campplus`` worker for the speaker-embedding model (``python -I -m
-audiointake.setup.smoke campplus ONNX WAV``). Nemotron is smoke-tested with the FluidAudio build
+run calls it, offline: ``parakeet-mlx`` for the two Parakeet models, ``mlx_whisper``, both through their guards, for
+Whisper and the converted Typhoon, and this module's own ``campplus`` worker for the speaker-embedding model
+(``python -I -m audiointake.setup.smoke campplus ONNX WAV``). Nemotron is smoke-tested with the FluidAudio build
 (``fluidaudio.smoke``). A smoke passes when the child exits 0 within its cap and leaves its output.
 
 ``canary_check`` reads the transcript JSON the canary run wrote and passes when every ``must_find`` word appears
@@ -38,7 +38,7 @@ def _command(kind: str, model: Path, wav: Path, out: Path, scripts: Path) -> tup
         return (argv.parakeet(sys.executable, wav, model, out, "smoke"), out / "smoke.json")   # as a run reads it
     if kind in ("whisper", "whisper_lid", "typhoon"):
         lang = "th" if kind == "typhoon" else "hu"
-        return ([str(scripts / "mlx_whisper"), str(wav), "--model", str(model), "--language", lang,
+        return ([*argv.whisper_command(sys.executable), str(wav), "--model", str(model), "--language", lang,
                  "--output-format", "json", "--output-dir", str(out), "--output-name", "smoke"], out / "smoke.json")
     if kind == "campplus":
         return ([sys.executable, "-I", "-B", "-m", "audiointake.setup.smoke", "campplus", str(model), str(wav),

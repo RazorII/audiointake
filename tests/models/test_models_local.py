@@ -118,9 +118,10 @@ def test_peak_footprint_of_every_model_child_recorded(models_env, pinned_audio, 
     # Parakeet's kind comes from argv.py's own command line, so the floor follows it when that command changes
     # (it was the parakeet-mlx script until the stft guard made it `python -m audiointake.steps.parakeet_guard`).
     parakeet = child_kind(argv.parakeet("/python", "/audio", "/model", "/out", "t"))
+    whisper = child_kind(argv.whisper_command("/python"))
     routes = [  # route, input, flags, {kind of child: least plausible peak footprint}
         ("core", fx / "gapfill-de.wav", ["--no-names"], {parakeet: GiB // 2, "fluidaudiocli": 1}),
-        ("vote", fx / "vote.wav", ["--no-names"], {"mlx_whisper": GiB}),
+        ("vote", fx / "vote.wav", ["--no-names"], {whisper: GiB}),
         ("thai_turns", fx / "turns.wav", ["--no-names"], {"audiointake.steps.thai": GiB}),
         ("speakers", ami, ["--voices", str(voices)], {"audiointake.steps.speaker_id": 1}),
     ]

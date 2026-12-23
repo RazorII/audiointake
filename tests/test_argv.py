@@ -84,6 +84,11 @@ def test_parakeet_runs_through_the_stft_guard():
         "--output-format", "json", "--output-dir", "/w/tmp", "--output-template", "primary"]
 
 
+def test_whisper_runs_through_its_memory_guard():
+    assert argv.whisper_command("/t/python") == [
+        "/t/python", "-I", "-B", "-X", "utf8", "-m", "audiointake.steps.whisper_guard"]
+
+
 @pytest.mark.parametrize("bad", ["", "a/b", "a\x00b"])
 def test_parakeet_template_is_a_plain_name(bad):
     with pytest.raises(ValueError):

@@ -374,10 +374,10 @@ def parakeet_argv(python, audio, model_path, outdir, name) -> list[str]:
     return A.parakeet(python, audio, model_path, outdir, name)
 
 
-def whisper_vote_argv(cli, wav, model_path, language, outdir) -> list[str]:
-    """mlx_whisper as the vote route runs it: the language forced, no conditioning on earlier text, greedy, a
+def whisper_vote_argv(python, wav, model_path, language, outdir) -> list[str]:
+    """mlx_whisper, through its memory guard, as the vote route runs it: the language forced, no conditioning on earlier text, greedy, a
     compression-ratio guard; its own folder and a fixed name (mlx_whisper cuts the output name at its last dot)."""
-    return [os.fspath(cli), os.fspath(wav), "--model", os.fspath(model_path),
+    return [*A.whisper_command(python), os.fspath(wav), "--model", os.fspath(model_path),
             "--language", language, "--condition-on-previous-text", "False",
             "--temperature", "0", "--compression-ratio-threshold", "2.0",
             "--output-format", "json", "--output-dir", os.fspath(outdir), "--output-name", "whisper"]
@@ -501,10 +501,10 @@ def transcribe(audio: Path, outdir: Path, template: str, fmt: str, rt: Runtime, 
                     ok = have_wav()
                     ok = ok and ffmpeg(A.loudnorm_wav(rt.tools.ffmpeg, audio, norm_wav))
                     if ok:
-                        r = proc.run(whisper_vote_argv(rt.tools.whisper_cli, norm_wav, rt.models["whisper"].path,
+                        r = proc.run(whisper_vote_argv(rt.tools.python, norm_wav, rt.models["whisper"].path,
                                                        entry.code, f"{tmp}/whisper"),
                                      env=rt.env, timeout=timeout("whisper"), allowed=allowed, stdout="discard")
-                        ok = r.returncode == 0 and not r.timed_out
+                        ok = r.ok and os.path.exists(f"{tmp}/whisper/whisper.json")   # it exits 0 after an error too
                         if not ok:
                             for line in r.stderr_tail:
                                 log(f"  whisper: {line}")
