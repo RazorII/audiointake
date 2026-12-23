@@ -1,0 +1,185 @@
+"""How subtitles are cut (``audiointake.cues``): sentence ends, word times, line and time limits, Thai, and what
+happens without word times. The files' layout is tested in tests/test_outputs.py."""
+from __future__ import annotations
+
+import json
+import unicodedata
+from pathlib import Path
+
+import pytest
+
+from audiointake import cues, render
+from audiointake.steps import merge_speakers
+
+STEPS = Path(__file__).parent / "fixtures" / "steps"
+RTTMS = [None, "diar-1", "diar-2", "diar-3", "diar-4"]
+# made-up Thai without a space: marks above and below, vowels written before and after their consonant
+THAI = "สวัสดีครับวันนี้เราจะประชุมเรื่องงบประมาณของโครงการใหม่และแผนงานสำหรับปีหน้าน้ำเปล่ากับที่นั่งเก้าอี้"
+
+
+def said(text: str, start: float, step: float = 0.5, spoken: float = 0.5) -> dict:
+    """A sentence whose words start every ``step`` seconds and last ``spoken``."""
+    words = [[round(start + i * step, 2), round(start + i * step + spoken, 2), w] for i, w in enumerate(text.split())]
+    return {"start": words[0][0], "end": words[-1][1], "text": text, "w": words}
+
+
+def untimed(text: str, start: float, end: float) -> dict:
+    return {"start": start, "end": end, "text": text}
+
+
+def turn(text: str, start: float, end: float, label: str | None = None, display: str = "") -> dict:
+    return {"label": label, "display": display, "start": start, "end": end, "text": text}
+
+
+def cut(sentences: list[dict] | None, turns: list[dict] | None = None) -> list[cues.Cue]:
+    """The cues of these sentences, in one turn unless ``turns`` says otherwise."""
+    if turns is None:
+        turns = [turn(" ".join(s["text"] for s in sentences), sentences[0]["start"], sentences[-1]["end"])]
+    asr = None if sentences is None else {"sentences": sentences}
+    got = cues.cues(asr, [render.as_turn(t) for t in turns])
+    check(got, turns)
+    return got
+
+
+def shape(got: list[cues.Cue]) -> list[tuple]:
+    return [(c.start, c.end, c.lines) for c in got]
+
+
+def check(got: list[cues.Cue], turns: list[dict]) -> None:
+    """What holds for every transcript."""
+    for k, t in enumerate(turns):
+        text = " ".join(" ".join(c.lines) for c in got if c.turn == k)
+        assert "".join(text.split()) == "".join(t["text"].split())              # every word once, in order, in its turn
+        if all(len(w) <= cues.LINE for w in t["text"].split()):
+            assert text.split() == t["text"].split()
+    assert all(1 <= len(c.lines) <= 2 and all(0 < len(x) <= 42 for x in c.lines) for c in got)
+    assert all(0 < c.end - c.start <= 7000 for c in got)
+    assert [c.first for c in got] == [i == 0 or got[i - 1].turn != c.turn for i, c in enumerate(got)]
+    for a, b in zip(got, got[1:]):
+        assert a.start < b.start and a.turn <= b.turn
+        assert a.end - a.start >= 1000 or a.end >= b.start                      # shorter only when the next one starts
+    assert not got or got[-1].end - got[-1].start >= 1000
+
+
+def merged(asr: dict, rttm: str | None) -> list[dict]:
+    m = merge_speakers.merge(asr, rttm, None)
+    turns = m.turns if any(t.label for t in m.turns) else render.paragraphs(asr["sentences"])
+    return [render.turn_dict(t) for t in turns]
+
+
+def test_whole_sentences_share_a_cue_while_they_fit():
+    assert shape(cut([said("One two three.", 0), said("Four five six.", 1.5)])) == [
+        (0, 3000, ("One two three. Four five six.",))]
+
+
+def test_a_cut_falls_at_the_sentence_end_not_at_the_last_word_that_fits():
+    sentences = [said("alpha bravo charlie delta echo foxtrot golf hotel.", 0, 0.3, 0.3),
+                 said("india juliett kilo lima mike november oscar papa.", 2.4, 0.3, 0.3)]
+    assert [" ".join(c.lines) for c in cut(sentences)] == [s["text"] for s in sentences]
+
+
+def test_the_end_of_a_long_sentence_is_not_joined_to_the_next():
+    got = cut([said(" ".join(["alpha"] * 18) + " end.", 0, 0.3, 0.3), said("Next one.", 5.7, 0.3, 0.3)])
+    assert got[-1].lines == ("Next one.",)
+
+
+def test_a_pause_ends_a_cue_and_a_short_cue_runs_into_it():
+    assert shape(cut([said("One two.", 0, 0.3, 0.3), said("Three four.", 1.6, 0.3, 0.3)])) == [
+        (0, 1000, ("One two.",)), (1600, 2600, ("Three four.",))]
+
+
+def test_word_times_cut_a_sentence_at_its_pause():
+    s = {"start": 0.0, "end": 6.0, "text": "One two three four.",
+         "w": [[0.0, 0.4, "One"], [0.4, 1.0, "two"], [5.0, 5.4, "three"], [5.4, 6.0, "four."]]}
+    assert shape(cut([s])) == [(0, 1000, ("One two",)), (5000, 6000, ("three four.",))]
+
+
+def test_a_short_cue_stops_where_the_next_speaker_starts():
+    got = cut([said("Yes.", 0, 0.3, 0.3), said("No.", 0.5, 0.3, 0.3)],
+              [turn("Yes.", 0, 0.3, "speaker_0", "Speaker 1"), turn("No.", 0.5, 0.8, "speaker_1", "Speaker 2")])
+    assert shape(got) == [(0, 500, ("Yes.",)), (500, 1500, ("No.",))] and [c.turn for c in got] == [0, 1]
+
+
+def test_a_three_minute_turn():
+    got = cut([said(" ".join(f"word{i}x{j}" for j in range(30)) + ".", 15 * i) for i in range(12)])
+    assert len(got) > 25 and got[-1].end == 180_000
+
+
+def test_a_sentence_without_word_times_is_cut_in_proportion():
+    text = " ".join(["aaaa"] * 8 + ["bbbb"] * 8 + ["cccc"] * 8 + ["dddd"] * 8)
+    a, b = cut([untimed(text, 10, 18)])
+    assert a.start == 10_000 and b.end == 18_000 and a.end == b.start and abs(b.start - 14_000) <= 300
+
+
+def test_a_slow_sentence_without_word_times_is_not_cut_into_single_words():
+    got = cut([untimed("one two three four five six seven eight nine ten.", 0, 16)])
+    assert len(got) == 3 and got[-1].end == 16_000
+
+
+@pytest.mark.parametrize("following", [60, 5], ids=["room after it", "the next starts at once"])
+def test_a_turn_of_no_length(following: int):
+    text = " ".join(["lorem ipsum dolor sit amet"] * 7)
+    got = cut([untimed(text, 5, 5), untimed("End.", following, following + 1)],
+              [turn(text, 5, 5, "speaker_0", "Speaker 1"),
+               turn("End.", following, following + 1, "speaker_1", "Speaker 2")])
+    mine = [c for c in got if c.turn == 0]
+    assert len(mine) == 3 and mine[0].start == 5000
+    if following == 60:                               # a second or so each, not one flash and a long rest
+        assert mine[-1].end <= 9000 and all(c.end - c.start >= 700 for c in mine)
+
+
+def _thai_lines(text: str) -> list[str]:
+    lines = [x for c in cut([untimed(text, 0, 30)]) for x in c.lines]
+    for x in lines:
+        assert unicodedata.category(x[0]) not in ("Mn", "Mc") and x[0] not in "ะาำๅๆฯ", x
+        assert x[-1] not in "เแโใไ", x
+    return lines
+
+
+def test_thai_is_never_cut_inside_a_character_with_its_marks():
+    assert len(_thai_lines(f"{THAI} {THAI}")) > 4
+    for n in range(1, 43):                            # moves every possible cut over every character
+        _thai_lines("ก" * n + THAI + THAI)
+
+
+@pytest.mark.parametrize("word", ["a" * 42 + ".", "a" * 42 + ").", "https://example.com/" + "a" * 21 + "/,"])
+def test_punctuation_after_a_word_as_long_as_a_line(word: str):
+    got = cut([untimed(f"{word} End.", 0, 5)])                          # check() holds every line to 42 characters
+    assert not any(x[0] in ".,)/" for c in got for x in c.lines)
+
+
+def test_a_long_run_of_punctuation_keeps_to_the_line():
+    assert [len(x) for c in cut([untimed("." * 100, 0, 5)]) for x in c.lines] == [42, 42, 16]
+
+
+def test_turns_the_words_dont_spell_are_cut_between_their_own_times():
+    turns = [turn("One two.", 0, 1), turn("Other words.", 20, 21)]
+    want = [(0, 1000, ("One two.",)), (20_000, 21_000, ("Other words.",))]
+    assert shape(cut([said("One two.", 0), said("Three four.", 20)], turns)) == want
+    assert shape(cut([], turns)) == want and shape(cut(None, turns)) == want
+
+
+@pytest.mark.parametrize("rttm", RTTMS, ids=lambda r: r or "no speakers")
+def test_every_step_fixture(rttm: str | None):
+    text = (STEPS / f"{rttm}.rttm.txt").read_text(encoding="utf-8") if rttm else None
+    seen = 0
+    for path in sorted(STEPS.glob("*.json")):
+        try:
+            asr = json.loads(path.read_text(encoding="utf-8"))
+        except ValueError:
+            continue
+        if not isinstance(asr, dict) or not asr.get("sentences"):
+            continue
+        turns = merged(asr, text)
+        check(cues.cues(asr, [render.as_turn(t) for t in turns]), turns)
+        seen += 1
+    assert seen > 50
+
+
+def test_a_name_never_moves_a_cut():
+    asr = json.loads((STEPS / "asr-g1a.json").read_text(encoding="utf-8"))
+    rttm = (STEPS / "diar-1.rttm.txt").read_text(encoding="utf-8")
+    plain, named = (merge_speakers.merge(asr, rttm, names).turns
+                    for names in (None, {"speaker_0": "A much longer name than the number it replaces"}))
+    assert {t.display for t in plain} != {t.display for t in named}
+    assert cues.cues(asr, plain) == cues.cues(asr, named)

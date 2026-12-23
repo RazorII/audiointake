@@ -484,7 +484,7 @@ def test_vtt_escapes_display_names_and_names_only_labelled_turns():
     assert render.vtt_file(turns) == (
         "WEBVTT\n"
         "\n00:00:01.000 --> 00:00:02.000\n<v A&amp;B &lt;Co&gt; Ltd>x</v>\n"
-        "\n00:00:03.000 --> 00:00:03.001\nno display\n"                       # a cue always ends after it starts
+        "\n00:00:03.000 --> 00:00:04.000\nno display\n"                       # no length: it lasts to the next one
         "\n00:00:04.000 --> 00:00:05.000\nno label\n")
 
 
@@ -502,3 +502,13 @@ def test_subtitles_render_turns_and_their_json_form_alike():
     turns = [render.as_turn(t) for t in SUB_TURNS]
     assert render.vtt_file(turns) == render.vtt_file(SUB_TURNS)
     assert render.srt_file(turns) == render.srt_file(SUB_TURNS)
+
+
+def test_a_long_turn_is_named_once_in_srt_and_on_every_cue_in_vtt():
+    turns = [{"label": "speaker_0", "display": "Jane Doe", "start": 0, "end": 6,
+              "text": "This first sentence is long enough to need two lines. This second one starts a cue of its own, "
+                      "and has two as well."}]
+    assert render.srt_file(turns) == (
+        "1\n00:00:00,000 --> 00:00:02,869\nJane Doe: This first sentence is long\nenough to need two lines.\n\n"
+        "2\n00:00:02,869 --> 00:00:06,000\nThis second one starts a cue of\nits own, and has two as well.\n")
+    assert render.vtt_file(turns).count("<v Jane Doe>") == render.vtt_file(turns).count("</v>") == 2

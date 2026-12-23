@@ -17,19 +17,22 @@ the recording date is unknown, and the speaker part when there are no speaker la
 the sentences are grouped into paragraphs wherever the speech pauses for 2 s or more, each headed by its start
 time and no name.
 
-The subtitles (``.vtt`` and ``.srt``) have one cue per turn with text, its text on one line::
+The subtitles (``.vtt`` and ``.srt``) cut the turns into cues of at most two lines (``cues.cues``)::
 
     WEBVTT
 
     00:00:00.320 --> 00:00:04.420
-    <v <display>><turn text></v>
+    <v <display>><line>
+    <line></v>
 
     1
     00:00:00,320 --> 00:00:04,420
-    <display>: <turn text>
+    <display>: <line>
+    <line>
 
-WebVTT's voice span and SRT's ``<display>: `` are there only when the turn has a speaker label and a display.
-WebVTT writes ``&``, ``<`` and ``>`` in the text and the display as ``&amp;``, ``&lt;`` and ``&gt;``.
+A name is there only when the turn has a speaker label and a display: in WebVTT as a voice span around every cue,
+in SRT as ``<display>: `` before a turn's first cue. WebVTT writes ``&``, ``<`` and ``>`` in the text and the display
+as ``&amp;``, ``&lt;`` and ``&gt;``.
 
 Pure functions: nothing here reads or writes a file.
 """
@@ -39,6 +42,7 @@ import math
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
+from . import cues
 from .contracts import Turn
 
 HOUR_S = 3600.0
@@ -151,10 +155,6 @@ def md_file(*, title: str, recorded_at: str | None, duration_s: float | None,
 
 
 # --------------------------------------------------------------------------- subtitles: WebVTT and SRT
-def _ms(seconds: Any) -> int:
-    return max(0, int(round(_num(seconds, 0.0) * 1000)))
-
-
 def cue_time(ms: int, *, sep: str) -> str:
     """``HH:MM:SS.mmm`` (WebVTT, ``sep`` ".") or ``HH:MM:SS,mmm`` (SRT, ``sep`` ","); hours grow past 99."""
     h, rem = divmod(ms, 3_600_000)
@@ -163,20 +163,12 @@ def cue_time(ms: int, *, sep: str) -> str:
     return f"{h:02d}:{m:02d}:{s:02d}{sep}{rest:03d}"
 
 
-def _cues(turns: Iterable[Turn | Mapping[str, Any]]) -> list[tuple[int, int, str, str]]:
-    """(start ms, end ms, display or "", text) for each turn with text, its text on one line. A cue ends after it
-    starts, as both formats need, so a turn of no length lasts a millisecond."""
-    out = []
-    for t in turns:
-        t = as_turn(t)
-        text = " ".join(t.text.split())
-        if not text:
-            continue
-        start = _ms(t.start)
-        end = max(_ms(t.end), start + 1)
-        display = " ".join(t.display.split()) if t.label is not None else ""
-        out.append((start, end, display, text))
-    return out
+def _cues(turns: Iterable[Turn | Mapping[str, Any]], asr: Mapping[str, Any] | None,
+          ) -> list[tuple[cues.Cue, str]]:
+    """Each cue with the name shown for it: its turn's display when the turn has a speaker label, else ""."""
+    given = [as_turn(t) for t in turns]
+    return [(c, " ".join(given[c.turn].display.split()) if given[c.turn].label is not None else "")
+            for c in cues.cues(asr, given)]
 
 
 def vtt_escape(text: str) -> str:
@@ -185,22 +177,24 @@ def vtt_escape(text: str) -> str:
 
 
 def vtt_file(turns: Iterable[Turn | Mapping[str, Any]], asr: Mapping[str, Any] | None = None) -> str:
-    """The ``(transcript).vtt`` text: ``WEBVTT``, then one cue per turn, its text inside a ``<v DISPLAY>`` voice
-    span when the turn has a speaker label and a display. ``asr``, the transcript's own, gives the word times."""
+    """The ``(transcript).vtt`` text: ``WEBVTT``, then the cues (``audiointake.cues``), each inside a
+    ``<v DISPLAY>`` voice span when its turn has a speaker label and a display."""
     blocks = ["WEBVTT\n"]
-    for start, end, display, text in _cues(turns):
-        body = vtt_escape(text)
+    for cue, display in _cues(turns, asr):
+        body = "\n".join(vtt_escape(line) for line in cue.lines)
         if display:
             body = f"<v {vtt_escape(display)}>{body}</v>"
-        blocks.append(f"{cue_time(start, sep='.')} --> {cue_time(end, sep='.')}\n{body}\n")
+        blocks.append(f"{cue_time(cue.start, sep='.')} --> {cue_time(cue.end, sep='.')}\n{body}\n")
     return "\n".join(blocks)
 
 
 def srt_file(turns: Iterable[Turn | Mapping[str, Any]], asr: Mapping[str, Any] | None = None) -> str:
-    """The ``(transcript).srt`` text: numbered cues, ``DISPLAY: `` before the text of a turn with a speaker label.
-    ``asr``, the transcript's own, gives the word times."""
+    """The ``(transcript).srt`` text: numbered cues, ``DISPLAY: `` before the first one of a turn with a speaker
+    label."""
     blocks = []
-    for n, (start, end, display, text) in enumerate(_cues(turns), start=1):
-        line = f"{display}: {text}" if display else text
-        blocks.append(f"{n}\n{cue_time(start, sep=',')} --> {cue_time(end, sep=',')}\n{line}\n")
+    for n, (cue, display) in enumerate(_cues(turns, asr), start=1):
+        body = "\n".join(cue.lines)
+        if display and cue.first:
+            body = f"{display}: {body}"
+        blocks.append(f"{n}\n{cue_time(cue.start, sep=',')} --> {cue_time(cue.end, sep=',')}\n{body}\n")
     return "\n".join(blocks)
