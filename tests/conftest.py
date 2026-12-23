@@ -23,6 +23,10 @@
   ``key -> {"file": relative path, "bytes": int, "sha256": hex}``), under ``AUDIOINTAKE_TEST_AUDIO`` or
   ``~/.audiointake-dev/audio`` (both read from the real environment, not the scratch HOME). A missing or
   different file skips the test, naming the fetch command; an unknown key is an error in the test.
+* **The transcript JSON's schema.** Every transcript JSON a test builds through ``pipeline.json_bytes`` in this
+  process is checked against ``docs/schemas/audiointake-transcript.v1.schema.json``; a test that built one the
+  schema refuses fails at teardown, naming what it refuses (``transcript_schema_problems``). Without jsonschema
+  or the schema file nothing is checked; tests/test_schema.py checks the schema itself.
 * **Real models** (tests marked ``models`` only): the ``models_env`` fixture is the environment for running the
   installed CLI as a child against a set-up data folder, ``AUDIOINTAKE_TEST_HOME`` (from the real environment),
   with the real Hugging Face cache and a scratch HOME per test. Without that variable the test skips. A module-level skip would count as a
@@ -36,6 +40,7 @@ import errno
 import hashlib
 import importlib.util
 import ipaddress
+import json
 import os
 import shutil
 import stat
@@ -157,6 +162,48 @@ def _measured_memory(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyP
     except ImportError:                     # a test that runs where the package can't be imported
         return
     monkeypatch.setattr(platforms, "memory_gb", lambda: TEST_MEMORY_GB)
+
+
+# --------------------------------------------------------------------------- the transcript JSON's schema
+TRANSCRIPT_SCHEMA = REPO / "docs" / "schemas" / "audiointake-transcript.v1.schema.json"
+_SCHEMA: dict[str, Any] = {}
+
+
+def transcript_schema_problems(doc: Any) -> list[str] | None:
+    """What the transcript JSON's schema refuses in ``doc``, as ``path: message`` lines; None where it can't be
+    checked (no jsonschema, or no schema file)."""
+    if "validator" not in _SCHEMA:
+        try:
+            import jsonschema
+            _SCHEMA["validator"] = jsonschema.Draft202012Validator(
+                json.loads(TRANSCRIPT_SCHEMA.read_text(encoding="utf-8")))
+        except (ImportError, OSError):
+            _SCHEMA["validator"] = None
+    validator = _SCHEMA["validator"]
+    if validator is None:
+        return None
+    return sorted(f"{'/'.join(map(str, e.absolute_path)) or '$'}: {e.message}" for e in validator.iter_errors(doc))
+
+
+@pytest.fixture(autouse=True)
+def _transcripts_follow_the_schema(monkeypatch: pytest.MonkeyPatch):
+    try:
+        from audiointake import pipeline
+    except ImportError:                     # a test that runs where the package can't be imported
+        yield
+        return
+    refused: list[str] = []
+    real = pipeline.json_bytes
+
+    def checked(*args: Any, **kwargs: Any) -> bytes:
+        data = real(*args, **kwargs)
+        refused.extend(transcript_schema_problems(json.loads(data)) or [])
+        return data
+
+    monkeypatch.setattr(pipeline, "json_bytes", checked)
+    yield
+    if refused:
+        pytest.fail(f"a transcript JSON this test built doesn't match {TRANSCRIPT_SCHEMA.name}: {refused}")
 
 
 # --------------------------------------------------------------------------- scratch homes

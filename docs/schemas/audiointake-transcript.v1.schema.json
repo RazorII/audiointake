@@ -1,0 +1,119 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://raw.githubusercontent.com/RazorII/audiointake/main/docs/schemas/audiointake-transcript.v1.schema.json",
+ "title": "audiointake transcript JSON, format 1",
+ "description": "The <stem> (transcript).json audiointake writes beside each recording, as docs/transcript-json.md describes it. Every object may hold keys not listed here: a key added to format 1 is optional, and readers ignore keys they don't know.",
+ "type": "object",
+ "required": ["format", "version", "seal", "record_id", "input", "options_digest", "voices_digest", "options",
+              "engines", "outputs", "asr", "rttm", "speakers", "names_override", "displays", "offers", "turns"],
+ "properties": {
+  "format": {"const": "audiointake-transcript"},
+  "version": {"const": 1},
+  "seal": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+  "record_id": {"type": "string"},
+  "tool": {
+   "type": "object",
+   "required": ["version"],
+   "properties": {"version": {"type": "string"}}
+  },
+  "input": {
+   "type": "object",
+   "required": ["name", "sha256", "duration_s", "recorded_at"],
+   "properties": {
+    "name": {"type": "string"},
+    "sha256": {"type": "string"},
+    "duration_s": {"type": ["number", "null"]},
+    "recorded_at": {"type": ["string", "null"]}
+   }
+  },
+  "options_digest": {"type": "string"},
+  "voices_digest": {"type": "string"},
+  "options": {
+   "type": "object",
+   "required": ["lang", "names", "speakers_off", "format", "voices"],
+   "properties": {
+    "lang": {"type": "array", "items": {"type": "string"}},
+    "names": {"type": "boolean"},
+    "speakers_off": {"type": "boolean"},
+    "format": {"type": "array", "items": {"type": "string"}},
+    "voices": {"enum": ["default", "custom"]}
+   }
+  },
+  "engines": {
+   "type": "object",
+   "required": ["asr_tag", "diarizer", "speaker_id", "packs"],
+   "properties": {
+    "asr_tag": {"type": "string"},
+    "diarizer": {"type": ["string", "null"]},
+    "speaker_id": {"type": ["string", "null"]},
+    "packs": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": ["id", "version"],
+      "properties": {"id": {"type": "string"}, "version": {"type": "integer"}}
+     }
+    }
+   }
+  },
+  "outputs": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": ["kind", "name", "sha256"],
+    "properties": {"kind": {"type": "string"}, "name": {"type": "string"}, "sha256": {"type": "string"}}
+   }
+  },
+  "asr": {
+   "type": "object",
+   "required": ["text", "sentences"],
+   "properties": {
+    "text": {"type": "string"},
+    "sentences": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": ["text", "start", "end"],
+      "properties": {
+       "text": {"type": "string"},
+       "start": {"type": "number"},
+       "end": {"type": "number"},
+       "tokens": {"type": "array"}
+      }
+     }
+    }
+   }
+  },
+  "rttm": {"type": ["string", "null"]},
+  "speakers": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "object",
+    "required": ["name", "score", "speech_s", "why"],
+    "properties": {
+     "name": {"type": "string"},
+     "score": {"type": "number"},
+     "speech_s": {"type": "number"},
+     "why": {"type": "string"}
+    }
+   }
+  },
+  "names_override": {"type": "object", "additionalProperties": {"type": "string"}},
+  "displays": {"type": "object", "additionalProperties": {"type": "string"}},
+  "offers": {"type": "array", "items": {"type": "object"}},
+  "turns": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": ["label", "display", "start", "end", "text"],
+    "properties": {
+     "label": {"type": ["string", "null"]},
+     "display": {"type": "string"},
+     "start": {"type": "number"},
+     "end": {"type": "number"},
+     "text": {"type": "string"}
+    }
+   }
+  }
+ }
+}

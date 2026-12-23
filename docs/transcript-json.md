@@ -1,6 +1,6 @@
 # The transcript JSON
 
-`audiointake transcribe` writes `<stem> (transcript).json` beside each recording (or into `--outdir`), unless `--format` leaves `json` out. It is the machine-readable transcript, and the file the follow-up commands work from: `relabel`, `notes`, `apply` and `enroll --from` re-merge or re-render from exactly what the first run used, without transcribing again. This page describes format 1; the code that writes it is `src/audiointake/pipeline.py` (`json_bytes`) and `src/audiointake/outputs.py` (`transcript_bytes`).
+`audiointake transcribe` writes `<stem> (transcript).json` beside each recording (or into `--outdir`), unless `--format` leaves `json` out. It is the machine-readable transcript, and the file the follow-up commands work from: `relabel`, `notes`, `apply` and `enroll --from` re-merge or re-render from exactly what the first run used, without transcribing again. This page describes format 1; the code that writes it is `src/audiointake/pipeline.py` (`json_bytes`) and `src/audiointake/outputs.py` (`transcript_bytes`). Its JSON Schema (Draft 2020-12) is [docs/schemas/audiointake-transcript.v1.schema.json](schemas/audiointake-transcript.v1.schema.json), and the tests check every transcript JSON they build against it.
 
 **It holds the transcript's text.** It is your file, like the recording: if the folder it's in syncs or is shared, so is the transcript. It never holds the list of everyone with a voiceprint, and names only the speakers a voiceprint or the user named.
 
