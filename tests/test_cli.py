@@ -239,6 +239,7 @@ COVERED = {
     "canary_unavailable": "test_doctor::test_a_self_test_without_its_clip_says_so",
     "fluidaudio_tag_moved": "test_setup_fluidaudio::test_a_moved_tag_warns_and_the_pinned_commit_is_built",
     "already_done": "test_pipeline::test_resume_already_done_then_voices_changed",
+    "from_transcript": "test_pipeline::test_subtitles_for_a_transcript_with_a_name_given_by_hand",
     "voices_changed": "test_pipeline::test_resume_already_done_then_voices_changed",
     "no_speech": "test_pipeline::test_no_speech", "recorded_at_from_file_date": "test_pipeline::test_recorded_at_sources",
     "voices_model_mismatch": "test_pipeline::test_voiceprint_folder_notes",

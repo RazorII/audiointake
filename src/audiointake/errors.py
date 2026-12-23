@@ -116,6 +116,7 @@ CODES: dict[str, tuple[str, int | None]] = {
     "fluidaudio_tag_moved": ("warning", None),
     # notes
     "already_done": ("note", None),
+    "from_transcript": ("note", None),
     "voices_changed": ("note", None),
     "no_speech": ("note", None),
     "recorded_at_from_file_date": ("note", None),
@@ -263,6 +264,8 @@ MESSAGES: dict[str, str] = {
                             "the exact version it was tested with ({commit}) anyway.",
     # notes
     "already_done": "{file} was already transcribed with these settings; nothing was redone.",
+    "from_transcript": "{file} was already transcribed, so {files} came from its transcript; nothing was "
+                       "transcribed again.",
     "voices_changed": "{file} was already transcribed with these settings, but the voiceprints have changed since; "
                       "`audiointake apply {id} --choice names` updates the names without transcribing again.",
     "no_speech": "No speech was found in {file}; its transcript is empty.",

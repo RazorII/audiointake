@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 from types import SimpleNamespace
 
+import conftest
 import pytest
 
 from audiointake import __version__, fsutil, outputs, pipeline, platforms, record, render, voices
@@ -686,11 +687,12 @@ def test_a_repeat_with_subtitles_is_already_done(fx, tmp_path, capsys):
     (tmp_path / "x (transcript).srt").write_text("edited", encoding="utf-8")
     code, recs, _ = run(capsys, a, "--format", SUBS)
     assert code == 2 and recs[0]["error"]["code"] == "output_exists"
-    # and asking for subtitles a run didn't write isn't a repeat of it (as with txt)
+    # asking for subtitles a run didn't write takes them from its transcript
     b = audio(tmp_path / "y.m4a")
     run(capsys, b)
+    n = len(stub_steps.CALLS)
     code, recs, _ = run(capsys, b, "--format", "md,json,vtt")
-    assert code == 2 and recs[0]["error"]["code"] == "output_exists"
+    assert code == 0 and codes(recs[0], "notes")[-1] == "from_transcript" and len(stub_steps.CALLS) == n
 
 
 def test_relabel_and_apply_names_write_the_subtitles_again(fx, tmp_path, capsys):
@@ -1239,3 +1241,255 @@ def test_a_custom_folder_only_an_expired_record_knew_names_nobody(monkeypatch, t
     assert last["voices_dir"] is None and last["names"] is False
     doc = json.loads((tmp_path / TJ).read_text())
     assert A not in doc["displays"].values() and doc["options"]["voices"] == "custom"
+
+
+# --------------------------------------------------------------------------- formats added to a transcript
+ALL = "md,json,txt,vtt,srt"
+
+
+def _files(folder: Path, stem: str) -> dict[str, bytes]:
+    return {k: p.read_bytes() for k in outputs.NAMED_KINDS if (p := folder / outputs.name_for(stem, k)).is_file()}
+
+
+def _listed(folder: Path, stem: str) -> dict:
+    """The transcript JSON, checked: sealed, in the schema, listing exactly the files beside it, and its record
+    listing the same ones and itself."""
+    jp = folder / outputs.name_for(stem, "json")
+    doc = json.loads(jp.read_text(encoding="utf-8"))
+    assert outputs.seal_ok(jp.read_bytes()) and not conftest.transcript_schema_problems(doc)
+    beside = {k: fsutil.sha256_bytes(d) for k, d in _files(folder, stem).items()}
+    assert {o["kind"]: o["sha256"] for o in doc["outputs"]} == {k: v for k, v in beside.items() if k != "json"}
+    rec = record.try_load(doc["record_id"])
+    if rec is not None:
+        assert {o["kind"]: (o["path"], o["sha256"]) for o in rec["outputs"]} == {
+            k: (str(folder / outputs.name_for(stem, k)), v) for k, v in beside.items()}
+    return doc
+
+
+@pytest.mark.parametrize("desc,flags", [
+    ({"speakers": 3, "sentences": 20, "match": {"speaker_0": A}}, ()), ({}, ("--no-speakers",)),
+    ({"sentences": 0}, ())], ids=["speakers", "no-speakers", "no-speech"])
+def test_a_missing_text_format_comes_back_as_it_was(fx, tmp_path, capsys, desc, flags):
+    voiceprint(voices_dir(), A)
+    a = audio(tmp_path / "x.m4a", **desc)
+    assert run(capsys, a, "--format", ALL, *flags)[0] == 0
+    before, n = _files(tmp_path, "x"), len(stub_steps.CALLS)
+    for kind in ("md", "txt", "vtt", "srt"):
+        (tmp_path / outputs.name_for("x", kind)).unlink()
+        code, recs, _ = run(capsys, a, "--format", ALL, *flags)
+        assert code == 0 and codes(recs[0], "notes")[-1] == "from_transcript"
+        assert {k: v for k, v in _files(tmp_path, "x").items() if k != "json"} == {
+            k: v for k, v in before.items() if k != "json"}
+        _listed(tmp_path, "x")
+    assert len(stub_steps.CALLS) == n
+
+
+@pytest.mark.parametrize("formats", ["md,json,vtt", "vtt"])
+def test_subtitles_for_a_transcript_with_a_name_given_by_hand(fx, tmp_path, capsys, formats):
+    a = audio(tmp_path / "x.m4a", speakers=3, sentences=20)
+    first = run(capsys, a)[1][0]
+    named = cli_json(capsys, "relabel", first["id"], "--label", "speaker_0", "--name", C)[1]["record"]
+    old, before, n = _listed(tmp_path, "x"), _files(tmp_path, "x"), len(stub_steps.CALLS)
+    code, recs, _ = run(capsys, a, "--format", formats)
+    rec = recs[0]
+    assert code == 0 and codes(rec, "notes")[-1] == "from_transcript" and len(stub_steps.CALLS) == n
+    assert rec["notes"][-1]["message"] == ("x.m4a was already transcribed, so x (transcript).vtt came from its "
+                                           "transcript; nothing was transcribed again.")
+    assert rec["parent"] == named["id"] and rec["log"] is None
+    assert next(s for s in rec["speakers"] if s["label"] == "speaker_0")["name"] == C
+    vtt = (tmp_path / "x (transcript).vtt").read_text(encoding="utf-8")
+    assert f"<v {C}>" in vtt
+    assert _files(tmp_path, "x")["md"] == before["md"]
+    doc = _listed(tmp_path, "x")
+    assert vtt == render.vtt_file(doc["turns"], doc["asr"])
+    # the record is the transcript's now, so it lists every format, not only what was asked for (_listed: every file)
+    assert doc["record_id"] == rec["id"] and rec["options"]["format"] == ["md", "json", "vtt"]
+    # in the JSON only these change
+    assert doc["options"] == {**old["options"], "format": ["md", "json", "vtt"]}
+    moved = ("seal", "record_id", "options", "outputs", "offers")
+    assert {k: v for k, v in doc.items() if k not in moved} == {k: v for k, v in old.items() if k not in moved}
+    # the same command again has nothing to do
+    written = _files(tmp_path, "x")
+    code, recs, _ = run(capsys, a, "--format", formats)
+    assert code == 0 and codes(recs[0], "notes")[-1] == "already_done" and _files(tmp_path, "x") == written
+    # and a new name reaches every file, from the transcript or from the new record
+    for i, ref in enumerate((tmp_path / "x (transcript).json", rec["id"])):
+        new = (A, B)[i]
+        code, obj, _ = cli_json(capsys, "relabel", ref, "--label", "speaker_1", "--name", new)
+        assert code == 0, obj
+        assert _listed(tmp_path, "x")["displays"]["speaker_1"] == new
+        now = {k: d.decode("utf-8") for k, d in _files(tmp_path, "x").items()}
+        assert set(now) == {"md", "json", "vtt"} and new in now["md"] and f"<v {new}>" in now["vtt"]
+        assert C in now["md"] and f"<v {C}>" in now["vtt"]
+    code, recs, _ = run(capsys, a, "--format", formats)
+    assert code == 0 and codes(recs[0], "notes")[-1] == "already_done" and len(stub_steps.CALLS) == n
+
+
+@pytest.mark.parametrize("formats", ["md,json,vtt", "vtt"])
+def test_a_dialogue_edited_by_hand_stays_and_blocks_no_more_than_before(fx, tmp_path, capsys, formats):
+    a, twin = audio(tmp_path / "x.m4a", speakers=3, sentences=20), audio(tmp_path / "y.m4a", speakers=3, sentences=20)
+    for p in (a, twin):
+        run(capsys, p)
+        md = tmp_path / outputs.name_for(p.stem, "md")
+        md.write_text(md.read_text(encoding="utf-8") + "my note\n", encoding="utf-8")
+    edited = _files(tmp_path, "x")["md"]
+    code, recs, _ = run(capsys, a, "--format", formats)
+    assert code == 0 and codes(recs[0], "notes")[-1] == "from_transcript"
+    assert _files(tmp_path, "x")["md"] == edited and (tmp_path / "x (transcript).vtt").is_file()
+    # relabel says what it says for the twin, which never got subtitles, and --overwrite settles both
+    said = []
+    for stem in ("x", "y"):
+        ref = tmp_path / outputs.name_for(stem, "json")
+        code, obj, _ = cli_json(capsys, "relabel", ref, "--label", "speaker_1", "--name", A)
+        said.append((code, obj["error"]["code"], obj["error"]["message"].replace(stem + " (", "(")))
+    assert said[0] == said[1] and said[0][1] == "output_changed" and "(transcript).md was changed" in said[0][2]
+    assert _files(tmp_path, "x")["md"] == edited
+    code, obj, _ = cli_json(capsys, "relabel", tmp_path / "x (transcript).json", "--label", "speaker_1", "--name", A,
+                            "--overwrite")
+    assert code == 0, obj
+    _listed(tmp_path, "x")
+    now = {k: d.decode("utf-8") for k, d in _files(tmp_path, "x").items()}
+    assert A in now["md"] and "my note" not in now["md"] and f"<v {A}>" in now["vtt"]
+
+
+@pytest.mark.parametrize("formats", ["srt", "md,json,srt"])
+def test_added_formats_take_the_transcripts_own_settings(fx, tmp_path, capsys, formats):
+    voiceprint(voices_dir(), A)
+    a = audio(tmp_path / "x.m4a", match={"speaker_0": A})
+    run(capsys, a, "--lang", "de", "--no-names")
+    n = len(stub_steps.CALLS)
+    code, recs, _ = run(capsys, a, "--format", formats)
+    assert code == 0 and codes(recs[0], "notes")[-1] == "from_transcript" and len(stub_steps.CALLS) == n
+    assert recs[0]["options"]["lang"] == ["de"] and recs[0]["options"]["names"] is False    # not voices_changed
+    assert A not in (tmp_path / "x (transcript).srt").read_text(encoding="utf-8")
+    code, recs, _ = run(capsys, a, "--format", formats)
+    assert code == 0 and codes(recs[0], "notes")[-1] == "already_done"
+    # a setting named has to be the transcript's, and the plain command still asks for its own
+    for flags in (("--format", "md,json,vtt", "--no-speakers"), ("--format", "md,vtt", "--lang", "fr"),
+                  ("--format", "md,vtt", "--speakers", "2"), ()):
+        code, recs, _ = run(capsys, a, *flags)
+        assert code == 2 and recs[0]["error"]["code"] == "output_exists"
+    assert not (tmp_path / "x (transcript).vtt").exists()
+
+
+def test_a_file_in_the_way_is_named_and_nothing_is_written(fx, tmp_path, capsys):
+    a = audio(tmp_path / "x.m4a")
+    run(capsys, a, "--format", SUBS)
+    (tmp_path / "x (transcript).srt").write_text("edited", encoding="utf-8")
+    (tmp_path / "x (transcript).txt").write_text("mine", encoding="utf-8")
+    (tmp_path / "x (transcript).md").unlink()
+    before = _files(tmp_path, "x")
+    for formats, name in (("json,srt,vtt", "srt"), ("md,txt", "txt")):     # changed, nothing to add; never listed
+        for plan in ((), ("--plan",)):
+            code, recs, _ = run(capsys, a, "--format", formats, *plan)
+            assert code == 2 and recs[0]["error"]["code"] == "output_exists"
+            assert recs[0]["error"]["params"]["out"] == f"x (transcript).{name}"
+            assert _files(tmp_path, "x") == before
+
+
+def test_overwrite_and_sidecars_transcribe_again(fx, tmp_path, capsys):
+    a = audio(tmp_path / "x.m4a")
+    run(capsys, a)
+    n = len(stub_steps.CALLS)
+    assert run(capsys, a, "--format", "vtt,sidecars")[0] == 0 and len(stub_steps.CALLS) == n + 1
+    assert run(capsys, a, "--format", "md,json,vtt", "--overwrite")[0] == 0 and len(stub_steps.CALLS) == n + 2
+
+
+@pytest.mark.parametrize("change", ["recording", "json", "seal"])
+def test_a_transcript_that_does_not_match_gives_nothing(fx, tmp_path, capsys, change):
+    a = audio(tmp_path / "x.m4a")
+    run(capsys, a)
+    jp, n = tmp_path / "x (transcript).json", len(stub_steps.CALLS)
+    if change == "recording":
+        audio(a, seed=2, sentences=9)
+    elif change == "json":
+        jp.write_text("{", encoding="utf-8")
+    else:                                                   # edited and sealed again: not what its record lists
+        jp.write_bytes(outputs.transcript_bytes({**json.loads(jp.read_text()), "displays": {"speaker_0": "x"}}))
+    kept = jp.read_bytes()
+    code, recs, _ = run(capsys, a, "--format", "md,json,vtt")
+    assert code == 2 and recs[0]["error"]["code"] == "output_exists" and len(stub_steps.CALLS) == n
+    code, recs, _ = run(capsys, a, "--format", "vtt")       # nothing in the way: transcribed, as in 0.1.6
+    assert code == 0 and len(stub_steps.CALLS) == n + 1 and "from_transcript" not in codes(recs[0], "notes")
+    assert jp.read_bytes() == kept
+
+
+def test_subtitles_for_a_transcript_of_an_older_version(fx, tmp_path, capsys):
+    a = audio(tmp_path / "x.m4a")
+    first = run(capsys, a)[1][0]
+    jp = tmp_path / "x (transcript).json"
+    old = {**json.loads(jp.read_text()), "later_key": {"kept": True}}
+    del old["tool"]                                         # 0.1.0 wrote none
+    jp.write_bytes(outputs.transcript_bytes(old))
+    record.record_path(first["id"]).unlink()                # expired, and the record knew the file's other hash
+    n = len(stub_steps.CALLS)
+    code, recs, _ = run(capsys, a, "--format", "md,json,srt")
+    assert code == 0 and len(stub_steps.CALLS) == n and recs[0]["parent"] == first["id"]
+    doc = _listed(tmp_path, "x")
+    assert doc["later_key"] == {"kept": True} and doc["tool"] == {"version": __version__}
+    assert list(doc)[:5] == ["format", "version", "seal", "record_id", "tool"]
+
+
+def test_added_subtitles_carry_the_offers_and_say_the_voices_changed(fx, tmp_path, capsys):
+    a = audio(tmp_path / "x.m4a", speakers=3, sentences=20, match={"speaker_1": B},
+              ensemble={"hu_route": "no_pack", "hu_share": 0.4})
+    first = run(capsys, a)[1][0]
+    assert "language" in {o["kind"] for o in first["offers"]}
+    voiceprint(voices_dir(), B)
+    code, recs, _ = run(capsys, a, "--format", SUBS)
+    rec = recs[0]
+    assert code == 0 and codes(rec, "notes")[-2:] == ["from_transcript", "voices_changed"]
+    assert {o["kind"] for o in rec["offers"]} == {o["kind"] for o in first["offers"]} | {"names"}
+    doc = _listed(tmp_path, "x")
+    assert {o["kind"] for o in doc["offers"]} == {o["kind"] for o in rec["offers"]}
+    code, obj, _ = cli_json(capsys, "apply", rec["id"], "--choice", "names")
+    assert code == 0, obj
+    assert f"<v {B}>" in (tmp_path / "x (transcript).vtt").read_text(encoding="utf-8")
+    _listed(tmp_path, "x")
+
+
+def test_todays_setup_says_nothing_about_a_transcript_already_made(monkeypatch, tmp_path, capsys):
+    fs = use_fakes(monkeypatch, tmp_path)
+    a = audio(tmp_path / "x.m4a")
+    run(capsys, a)
+    fs.fluidaudio = False
+    code, recs, _ = run(capsys, a, "--format", "md,json,vtt")
+    assert code == 0 and recs[0]["warnings"] == [] and "speakers" not in {o["kind"] for o in recs[0]["offers"]}
+    assert "<v Speaker 1>" in (tmp_path / "x (transcript).vtt").read_text(encoding="utf-8")
+
+
+def test_a_plan_says_what_the_transcript_would_give(fx, tmp_path, capsys):
+    a = audio(tmp_path / "x.m4a")
+    run(capsys, a)
+    before = _files(tmp_path, "x")
+    code, recs, _ = run(capsys, a, "--format", "md,json,vtt,srt", "--plan")
+    assert code == 0 and recs[0]["status"] == "plan" and recs[0]["outputs"] == []
+    assert recs[0]["plan"] == {"routes": [], "estimate_s": 0.0,
+                               "from_transcript": ["x (transcript).vtt", "x (transcript).srt"]}
+    assert _files(tmp_path, "x") == before
+    out = cli(capsys, "transcribe", a, "--format", "md,json,vtt,srt", "--plan")[1]
+    assert "already transcribed; would write x (transcript).vtt, x (transcript).srt from its transcript" in out
+
+
+def test_a_file_the_user_deleted_is_not_listed_any_more(fx, tmp_path, capsys):
+    a = audio(tmp_path / "x.m4a")
+    run(capsys, a, "--format", "md,json,txt")
+    (tmp_path / "x (transcript).txt").unlink()
+    assert run(capsys, a, "--format", "vtt")[0] == 0
+    assert {o["kind"] for o in _listed(tmp_path, "x")["outputs"]} == {"md", "vtt"}
+
+
+def test_subtitles_that_could_not_be_written_are_not_announced(fx, tmp_path, capsys, monkeypatch):
+    a = audio(tmp_path / "x.m4a")
+    run(capsys, a)
+    before, write = _files(tmp_path, "x"), fsutil.atomic_write
+
+    def full(path, data, **kw):                             # the disk fills up at the last file
+        if Path(path).name == "x (transcript).json":
+            raise OSError(28, "No space left on device")
+        return write(path, data, **kw)
+
+    monkeypatch.setattr(fsutil, "atomic_write", full)
+    code, recs, _ = run(capsys, a, "--format", "md,json,vtt")
+    assert code == 1 and "from_transcript" not in codes(recs[0], "notes")
+    assert _files(tmp_path, "x") == before

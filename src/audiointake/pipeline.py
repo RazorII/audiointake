@@ -10,8 +10,9 @@
    that other stream, made in the work folder (``_decode_source``); everything the run writes and says still names
    the recording itself, and its seal is the recording's.
 4. **Existing outputs**: a transcript made from this input with these options is ``already_done`` (or, when only the
-   voiceprints changed, ``voices_changed`` with a ``names`` offer); anything else already there is
-   ``output_exists`` unless ``--overwrite``. ``--plan`` stops here and records what would run.
+   voiceprints changed, ``voices_changed`` with a ``names`` offer). Text formats it doesn't have yet are written from
+   it, with nothing transcribed (``from_transcript``). Anything else already there is ``output_exists`` unless
+   ``--overwrite``. ``--plan`` stops here and records what would run.
 5. **Steps**, each model in its own child, one after another: the speech ensemble (``steps.ensemble.transcribe``),
    ``<stem>.16k.wav`` and diarization, the speaker-ID worker, then in this process the merge and the slim
    sidecar. Every failure after the first model falls back exactly as the classic pipeline does, and adds a
@@ -445,7 +446,6 @@ def _one(path: Path, stem: str, i: int, n: int, o: Options, rt: Runtime, vdigest
             record.add(rec, problem(code, count=count))
         if o.replace is None and not o.overwrite:
             if _resume(path, stem, outdir, sha, o, rec, vdigest):
-                record.save(rec)
                 return rec
             for name in outputs.names(stem, o.formats):
                 if os.path.lexists(outdir / name):
@@ -515,40 +515,142 @@ def _plan(rec: dict[str, Any], info: Mapping[str, Any], o: Options, rt: Runtime)
     rec["plan"] = {"routes": routes, "estimate_s": round(spm * dur / 60.0, 1) if spm and dur else None}
 
 
-def _resume(path: Path, stem: str, outdir: Path, sha: str, o: Options, rec: dict[str, Any], vdigest: str) -> bool:
-    """``already_done`` / ``voices_changed`` when this input, these options and the requested outputs are what an
-    earlier run wrote and nobody changed them."""
-    if "json" not in o.formats or "sidecars" in o.formats:
-        return False
+def _kept(stem: str, outdir: Path, sha: str, o: Options, rec: Mapping[str, Any]) -> tuple[Path, dict[str, Any]] | None:
+    """The transcript JSON an earlier run left in this folder, when it is unchanged (its seal), of this recording and
+    not made with other settings than this command names; else None.
+
+    A command that asks for other formats than the usual two and names no setting takes the transcript as it is: who
+    transcribed with ``--lang de`` won't type it again to get subtitles. The plain command still has to match, so a
+    plain run after ``--no-speakers`` never reads as done."""
+    if "sidecars" in o.formats:                          # the recogniser's own files aren't kept in the transcript
+        return None
     jp = outdir / outputs.name_for(stem, "json")
     if not jp.is_file():
-        return False
+        return None
     data = jp.read_bytes()
     doc = outputs.parse_transcript(data)
-    if doc is None or not outputs.seal_ok(data):
+    if doc is None or not outputs.seal_ok(data) or (doc.get("input") or {}).get("sha256") != sha:
+        return None
+    as_it_is = (set(o.formats) != set(outputs.DEFAULT_FORMATS) and o.speakers is None
+                and o.digest() == Options().digest())
+    return (jp, doc) if as_it_is or doc.get("options_digest") == rec["options_digest"] else None
+
+
+def _resume(path: Path, stem: str, outdir: Path, sha: str, o: Options, rec: dict[str, Any], vdigest: str) -> bool:
+    """Whether an earlier transcript answers this request, with nothing transcribed again; its record is saved then.
+
+    ``already_done`` when every requested file is there as audiointake wrote it. The ones that aren't there are
+    written from the transcript JSON (``from_transcript``), beside the ones that are: a ``.md`` edited by hand stays
+    as it is. With nothing to add, a requested file that changed since is ``output_exists``, and one audiointake
+    didn't write always is. Either way ``voices_changed`` when the voiceprints changed."""
+    kept = _kept(stem, outdir, sha, o, rec)
+    if kept is None:
         return False
-    if (doc.get("input") or {}).get("sha256") != sha or doc.get("options_digest") != rec["options_digest"]:
-        return False
-    listed = {x.get("kind"): x for x in doc.get("outputs") or []}
-    existing = []
-    for kind in (k for k in outputs.NAMED_KINDS if k != "json"):
-        if kind in o.formats:
-            p = outdir / outputs.name_for(stem, kind)
-            if kind not in listed or not p.is_file() or fsutil.sha256_file(p) != listed[kind].get("sha256"):
-                return False
-            existing.append({"kind": kind, "path": str(p), "sha256": listed[kind]["sha256"]})
-    existing.append({"kind": "json", "path": str(jp), "sha256": fsutil.sha256_bytes(data)})
-    rec["outputs"] = existing
+    jp, doc = kept
+    listed = {x.get("kind"): x.get("sha256") for x in doc.get("outputs") or []}
+    there: list[dict[str, Any]] = []
+    missing: list[str] = []
+    changed: Path | None = None
+    for kind in (k for k in outputs.NAMED_KINDS if k != "json" and k in o.formats):
+        p = outdir / outputs.name_for(stem, kind)
+        if not os.path.lexists(p):
+            missing.append(kind)
+        elif kind not in listed or not p.is_file():
+            raise UsageError("output_exists", out=p.name, path=str(p))
+        elif fsutil.sha256_file(p) == listed[kind]:
+            there.append({"kind": kind, "path": str(p), "sha256": listed[kind]})
+        else:
+            changed = changed or p
+    made = doc.get("options") or {}
+    revoiced = (bool(doc.get("rttm")) and bool(made.get("names", True)) and not made.get("speakers_off")
+                and str(doc.get("voices_digest") or "") != vdigest)
+    if missing:
+        return _from_transcript(path, stem, jp, missing, o, rec, revoiced)
+    if changed is not None:
+        raise UsageError("output_exists", out=changed.name, path=str(changed))
+    rec["outputs"] = there + [{"kind": "json", "path": str(jp), "sha256": fsutil.sha256_file(jp)}]
     rec["parent"] = doc.get("record_id")
     rec["engines"] = doc.get("engines")
     record.carry_offers(rec, doc.get("offers"))          # what the transcript still offers stays on offer
-    if doc.get("rttm") and o.names and not o.speakers_off and str(doc.get("voices_digest") or "") != vdigest:
+    if revoiced:
         record.add(rec, problem("voices_changed", file=path.name))
         record.add_offer(rec, "names", [])
     else:
         record.add(rec, problem("already_done", file=path.name))
     record.finish(rec, 0)
+    record.save(rec)
     return True
+
+
+def _from_transcript(path: Path, stem: str, jp: Path, missing: Sequence[str], o: Options, rec: dict[str, Any],
+                     revoiced: bool) -> bool:
+    """Write the ``missing`` text formats from the transcript JSON at ``jp``, and list them in it.
+
+    The turns are the JSON's own, never merged again, so the words, times and names are the ones it holds, names
+    given by hand included. In the JSON only the record, the tool, the formats, the outputs, the offers and the seal
+    change. The JSON and the record both list every file and format the transcript has, not only the new ones, since
+    ``relabel`` and ``apply`` go by them; a file edited by hand keeps the hash audiointake wrote it with, so they
+    still notice the edit. False when the JSON isn't the one its record lists (the caller then treats it as no
+    transcript)."""
+    try:
+        r = record.resolve(str(jp))
+    except Stale:
+        return False
+    doc = r.doc or {}
+    names = [outputs.name_for(stem, k) for k in missing]
+    if o.plan:
+        rec["parent"] = r.id
+        rec["plan"] = {"routes": [], "estimate_s": 0.0, "from_transcript": names}
+        record.finish(rec, 0, status="plan")
+        record.save(rec)
+        return True
+    res = result_from_doc(r)
+    res.turns = [render.as_turn(t) for t in doc.get("turns") or []]
+    res.txt = ("".join(f"{t.display}: {t.text}\n" for t in res.turns) if any(t.label for t in res.turns)
+               else res.ens_text)
+    before = _parent_options(r)
+    formats = [*(before.get("format") or outputs.DEFAULT_FORMATS)]
+    formats += [k for k in ("json", *missing) if k not in formats]
+    # this record becomes the transcript's: its settings are the transcript's, the voiceprint folder this run's, and
+    # what setup found today (a missing pack or speaker program) says nothing about a transcript already made
+    rec.update(parent=r.id, options={**before, "format": formats, "voices": rec["options"]["voices"],
+                                     "voices_dir": rec["options"]["voices_dir"]},
+               options_digest=doc.get("options_digest"), voices_digest=doc.get("voices_digest"),
+               engines=doc.get("engines"), warnings=[], offers=[], speakers=speakers_list(res))
+    n_sent, n_words = outputs.word_count(res.asr)
+    rec["counts"] = {"sentences": n_sent, "words": n_words, "turns": len(res.turns)}
+    record.carry_offers(rec, record.open_offers(r))
+    if revoiced:
+        record.add_offer(rec, "names", [])
+    old = [x for x in doc.get("outputs") or [] if x.get("name") and (jp.parent / x["name"]).is_file()]
+    items = build_items(res, rec, missing, jp.parent)
+    new = [{"kind": k, "name": p.name, "sha256": fsutil.sha256_bytes(d)} for k, p, d in items]
+    items.append(("json", jp, _with_outputs(doc, rec, formats, old + new)))
+    with _commit_window():
+        written = commit_outputs(items, overwrite=False, replace={str(jp): str(r.json_sha)})
+        rec["outputs"] = [{"kind": x["kind"], "path": str(jp.parent / x["name"]), "sha256": x["sha256"]}
+                          for x in old] + written
+        # said only once the files are there: a commit that failed leaves a record that claims nothing
+        record.add(rec, problem("from_transcript", file=path.name, files=", ".join(names)))
+        if revoiced:
+            record.add(rec, problem("voices_changed", file=path.name))
+        record.finish(rec, 0)
+        record.save(rec)
+    return True
+
+
+def _with_outputs(doc: Mapping[str, Any], rec: Mapping[str, Any], formats: Sequence[str],
+                  listed: list[dict[str, Any]]) -> bytes:
+    """The transcript JSON with these outputs listed and this record named; every other key, known or not, as it
+    was."""
+    out: dict[str, Any] = {}
+    for key, value in doc.items():
+        out[key] = value
+        if key == "record_id":
+            out["tool"] = None                           # its place, also in a file older than the key
+    out.update(record_id=rec["id"], tool={"version": __version__}, outputs=listed,
+               options={**(doc.get("options") or {}), "format": list(formats)}, offers=_json_offers(rec))
+    return outputs.transcript_bytes(out)
 
 
 def _call_transcribe(eng: SimpleNamespace, path: Path, work: Path, stem: str, rt: Runtime, o: Options,
@@ -1027,6 +1129,10 @@ def md_bytes(res: Result) -> bytes:
     return text.encode("utf-8")
 
 
+def _json_offers(rec: Mapping[str, Any]) -> list[dict[str, Any]]:
+    return [{k: o.get(k) for k in ("kind", "options", "apply_flag", "params")} for o in rec.get("offers") or []]
+
+
 def json_bytes(res: Result, rec: Mapping[str, Any], siblings: list[dict[str, Any]]) -> bytes:
     opts = dict(rec.get("options") or {})
     doc = {
@@ -1046,7 +1152,7 @@ def json_bytes(res: Result, rec: Mapping[str, Any], siblings: list[dict[str, Any
         "speakers": voices.reduce_speakers(res.speakers),
         "names_override": dict(res.names_override),
         "displays": dict(res.displays),
-        "offers": [{k: o.get(k) for k in ("kind", "options", "apply_flag", "params")} for o in rec.get("offers") or []],
+        "offers": _json_offers(rec),
         "turns": [render.turn_dict(t) for t in res.turns],
     }
     return outputs.transcript_bytes(doc)

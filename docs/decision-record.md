@@ -27,7 +27,7 @@ Every field is present; one with nothing to say is `null`, `{}` or `[]`.
 |---|---|
 | `record_version` | `1` |
 | `id` | `r-YYYYMMDD-xxxxxxxx` |
-| `parent` | the record this one follows from (`apply`, `relabel`, `notes`, `enroll --from`, and a `transcribe` that found its work already done), else `null` |
+| `parent` | the record this one follows from (`apply`, `relabel`, `notes`, `enroll --from`, and a `transcribe` that found its work already done or wrote files from an earlier transcript), else `null` |
 | `tool` | `{"version"}` |
 | `command` | `transcribe`, `apply`, `relabel`, `notes` or `enroll` |
 | `status` | `done`, `failed`, `refused`, `plan`, `stale` or `usage` |
@@ -48,7 +48,7 @@ Every field is present; one with nothing to say is `null`, `{}` or `[]`.
 | `error` | `{code, params, message}` or `null` |
 | `log` | the run log's path, or `null` |
 
-Some commands add one field: a `transcribe --plan` record has `plan` (`{routes, estimate_s}`: what would run, and the time `speed.json`'s past runs predict); an `apply --choice` record has `choice`; an `apply --lang` record whose pack couldn't be installed has `lang` (and setup's error); an `enroll` record has `voice` (`{name, sources}`), `refusals` (every reason the enrolment check held the voice back, in order, each with its message) and `result` (`{name, added, skipped, seconds, sources, forced?}`: how many sources were added, how many were already in the voiceprint, the seconds added, the voiceprint's source count after, and the check codes `--force` overrode). An enrolment that is refused or fails keeps nothing, not even the clips before the one that was refused. `enroll --json` adds `saved` (the sentence that says how to delete the voiceprint) when something was added, or `nothing_added` when every source was already there.
+Some commands add one field: a `transcribe --plan` record has `plan` (`{routes, estimate_s}`: what would run, and the time `speed.json`'s past runs predict; when the files would come from an earlier transcript, `routes` is empty and `from_transcript` lists them); an `apply --choice` record has `choice`; an `apply --lang` record whose pack couldn't be installed has `lang` (and setup's error); an `enroll` record has `voice` (`{name, sources}`), `refusals` (every reason the enrolment check held the voice back, in order, each with its message) and `result` (`{name, added, skipped, seconds, sources, forced?}`: how many sources were added, how many were already in the voiceprint, the seconds added, the voiceprint's source count after, and the check codes `--force` overrode). An enrolment that is refused or fails keeps nothing, not even the clips before the one that was refused. `enroll --json` adds `saved` (the sentence that says how to delete the voiceprint) when something was added, or `nothing_added` when every source was already there.
 
 `hu_route` is `vote`, `gapfill`, `vote_failed`, `no_pack` or `none`.
 
@@ -67,7 +67,7 @@ Some commands add one field: a `transcribe --plan` record has `plan` (`{routes, 
 
 | Exit | Meaning |
 |---|---|
-| 0 | done; read the warnings, notes and offers. Includes `already_done`, `voices_changed` and `no_speech` |
+| 0 | done; read the warnings, notes and offers. Includes `already_done`, `from_transcript`, `voices_changed` and `no_speech` |
 | 1 | a recording failed and nothing was written for it (`asr_failed`, `decode_failed`, `internal_error`) |
 | 2 | usage, for that input only where it applies: bad arguments, a missing, unreadable or unsupported input, an output folder that can't be written, an output already there, an unknown language, record or label, an offer that isn't there, an invalid name |
 | 3 | setup: the platform, the models, ffmpeg or the speaker program |
@@ -111,6 +111,7 @@ A warning is something the user should hear about. Relay every one.
 ## Note codes
 
 - `already_done`: this recording was already transcribed with these settings; nothing was redone.
+- `from_transcript`: this recording was already transcribed; the text files that were missing were written from its transcript, and nothing was transcribed again.
 - `voices_changed`: as `already_done`, but the voiceprints changed since (with a `names` offer).
 - `no_speech`: no speech found; the transcript is empty but written.
 - `recorded_at_from_file_date`: the date comes from the file's date.

@@ -272,6 +272,7 @@ Every warning goes into the summary, in plain words.
 One closing line for all of them:
 
 - `already_done`: already transcribed with these settings; nothing was redone.
+- `from_transcript`: already transcribed; the files that were missing were written from that transcript, with the names it has.
 - `voices_changed`: already transcribed, but the voiceprints changed since; the `names` offer updates the names without transcribing again.
 - `no_speech`: no speech was found; the transcript is empty.
 - `recorded_at_from_file_date`: the recording date comes from the file's date, which may be when it was copied.

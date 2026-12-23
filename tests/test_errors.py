@@ -25,8 +25,8 @@ ERRORS = {
 WARNINGS = ["pack_not_installed", "speech_not_transcribed", "no_speaker_labels", "speakers_failed", "merge_failed",
             "speaker_cap", "speaker_count_differs", "fill_failed", "hungarian_vote_failed", "thai_failed",
             "unsupported_language", "memory_unmeasured", "canary_unavailable", "canary_failed", "fluidaudio_tag_moved"]
-NOTES = ["already_done", "voices_changed", "no_speech", "recorded_at_from_file_date", "voices_model_mismatch",
-         "voices_skipped", "pack_fetched", "already_enrolled"]
+NOTES = ["already_done", "from_transcript", "voices_changed", "no_speech", "recorded_at_from_file_date",
+         "voices_model_mismatch", "voices_skipped", "pack_fetched", "already_enrolled"]
 OFFERS = ["language", "speakers", "names", "remember"]
 
 # The fields each template fills (every variant of a code together).
@@ -56,7 +56,8 @@ FIELDS = {
     "thai_failed": set(), "unsupported_language": {"file", "language"},
     "memory_unmeasured": {"gb"}, "canary_unavailable": {"host"},
     "canary_failed": {"found", "of", "speakers"},
-    "fluidaudio_tag_moved": {"tag", "commit"}, "already_done": {"file"}, "voices_changed": {"file", "id"},
+    "fluidaudio_tag_moved": {"tag", "commit"}, "already_done": {"file"},
+    "from_transcript": {"file", "files"}, "voices_changed": {"file", "id"},
     "no_speech": {"file"}, "recorded_at_from_file_date": set(), "voices_model_mismatch": {"count"},
     "voices_skipped": {"count"}, "pack_fetched": {"pack", "size"}, "already_enrolled": {"name"},
     "language": {"language", "id", "code", "size"}, "speakers": {"id"}, "names": {"id"},

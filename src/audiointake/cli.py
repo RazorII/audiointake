@@ -263,8 +263,12 @@ def _record_lines(rec: Mapping[str, Any]) -> None:
     if rec.get("status") == "plan":
         plan = rec.get("plan") or {}
         est = plan.get("estimate_s")
-        _out(f"{name}: {_length(inp.get('duration_s'))}; would run {', '.join(plan.get('routes') or [])}"
-             + (f"; about {render.clock(est, hours=True)}" if est else ""))
+        if plan.get("from_transcript"):
+            _out(f"{name}: {_length(inp.get('duration_s'))}; already transcribed; would write "
+                 f"{', '.join(plan['from_transcript'])} from its transcript")
+        else:
+            _out(f"{name}: {_length(inp.get('duration_s'))}; would run {', '.join(plan.get('routes') or [])}"
+                 + (f"; about {render.clock(est, hours=True)}" if est else ""))
     else:
         spk = rec.get("speakers") or []
         named = sum(1 for s in spk if s.get("name"))
