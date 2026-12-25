@@ -8,9 +8,10 @@ with for reuse, by default up to one and a half times what the GPU should hold. 
 
 * caps that cache (``CACHE_LIMIT``). The cap changes what is kept, never what is computed;
 * puts ``log_mel_spectrogram`` below in place of mlx_whisper's own, known by the SHA-256 of its source. It reads a
-  16 kHz mono 16-bit wav (what the vote is given) block by block and gives the same values, byte for byte. Any other
-  input goes to mlx_whisper's own function, and so does everything when the source is another version's, with one
-  line on stderr.
+  16 kHz mono 16-bit wav (what the vote is given) block by block and gives the same values, byte for byte, with the
+  30 s of silence ``transcribe()`` adds at the end. Without them the last 2 s can differ in the last bits (seen on an
+  M1, not on an M5), so that goes to mlx_whisper's own function, as any other input does, and as everything does when
+  the source is another version's, with one line on stderr.
 
 ``log_mel_spectrogram`` follows mlx_whisper 0.4.3's ``log_mel_spectrogram`` and ``stft`` (MIT, the licence in
 THIRD-PARTY.md). Nothing here imports MLX or mlx_whisper until it runs.
@@ -27,6 +28,7 @@ MODULE = "audiointake.steps.whisper_guard"
 # mlx_whisper 0.4.3: the two functions rewritten below, in this order
 UPSTREAM_SHA256 = "53047087435d653dcece87f8676e529b14e671181deea774ddec2d7558ae2095"
 CACHE_LIMIT = 1 << 30        # bytes MLX may keep for reuse
+SILENCE = 480000             # samples transcribe() adds at the end (mlx_whisper's N_SAMPLES); see above
 BLOCK = 6000                 # frames at a time (60 s). A multiple of 100: other sizes can change the last bits
 
 
@@ -110,8 +112,8 @@ def guard(transcribe: ModuleType, audio: ModuleType) -> bool:
         return False
 
     def log_mel_spectrogram(audio, n_mels: int = 80, padding: int = 0):
-        w = _pcm16(audio) if isinstance(audio, str) else None
-        if w is None or w.getnframes() + padding <= 400:       # too short to mirror: mlx_whisper's own
+        w = _pcm16(audio) if isinstance(audio, str) and padding == SILENCE else None
+        if w is None:
             return upstream(audio, n_mels=n_mels, padding=padding)
         with w:
             return log_mel_blocks(w, n_mels, padding)

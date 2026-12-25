@@ -76,16 +76,26 @@ def test_the_guard_is_written_against_the_installed_mlx_whisper(mlx):
         "mlx_whisper moved: compare its spectrogram with the blocks before pinning the new SHA-256"
     # transcribe() must still take a path, load the audio through this function, and look it up by name.
     assert "log_mel_spectrogram(audio, n_mels=model.dims.n_mels, padding=N_SAMPLES)" in inspect.getsource(tr.transcribe)
+    assert tr.N_SAMPLES == wg.SILENCE
     assert wg.guard(tr, audio) is True
     ours = tr.log_mel_spectrogram
     assert wg.guard(tr, audio) is True and tr.log_mel_spectrogram is ours
 
 
-@pytest.mark.parametrize("seconds,extra", [(0.5, 0), (7, 1), (30, 159), (59.99, 0), (60, 77), (89, 160), (150, 5)])
-@pytest.mark.parametrize("padding", [0, 480000])
-def test_blocks_give_the_same_bytes(mlx, tmp_path, seconds, extra, padding):
-    whole, blocks = both(mlx, write(tmp_path / "a.wav", noise(seconds, extra)), padding=padding)
+@pytest.mark.parametrize("seconds,extra", [(0.01, 0), (0.5, 0), (7, 1), (29.99, 0), (30, 159), (59.99, 0), (60, 77),
+                                           (89, 160), (119.5, 80), (150, 5)])
+def test_blocks_give_the_same_bytes(mlx, tmp_path, seconds, extra):
+    whole, blocks = both(mlx, write(tmp_path / "a.wav", noise(seconds, extra, loud_at=0.99)))
     assert whole.shape == blocks.shape and whole.tobytes() == blocks.tobytes()
+
+
+def test_without_the_silence_at_the_end_mlx_whispers_own_code_runs(mlx, tmp_path, monkeypatch):
+    """On an M1 the last 2 s of the blocks can differ in the last bits; the 30 s of silence are what covers them."""
+    _, audio, tr = mlx
+    assert wg.guard(tr, audio)
+    monkeypatch.setattr(wg, "log_mel_blocks", lambda *a: pytest.fail("read in blocks"))
+    for padding in (0, 479999, 480001):
+        assert tr.log_mel_spectrogram(write(tmp_path / "a.wav", noise(2)), n_mels=128, padding=padding).shape[1] == 128
 
 
 @pytest.mark.parametrize("loud_at", [0.0, 0.3, 0.95])
