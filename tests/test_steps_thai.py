@@ -181,7 +181,7 @@ def test_the_worker_caps_mlxs_buffer_cache_before_it_loads_a_model(monkeypatch):
     assert done == [("limit", 1 << 30), ("load", "/m/whisper")]
 
 
-def test_the_recording_is_held_as_16_bit_samples_and_reads_the_same(tmp_path, monkeypatch):
+def test_the_recording_is_held_as_16_bit_samples_and_reads_the_same(ffmpeg, tmp_path, monkeypatch):
     """The clips the models get are load_audio's, byte for byte; nothing reading it needed is kept."""
     try:
         import mlx.core as mx

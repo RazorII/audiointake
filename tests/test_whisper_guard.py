@@ -84,12 +84,12 @@ def test_the_guard_is_written_against_the_installed_mlx_whisper(mlx):
 
 @pytest.mark.parametrize("seconds,extra", [(0.01, 0), (0.5, 0), (7, 1), (29.99, 0), (30, 159), (59.99, 0), (60, 77),
                                            (89, 160), (119.5, 80), (150, 5)])
-def test_blocks_give_the_same_bytes(mlx, tmp_path, seconds, extra):
+def test_blocks_give_the_same_bytes(mlx, ffmpeg, tmp_path, seconds, extra):
     whole, blocks = both(mlx, write(tmp_path / "a.wav", noise(seconds, extra, loud_at=0.99)))
     assert whole.shape == blocks.shape and whole.tobytes() == blocks.tobytes()
 
 
-def test_without_the_silence_at_the_end_mlx_whispers_own_code_runs(mlx, tmp_path, monkeypatch):
+def test_without_the_silence_at_the_end_mlx_whispers_own_code_runs(mlx, ffmpeg, tmp_path, monkeypatch):
     """On an M1 the last 2 s of the blocks can differ in the last bits; the 30 s of silence are what covers them."""
     _, audio, tr = mlx
     assert wg.guard(tr, audio)
@@ -99,12 +99,12 @@ def test_without_the_silence_at_the_end_mlx_whispers_own_code_runs(mlx, tmp_path
 
 
 @pytest.mark.parametrize("loud_at", [0.0, 0.3, 0.95])
-def test_the_loudest_value_is_the_whole_recordings(mlx, tmp_path, loud_at):
+def test_the_loudest_value_is_the_whole_recordings(mlx, ffmpeg, tmp_path, loud_at):
     whole, blocks = both(mlx, write(tmp_path / "a.wav", noise(200, loud_at=loud_at)))
     assert whole.tobytes() == blocks.tobytes()
 
 
-def test_blocks_need_a_fraction_of_the_memory(mlx, tmp_path):
+def test_blocks_need_a_fraction_of_the_memory(mlx, ffmpeg, tmp_path):
     mx, audio, _ = mlx
     path = write(tmp_path / "a.wav", noise(1200))
 
@@ -120,7 +120,7 @@ def test_blocks_need_a_fraction_of_the_memory(mlx, tmp_path):
     assert blocks * 5 < whole, (blocks >> 20, whole >> 20)
 
 
-def test_only_a_16k_mono_16_bit_wav_is_read_in_blocks(mlx, tmp_path, monkeypatch):
+def test_only_a_16k_mono_16_bit_wav_is_read_in_blocks(mlx, ffmpeg, tmp_path, monkeypatch):
     mx, audio, tr = mlx
     assert wg.guard(tr, audio)
     seen = []

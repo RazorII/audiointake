@@ -32,6 +32,9 @@
   with the real Hugging Face cache and a scratch HOME per test. Without that variable the test skips. A module-level skip would count as a
   skip under ``-m models``, so models tests use per-test ``skipif`` and these fixtures only.
 
+* **ffmpeg.** A test that has the real ffmpeg read a file takes the ``ffmpeg`` fixture and skips where there is none:
+  GitHub's hosted Macs have none.
+
 This file never imports audiointake at module level, so it also works where the package can't be imported.
 """
 from __future__ import annotations
@@ -141,6 +144,15 @@ def _block_network(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPat
         yield
     finally:
         _GUARD["on"] = False
+
+
+@pytest.fixture
+def ffmpeg() -> str:
+    """The ffmpeg on PATH, which mlx_whisper reads every file with; the test skips without one."""
+    found = shutil.which("ffmpeg")
+    if found is None:
+        pytest.skip("no ffmpeg on this machine")
+    return found
 
 
 @pytest.fixture
