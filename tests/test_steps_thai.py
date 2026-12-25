@@ -181,6 +181,44 @@ def test_the_worker_caps_mlxs_buffer_cache_before_it_loads_a_model(monkeypatch):
     assert done == [("limit", 1 << 30), ("load", "/m/whisper")]
 
 
+def test_the_recording_is_held_as_16_bit_samples_and_reads_the_same(tmp_path, monkeypatch):
+    """The clips the models get are load_audio's, byte for byte; nothing reading it needed is kept."""
+    try:
+        import mlx.core as mx
+        from mlx_whisper.audio import load_audio
+        mx.eval(mx.ones(4).sum())
+    except Exception as e:  # noqa: BLE001 - no MLX here (no wheel, no Metal): nothing to check against
+        pytest.skip(f"MLX or mlx_whisper can't run here: {e}")
+    import wave
+
+    from audiointake.steps.whisper_guard import pcm16
+    x = np.random.default_rng(3).integers(-32768, 32768, 16000 * 65 + 123).astype("<i2")
+    x[:2] = -32768, 32767
+    opened = []
+    monkeypatch.setattr(thai, "pcm16", lambda p: opened.append(pcm16(p)) or opened[-1])
+    for rate in (16000, 44100):                          # the ensemble's wav, and one ffmpeg has to resample
+        path = str(tmp_path / f"{rate}.wav")
+        with wave.open(path, "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(rate)
+            w.writeframes(x.tobytes())
+        whole = np.array(load_audio(path))
+        n = len(whole) // 320
+        mx.clear_cache()
+        before = mx.get_active_memory()
+        au = thai.Audio(path)
+        assert au.pcm.dtype == np.int16 and au.dur == len(whole) / 16000
+        assert au.db.tobytes() == (20 * np.log10(np.sqrt((whole[:n * 320].reshape(n, 320) ** 2).mean(1)
+                                                         + 1e-12))).tobytes()
+        assert mx.get_active_memory() == before and mx.get_cache_memory() == 0
+        for s, e in ((0, 30), (3.21, 4.5), (au.dur - 7, au.dur + 5), (au.dur + 1, au.dur + 2)):
+            clip = au.clip(s, e)
+            assert clip.dtype == mx.float32
+            assert np.array(clip).tobytes() == whole[int(s * 16000):int(e * 16000)].tobytes()
+    assert opened[0] is not None and opened[1] is None   # the first was read without load_audio
+
+
 def test_window_size_is_whispers():
     """Read from mlx_whisper's source, not imported (importing it needs mlx and a Metal device)."""
     import importlib.util

@@ -149,7 +149,7 @@ def test_a_wav_shorter_than_its_header_says_goes_to_mlx_whispers_own_code(tmp_pa
     whole = tmp_path / "whole.wav"
     write(whole, noise(2))
     data = whole.read_bytes()
-    w = wg._pcm16(str(whole))
+    w = wg.pcm16(str(whole))
     assert w is not None
     w.close()
     short = tmp_path / "short.wav"
@@ -158,12 +158,12 @@ def test_a_wav_shorter_than_its_header_says_goes_to_mlx_whispers_own_code(tmp_pa
     listed += (14).to_bytes(4, "little") + b"x" * 14 + data[36:]
     for whole_file in (data, listed):                    # ffmpeg writes a LIST chunk before the samples
         short.write_bytes(whole_file)
-        w = wg._pcm16(str(short))
+        w = wg.pcm16(str(short))
         assert w is not None and w.tell() == 0
         w.close()
         for lost in (1, 2, 30, len(data) // 2):
             short.write_bytes(whole_file[:-lost])
-            assert wg._pcm16(str(short)) is None, lost
+            assert wg.pcm16(str(short)) is None, lost
         for outer in (50, 1000):                         # the outer length is wrong: it won't open, or won't read
             short.write_bytes(whole_file[:4] + outer.to_bytes(4, "little") + whole_file[8:])
-            assert wg._pcm16(str(short)) is None, outer
+            assert wg.pcm16(str(short)) is None, outer

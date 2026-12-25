@@ -39,7 +39,7 @@ def source_sha256(*fns) -> str | None:
         return None
 
 
-def _pcm16(path: str) -> wave.Wave_read | None:
+def pcm16(path: str) -> wave.Wave_read | None:
     """The wav, open, when it is 16 kHz mono 16-bit PCM and as long as its header says; None for anything else."""
     try:
         w = wave.open(path, "rb")
@@ -112,7 +112,7 @@ def guard(transcribe: ModuleType, audio: ModuleType) -> bool:
         return False
 
     def log_mel_spectrogram(audio, n_mels: int = 80, padding: int = 0):
-        w = _pcm16(audio) if isinstance(audio, str) and padding == SILENCE else None
+        w = pcm16(audio) if isinstance(audio, str) and padding == SILENCE else None
         if w is None:
             return upstream(audio, n_mels=n_mels, padding=padding)
         with w:

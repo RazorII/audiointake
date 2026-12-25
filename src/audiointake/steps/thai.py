@@ -58,6 +58,7 @@ from pathlib import Path
 
 from . import rttm  # the one RTTM reader
 from .ensemble import run_program, words  # parakeet-mlx JSON -> words with confidence (stdlib only at import)
+from .whisper_guard import pcm16  # opens a 16 kHz mono 16-bit wav (stdlib only at import)
 
 SCREEN, TH, MID, MID_SECS = 0.5, 0.5, 0.15, 1.0
 THAI_LIKE = ("th", "lo", "km", "my", "vi", "zh", "yue", "ko", "ja", "ms", "id", "jw", "su", "tl")  # pass 2 only
@@ -75,18 +76,33 @@ OUTRO = re.compile(r"^\W*(ขอบคุณ(ที่|สำหรับกา�
 
 
 class Audio:
+    """The recording as 16-bit samples, which is what the ensemble's wav holds. mlx_whisper's ``load_audio`` makes
+    floats of the whole recording, and reading four hours that way leaves over 3 GiB beside the first model. The
+    levels and every clip have ``load_audio``'s values, byte for byte."""
+
     def __init__(self, wav):
+        import mlx.core as mx
         import numpy as np
         from mlx_whisper.audio import load_audio
-        self.a = load_audio(wav)
-        x = np.array(self.a)
-        self.dur = len(x) / 16000
-        n = len(x) // 320  # 20 ms frames
-        self.db = 20 * np.log10(np.sqrt((x[: n * 320].reshape(n, 320) ** 2).mean(1) + 1e-12))
+        w = pcm16(os.fspath(wav))
+        if w is not None:
+            with w:
+                self.pcm = np.frombuffer(w.readframes(w.getnframes()), "<i2")
+        else:                                        # not the ensemble's wav
+            self.pcm = (np.array(load_audio(wav)) * 32768).astype(np.int16)      # exact: it divides by 32768
+            mx.clear_cache()
+        self.dur = len(self.pcm) / 16000
+        n = len(self.pcm) // 320  # 20 ms frames
+        db = [np.empty(0, np.float32)]
+        for i in range(0, n, 3000):                  # a minute at a time
+            x = self.pcm[i * 320:min(i + 3000, n) * 320].astype(np.float32) / 32768.0
+            db.append(20 * np.log10(np.sqrt((x.reshape(-1, 320) ** 2).mean(1) + 1e-12)))
+        self.db = np.concatenate(db)
         self.thr = np.percentile(self.db, 10) + 10
 
     def clip(self, s, e):
-        return self.a[int(s * 16000):int(e * 16000)]
+        import mlx.core as mx
+        return mx.array(self.pcm[int(s * 16000):int(e * 16000)]).astype(mx.float32) / 32768.0
 
     def voiced(self, s, e):
         seg = self.db[int(s / .02):max(int(e / .02), int(s / .02) + 1)]
