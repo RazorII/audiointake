@@ -22,6 +22,8 @@ AMI's word error rate sits far above FLEURS' because the test is much harder. A 
 | 0.1.5 | 2026-12-17 | MacBook Pro, Apple M5 Pro, 64 GB | `google/fleurs` @`d5f215a493cf` | 3.45 | 2.6 | 13.92 | 6.33 |  |  |  | [`run-0.1.5-2026-12-17.json`](benchmarks/run-0.1.5-2026-12-17.json) |
 | 0.1.6 | 2026-12-18 | MacBook Pro, Apple M5 Pro, 64 GB | `ami` @`6cf864f147a6` |  |  |  |  | 41.25 | 97.68 | 0.0274 | [`run-0.1.6-2026-12-18.json`](benchmarks/run-0.1.6-2026-12-18.json) |
 | 0.1.6 | 2026-12-18 | MacBook Pro, Apple M5 Pro, 64 GB | `google/fleurs` @`d5f215a493cf` | 3.45 | 2.3 | 13.92 | 6.33 |  |  |  | [`run-0.1.6-2026-12-18.json`](benchmarks/run-0.1.6-2026-12-18.json) |
+| 0.1.7 | 2026-12-26 | MacBook Pro, Apple M5 Pro, 64 GB | `ami` @`6cf864f147a6` |  |  |  |  | 41.14 | 97.68 | 0.0274 | [`run-0.1.7-2026-12-26.json`](benchmarks/run-0.1.7-2026-12-26.json) |
+| 0.1.7 | 2026-12-26 | MacBook Pro, Apple M5 Pro, 64 GB | `google/fleurs` @`d5f215a493cf` | 3.45 | 2.3 | 13.92 | 6.33 |  |  |  | [`run-0.1.7-2026-12-26.json`](benchmarks/run-0.1.7-2026-12-26.json) |
 
 The chart joins a line only between runs on the same Mac and the same dataset revision (and variant, where one is named), so a changed machine or dataset starts a new line.
 
@@ -54,6 +56,19 @@ What each run ran under, recorded while it ran by `scripts/bench_conditions.py`:
 | System power | 27.7 W on average, 81.1 at most; 3.41 Wh per hour of audio |
 | audiointake's peak memory | 3.91 GiB resident (RSS, which also counts the files it mapped) |
 | Sensors | the Mac's own sensors, read through IOKit and the SMC, without root (System Health thermal-logd) |
+
+**audiointake 0.1.7**, 2026-12-26, MacBook Pro, Apple M5 Pro, 64 GB ([`run-0.1.7-2026-12-26.json`](benchmarks/run-0.1.7-2026-12-26.json)):
+
+| Condition | |
+|---|---|
+| The Mac | MacBook Pro, Apple M5 Pro, 18 CPU cores (6 Super, 12 Performance), 20 GPU cores, 64 GB, macOS 27.3 (26C62) |
+| Setup | on mains power, Energy Mode high power, lid open, nice 0, scheduling priority 31 |
+| Started cool and idle | yes, after waiting 182 s |
+| Chip temperature | 60.7 °C on average, 70.8 at most |
+| Fans | 1528 rpm on average, 2319 at most |
+| System power | 30.6 W on average, 83.1 at most; 3.79 Wh per hour of audio |
+| audiointake's peak memory | 6.31 GiB (memory footprint, as Activity Monitor counts it) |
+| Sensors | the Mac's own sensors, read through IOKit and the SMC, without root |
 <!-- bench-conditions:end -->
 
 ## What is measured
