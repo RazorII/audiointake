@@ -2,7 +2,7 @@
 
 The checks, in order, each its own exit-3 code: macOS (``platform_not_macos``), Apple silicon
 (``platform_not_apple_silicon``), not an Intel Python under Rosetta (``platform_rosetta``), macOS 14 or later
-(``macos_too_old``). 16 GB of memory or less is the warning ``memory_unmeasured``, never a refusal. Free disk is
+(``macos_too_old``). Less than 16 GB of memory is the warning ``memory_unmeasured``, never a refusal. Free disk is
 checked against a plan by setup; ffmpeg and the Swift toolchain are found by setup, with the pure helpers here.
 
 Nothing here starts a process: the machine facts come from ``sysctlbyname`` through ctypes, ``os.uname`` and
@@ -29,7 +29,7 @@ from .contracts import Problem
 from .errors import SetupError, problem
 
 MIN_MACOS = (14, 0)                 # FluidAudio's and MLX's floor
-MEASURED_MEMORY_GB = 16             # at or below this, memory_unmeasured (no full run measured on such a Mac yet)
+MEASURED_MEMORY_GB = 16             # the smallest Mac full runs were measured on; below it, memory_unmeasured
 SWIFT_MIN = (6, 0)                  # FluidAudio's Package.swift declares swift-tools 6.0
 FFMPEG_DIRS = (Path("/opt/homebrew/bin"), Path("/usr/local/bin"))   # searched after PATH, in this order
 _SF_TRANSLATED = "sysctl.proc_translated"
@@ -135,9 +135,9 @@ def require_supported() -> dict[str, Any]:
 
 
 def warnings() -> list[Problem]:
-    """``memory_unmeasured`` at 16 GB or less; nothing else is a platform warning."""
+    """``memory_unmeasured`` below 16 GB, whatever packs are installed; nothing else is a platform warning."""
     gb = memory_gb()
-    if gb is not None and gb <= MEASURED_MEMORY_GB:
+    if gb is not None and gb < MEASURED_MEMORY_GB:
         return [problem("memory_unmeasured", gb=gb)]
     return []
 

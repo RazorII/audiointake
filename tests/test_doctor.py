@@ -75,6 +75,19 @@ def test_a_set_up_mac_with_unmeasured_memory_is_ready_with_a_warning(installed, 
     assert [(w["code"], w["params"]) for w in rep["warnings"]] == [("memory_unmeasured", {"gb": 14})]
 
 
+@pytest.mark.parametrize("packs", [(), *((p,) for p in store.PACKS if p != "core")])
+@pytest.mark.parametrize("gb,warn", [(8, True), (16, False), (24, False)])
+def test_the_memory_warning_is_for_macs_below_16_gb_whatever_is_installed(installed, toolchain_ok, monkeypatch, gb,
+                                                                          warn, packs):
+    monkeypatch.setattr(platforms, "memory_gb", lambda: gb)
+    want = [("memory_unmeasured", {"gb": gb})] if warn else []
+    res = install(packs)
+    assert res["exit"] == 0 and [(w["code"], w["params"]) for w in res["warnings"]] == want       # setup's report
+    rep = doctor.report()
+    assert rep["exit"] == 0 and [p["id"] for p in rep["packs"] if p["installed"]] == ["core", *packs]
+    assert [(w["code"], w["params"]) for w in rep["warnings"]] == want
+
+
 def test_a_broken_hu_pack_is_a_warning_and_a_broken_core_blocks(installed, toolchain_ok):
     install()
     w = installed

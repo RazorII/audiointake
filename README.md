@@ -134,7 +134,9 @@ Measured through audiointake itself, on public test speech, on a Mac with Apple 
 | Words with the right speaker, AMI meetings | 97.7 % of 9,376 judged words (one speaker per sentence would give 91.0 %) |
 | Speed (audio minutes per minute of work) | about 38 on the four AMI meetings with every pack installed (36 to 45 per meeting) |
 
-The models are pinned, so these numbers stay true until a version that changes a pin, which says so and measures again. Memory and speed haven't been measured yet on a Mac with 16 GB of memory or less; on such a Mac, setup and doctor say so (`memory_unmeasured`), and long recordings may be slow.
+The models are pinned, so these numbers stay true until a version that changes a pin, which says so and measures again.
+
+On a MacBook Air (M1, 16 GB) with every pack installed, 1 hour of meetings took 9 minutes and up to 5.7 GiB of memory, and 4 hours took 39 minutes and up to 6.4 GiB. At 4 hours the Hungarian route needed up to 8.3 GiB and the Thai route up to 8.5 GiB, so every route fits: [Long recordings on 16 GB](docs/benchmarks.md#long-recordings-on-16-gb). Below 16 GB nothing has been measured, and setup and doctor say so (`memory_unmeasured`).
 
 ## Benchmarks
 
@@ -176,7 +178,6 @@ Nothing here has a date yet. What the next release will hold is in [What's next]
 
 - A Norwegian pack. Norwegian speech comes out as Swedish today.
 - Better German on dialect and phone audio: Whisper large-v3 or Cohere Transcribe 2 helping the current models, whichever does better.
-- Memory and speed measured on Macs with 16 GB, the Hungarian and Thai routes included.
 - Later: a better or faster Thai model, after a comparison.
 
 ## Use it with Claude

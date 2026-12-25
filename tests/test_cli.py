@@ -99,14 +99,14 @@ def test_doctor_and_about(monkeypatch, tmp_path, capsys):
     fs = use_fakes(monkeypatch, tmp_path, doctor_result={"exit": 3, "errors": [{"code": "not_set_up",
                                                                                  "params": {"size": 4.3}}],
                                                          "warnings": [
-        {"code": "memory_unmeasured", "params": {"gb": 16}},
+        {"code": "memory_unmeasured", "params": {"gb": 8}},
         {"code": "canary_unavailable", "params": {"host": "example.org"}},
         {"code": "fluidaudio_tag_moved", "params": {"tag": "v0.18.0", "commit": "e15287985625"}}]})
     code, obj, _ = cli_json(capsys, "doctor", "--verify", "--selftest")
     assert code == 3 and ("doctor", {"verify": True, "selftest": True}) in fs.calls
     code, out, _ = cli(capsys, "doctor")
     assert code == 3
-    for c, p in (("memory_unmeasured", {"gb": 16}), ("canary_unavailable", {"host": "example.org"}),
+    for c, p in (("memory_unmeasured", {"gb": 8}), ("canary_unavailable", {"host": "example.org"}),
                  ("fluidaudio_tag_moved", {"tag": "v0.18.0", "commit": "e15287985625"}), ("not_set_up", {"size": 4.3})):
         assert errors.render(c, p) in out
     code, obj, _ = cli_json(capsys, "about")

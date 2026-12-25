@@ -110,7 +110,8 @@ to add there. So once the speakers are known, the pipeline looks for speech with
   than 60 seconds is cut at a quiet moment. Only the holes are loaded, never the whole recording.
 - **Putting in.** A reading goes in when its words have a mean confidence of at least 0.87, as sentences marked
   `"fill": true`. Nothing already in the transcript changes: a sentence that spans a hole is split there, with the
-  same words at the same times. A word the transcript already has right beside the hole isn't written again.
+  same words at the same times. A word left on its own there can lose its speaker label, as 1 of about 75,000 words did
+  in our test recordings. A word the transcript already has right beside the hole isn't written again.
 - **What stays missing.** Shorter gaps, and readings the model isn't sure of: unclear speech, people talking over each
   other, a language Parakeet can't read. The limit isn't perfect there: in 300 Thai clips read without the Thai pack,
   13 of the 365 turns that had no words got made-up ones.

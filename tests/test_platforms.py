@@ -82,7 +82,7 @@ def test_unreadable_macos_version_doesnt_refuse(monkeypatch):
         assert platforms.require_supported()["macos"] == ""
 
 
-@pytest.mark.parametrize("gb,warn", [(8, True), (16, True), (18, False), (24, False), (64, False), (None, False)])
+@pytest.mark.parametrize("gb,warn", [(8, True), (15, True), (16, False), (18, False), (24, False), (None, False)])
 def test_memory_warning(monkeypatch, gb, warn):
     monkeypatch.setattr(platforms, "memory_gb", lambda: gb)
     got = platforms.warnings()

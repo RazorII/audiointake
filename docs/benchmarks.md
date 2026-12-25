@@ -94,9 +94,27 @@ python bench/bench_others.py run --tool minutes --version X.Y.Z --cli CLI --mode
 
 `--models` is the folder the tool's own setup put its models in, `--path` a folder of programs the tool needs, such as ffmpeg, `--sandbox` a sandbox-exec profile that denies the network, and `--build` names the file the tool was installed from. Every call of the tool runs inside that profile, with a home folder of its own in the scratch folder that holds its settings and its models, and only HOME, PATH, LANG, TMPDIR and USER in its environment. For Minutes, the settings turn summaries, the calendar, call detection and the knowledge base off, and change nothing about transcription. `run` checks that the tool's command names X.Y.Z and that the Mac and both datasets are ones a release's run used, so the chart can place the results. One untimed warm-up file goes first. Then each FLEURS clip goes through the tool's route for a single recording, with no language named, and each AMI meeting through its meeting route, timed from start to exit with model loading included. A FLEURS language the tool's speech model isn't made for isn't run, and the run file says why. A tool whose transcript doesn't give a speaker and a time for every word has no figure for words with the right speaker. `run` writes the run file, puts the results in `history.json` under `others`, and redraws the chart and the tables. `--preflight` runs the checks and stops. It records the conditions as a release's run does, with the same options, waiting for a cool, idle Mac after the warm-up.
 
+## Long recordings on 16 GB
+
+Measured on 25 and 26 December 2026 with 0.1.7's code on a MacBook Air (M1, 16 GB, macOS 27.3), on mains power, with every pack installed, one recording at a time. In four of the six runs (the three of 1 hour and Hungarian at 4 hours) macOS's own background programs used about 15 % of the processor, so those times may be slightly high.
+
+| Route | Length | Time | Memory, all of audiointake's programs together | Memory, its largest program |
+|---|---|---|---|---|
+| core | 1 hour | 9 min | 5.7 GiB | 5.7 GiB |
+| core | 4 hours | 39 min | 6.4 GiB | 6.3 GiB |
+| Hungarian | 1 hour | 27 min | 6.2 GiB | 5.6 GiB |
+| Hungarian | 4 hours | 110 min | 8.3 GiB | 6.3 GiB |
+| Thai | 1 hour | | 6.3 GiB | 5.7 GiB |
+| Thai | 4 hours | | 8.5 GiB | 6.4 GiB |
+
+- **Memory** is the most a run can have held at one moment: the peaks of the programs that were running at the same time, added up. macOS reported no memory pressure in these six runs and swapped nothing out. In an earlier 4-hour Hungarian run it reported pressure for about 6 seconds; that run finished too, with the same transcript. A second account was logged in on the Mac during that run and during the 4-hour core and Thai runs.
+- **The recordings.** Core: four AMI meetings of the same group (EN2001a, b, d and e), one after the other, cut to length. Hungarian and Thai: the 50 FLEURS clips of that language with half a second of silence between them, repeated in a different order until the length is reached.
+- **Thai has no time here** because these clips are a best case for it: a conversation has many more turns, and each turn costs the Thai model a full 30-second window.
+- **0.1.6** needed 9.4 GiB for the 4-hour core recording, 12.3 for the Hungarian and 11.9 for the Thai one, and macOS reported memory pressure in all three.
+
 ## The unsupported-language warning's cut-offs
 
-audiointake warns (`unsupported_language`) when much of a recording sounds like a language it doesn't read. The Thai screen already runs Whisper large-v3's language ID on every voiced 30-second window, and the warning reads each window's most likely language from that same pass. It warns when at least 4 windows, and at least half of them, have a language audiointake doesn't read on top at a probability of 0.7 or more. When the screen found Thai, windows heard as a language Thai is often mistaken for (Vietnamese, Chinese, Korean, Japanese and others) don't count.
+audiointake warns (`unsupported_language`) when much of a recording sounds like a language it doesn't read. The Thai screen already runs Whisper large-v3's language ID on every voiced 30-second window, and the warning reads each window's most likely language from that same pass. It warns when at least 4 windows, and at least half of them, have a language audiointake doesn't read on top at a probability of 0.7 or more. When the screen found Thai, windows heard as a language Thai is often mistaken for (Vietnamese, Chinese, Korean, Japanese and others) don't count. The warning needs the Hungarian or Thai pack: the core models have no Whisper to hear the language with.
 
 The cut-offs were set on 2026-12-18 with `bench/lid_screen.py`, which runs the screen's own code on a folder of recordings:
 
