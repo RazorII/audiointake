@@ -2,6 +2,7 @@
 renderers, the probe."""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import time
@@ -46,6 +47,12 @@ def test_options_digest():
     assert d != outputs.options_digest(langs=["de"], names=True, speakers_off=False)
     assert d != outputs.options_digest(langs=["en", "de"], names=False, speakers_off=False)
     assert d != outputs.options_digest(langs=["en", "de"], names=True, speakers_off=True)
+    # the digest every version gave, so a transcript of an older one is still recognised
+    assert outputs.options_digest(langs=[], names=True, speakers_off=False) == hashlib.sha256(
+        b'{"lang":[],"names":true,"speakers_off":false}').hexdigest()
+    asked, forced = (outputs.options_digest(langs=["nb"], names=True, speakers_off=False, norwegian=s)
+                     for s in ("asked", "forced"))
+    assert len({asked, forced, outputs.options_digest(langs=["nb"], names=True, speakers_off=False)}) == 3
     assert len(d) == 64
 
 

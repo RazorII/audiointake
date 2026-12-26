@@ -14,14 +14,19 @@
    it, with nothing transcribed (``from_transcript``). Anything else already there is ``output_exists`` unless
    ``--overwrite``. ``--plan`` stops here and records what would run.
 5. **Steps**, each model in its own child, one after another: the speech ensemble (``steps.ensemble.transcribe``),
-   ``<stem>.16k.wav`` and diarization, the speaker-ID worker, then in this process the merge and the slim
-   sidecar. Every failure after the first model falls back exactly as the classic pipeline does, and adds a
-   warning: the diarmeta rules are in ``outputs.diarmeta`` and ``_steps`` below.
+   ``<stem>.16k.wav`` and diarization, the Norwegian turns when Norwegian was asked for (``_norwegian``), the
+   speaker-ID worker, then in this process the merge and the slim sidecar. Every failure after the first model
+   falls back exactly as the classic pipeline does, and adds a warning: the diarmeta rules are in
+   ``outputs.diarmeta`` and ``_steps`` below.
 6. **Commit** (``commit_outputs``, the one writer into the user's folder): everything at the end, atomically,
    with SIGTERM and SIGHUP held back until the outputs and the record are both written (``_commit_window``).
 
 Anything a step raises outside the closed codes (a bug, or the file vanishing under the run) is logged by type and
 place only and recorded as ``internal_error`` for that input; the other inputs still run.
+
+``AUDIOINTAKE_KEEP_STEPS=DIR`` in the environment is for measuring, never an option for a user: the Norwegian worker's
+whole output, with every check it made and what it read, is copied to ``DIR/<input's stem>.norwegian.json``. It holds
+transcript text and is never cleaned up. Unset or empty, nothing is written outside the run's own places.
 
 The engine's functions (``engine()``) and setup's (``setup_api()``) are imported when first needed, so this module
 imports without either; tests replace those two functions with fakes.
@@ -39,15 +44,15 @@ import traceback
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 from . import __version__, argv, errors, fsutil, outputs, proc, record, render, voices
 from . import probe as probe_mod
-from .contracts import (LANGS, LANGUAGE_NAMES, ROUTE_OF_LANG, ROUTES, SPEAKER_CAP, EnsembleResult, Merged, Problem,
-                        Runtime, ThaiSummary, Turn)
+from .contracts import (LANGS, LANGUAGE_NAMES, ROUTE_OF_LANG, ROUTES, SPEAKER_CAP, WHISPER_LANG, EnsembleResult, Merged,
+                        NorwegianSummary, Problem, Runtime, ThaiSummary, Turn)
 from .errors import AudioIntakeError, Refused, SetupError, Stale, UsageError, problem
 
 FORCEABLE = ("hu",)                  # a single --lang code that forces its route (only for a whole recording)
@@ -56,6 +61,9 @@ AUDIO_COPY = "audio-stream.mka"      # _decode_source's copy, in the recording's
 UNTRANSCRIBED_MIN_S = 30.0           # speech_not_transcribed: at least this long ...
 UNTRANSCRIBED_SHARE = 0.25           # ... and this share of the diarized speech
 SPEAKER_WORKER = "audiointake.steps.speaker_id"
+KEEP_STEPS = "AUDIOINTAKE_KEEP_STEPS"           # for measuring only: see the module docstring
+NORWEGIAN_S_PER_MIN = 7.3            # the Norwegian step's seconds per audio minute, for an estimate until this Mac
+                                     # has done one (67 minutes of public conversations, 2026-12-24)
 GB = 1e9
 # setup errors about the speaker program only: an `apply --lang` install that hits one still installed the pack
 SPEAKER_PROGRAM_CODES = frozenset({"clt_missing", "xcode_license", "swift_too_old", "speakers_build_failed",
@@ -65,9 +73,11 @@ SPEAKER_PROGRAM_CODES = frozenset({"clt_missing", "xcode_license", "swift_too_ol
 # --------------------------------------------------------------------------- the other units, imported late
 def engine() -> SimpleNamespace:
     """The engine's step functions (``steps.*``), imported when a step first runs."""
-    from .steps import ensemble, holes, merge_speakers, slim_asr, speaker_id
+    from .steps import ensemble, holes, merge_speakers, norwegian, slim_asr, speaker_id
     return SimpleNamespace(
-        transcribe=ensemble.transcribe, find_holes=holes.find, fill_holes=holes.put, merge=merge_speakers.merge, count_speakers=merge_speakers.count_speakers,
+        transcribe=ensemble.transcribe, find_holes=holes.find, fill_holes=holes.put,
+        norwegian_added=norwegian.added, merge_norwegian=norwegian.merge,
+        merge=merge_speakers.merge, count_speakers=merge_speakers.count_speakers,
         NoSentences=getattr(merge_speakers, "NoSentences", ()), slim=slim_asr.slim,
         enroll_clips=speaker_id.enroll_clips, enroll_label=speaker_id.enroll_label,
         HeldBack=speaker_id.HeldBack, TooLittleSpeech=speaker_id.TooLittleSpeech,
@@ -101,18 +111,30 @@ class Options:
     replace: Mapping[str, str] | None = None        # apply: path -> the SHA-256 audiointake wrote there
     expect_sha: str | None = None                   # apply: the input must still be this
     progress: Callable[[str], None] | None = None
+    norwegian: str | None = None                    # apply: the transcript's own norwegian_state
 
     def force_lang(self) -> str | None:
         return self.langs[0] if len(self.langs) == 1 and self.langs[0] in FORCEABLE else None
 
+    def norwegian_state(self) -> str | None:
+        """How Norwegian was asked for, None when it wasn't: ``forced`` when a person typed it on ``transcribe`` as
+        the only language, else ``asked``. Forced, every turn that isn't clearly English is written as Norwegian, so
+        only the person's own word does it: ``apply --lang nb``, which a detected language offers, never does unless
+        the transcript was already made that way. It's kept with the transcript, whether or not the pack was there."""
+        if "nb" not in self.langs:
+            return None
+        return self.norwegian or ("forced" if set(self.langs) == {"nb"} and self.command == "transcribe" else "asked")
+
     def digest(self) -> str:
-        return outputs.options_digest(langs=self.langs, names=self.names, speakers_off=self.speakers_off)
+        return outputs.options_digest(langs=self.langs, names=self.names, speakers_off=self.speakers_off,
+                                      norwegian=self.norwegian_state())
 
     def as_record(self, rt: Runtime | None = None) -> dict[str, Any]:
+        state = self.norwegian_state()
         return {"lang": list(self.langs), "speakers": self.speakers, "names": self.names,
                 "speakers_off": self.speakers_off, "format": list(self.formats),
                 "voices": "custom" if self.voices else "default",
-                "voices_dir": str(voices.folder(self.voices))}
+                "voices_dir": str(voices.folder(self.voices)), **({"norwegian": state} if state else {})}
 
 
 @dataclass
@@ -143,6 +165,7 @@ class Result:
     turns: list[Turn] = field(default_factory=list)
     slim: str | None = None
     ensemble: EnsembleResult | None = None
+    norwegian: NorwegianSummary | None = None  # None when Norwegian wasn't asked for or its pack isn't there
 
 
 _ACTIVE: dict[str, set[Path]] = {"dirs": set(), "logs": set()}
@@ -192,6 +215,19 @@ def _unlink_work(path: Path) -> None:
         path.unlink()
     except OSError:
         pass
+
+
+def _keep_step(out: Path, name: str, log: Callable[[str], None]) -> None:
+    """Copy a worker's output into the folder ``AUDIOINTAKE_KEEP_STEPS`` names, as ``name``. Only for measuring, and
+    only when a person set it; a copy that fails is logged and costs nothing."""
+    folder = os.environ.get(KEEP_STEPS)
+    if not folder:
+        return
+    try:
+        os.makedirs(folder, exist_ok=True)
+        shutil.copyfile(out, Path(folder) / name)
+    except OSError as exc:
+        log(f"keep steps: {type(exc).__name__}")
 
 
 def _quiet(_line: str) -> None:
@@ -473,7 +509,7 @@ def _one(path: Path, stem: str, i: int, n: int, o: Options, rt: Runtime, vdigest
             rec["timing"] = {"seconds": round(secs, 1), "rtf": round(secs / dur, 4) if dur else None}
             if dur > 0:
                 try:
-                    record.speed_add(_speed_route(res.ensemble), secs / (dur / 60.0))
+                    record.speed_add(_speed_route(res), secs / (dur / 60.0))
                 except OSError:                        # the estimate is a courtesy; the transcript is written
                     log("speed.json: not updated")
             log(f"done in {secs:.1f} s")
@@ -496,7 +532,10 @@ def _one(path: Path, stem: str, i: int, n: int, o: Options, rt: Runtime, vdigest
     return rec
 
 
-def _speed_route(er: EnsembleResult | None) -> str:
+def _speed_route(res: Result) -> str:
+    er = res.ensemble
+    if res.norwegian is not None and res.norwegian.ran:
+        return "norwegian_turns"
     if er is not None and er.hu_route == "vote":
         return "hu_vote"
     if er is not None and er.thai.turns:
@@ -504,13 +543,21 @@ def _speed_route(er: EnsembleResult | None) -> str:
     return "core"
 
 
+def _reads_norwegian(o: Options, rt: Runtime) -> bool:
+    """Whether this run looks for Norwegian: it was asked for, and its pack is there."""
+    return "nb" in o.langs and "norwegian_turns" in rt.routes and "whisper" in rt.models
+
+
 def _plan(rec: dict[str, Any], info: Mapping[str, Any], o: Options, rt: Runtime) -> None:
-    routes = ["asr"] + [r for r in ROUTES if r in rt.routes]
+    norwegian = _reads_norwegian(o, rt)                  # unlike the other packs' routes, only when asked for
+    routes = ["asr"] + [r for r in ROUTES if r in rt.routes and (r != "norwegian_turns" or norwegian)]
     if not o.speakers_off and rt.tools.fluidaudiocli is not None:
         routes.append("diarization")
         if o.names and rt.voices_dir is not None:
             routes.append("speaker_id")
     spm = record.speed_median("core")
+    if norwegian:
+        spm = record.speed_median("norwegian_turns") or (spm + NORWEGIAN_S_PER_MIN if spm else None)
     dur = info.get("duration_s")
     rec["plan"] = {"routes": routes, "estimate_s": round(spm * dur / 60.0, 1) if spm and dur else None}
 
@@ -701,6 +748,10 @@ def _with_outputs(doc: Mapping[str, Any], rec: Mapping[str, Any], formats: Seque
 def _call_transcribe(eng: SimpleNamespace, path: Path, work: Path, stem: str, rt: Runtime, o: Options,
                      log: Callable[[str], None], duration: float | None) -> EnsembleResult:
     kw: dict[str, Any] = {"force_lang": o.force_lang(), "log": log}
+    if _reads_norwegian(o, rt):
+        kw["keep_raw"] = True                        # the step compares what each Parakeet heard
+        # Hungarian heard in it doesn't take the whole recording, unless that was asked for as well
+        kw["not_by_itself"] = tuple(c for c in FORCEABLE if c not in o.langs)
     try:
         if "duration_s" in inspect.signature(eng.transcribe).parameters:
             kw["duration_s"] = duration
@@ -745,16 +796,20 @@ def _steps(path: Path, stem: str, sha: str, info: Mapping[str, Any], o: Options,
     _ensemble_problems(er, rec, o, path.name)
 
     names_map: dict[str, str] = {}
+    wav: Path | None = None
     if not o.speakers_off and rt.tools.fluidaudiocli is not None and "nemotron" in rt.models:
         say("speakers")
         wav = _diarize(eng, audio, stem, rt, work, log, res, rec)
         if wav is not None and res.rttm_text is not None:
             _read_holes(eng, wav, rt, work, log, res)
-        if wav is not None and res.rttm_text is not None and rt.voices_dir is not None and "campplus" in rt.models:
-            say("names")
-            names_map = _match(wav, work / f"{stem}.diar.rttm", rt, work, stem, log, res, rec, rt.voices_dir)
-        if wav is not None:
-            _unlink_work(wav)
+    if _reads_norwegian(o, rt):
+        say("Norwegian")
+        _norwegian(eng, audio, wav, stem, asr, o, rt, work, log, res, rec)
+    if wav is not None and res.rttm_text is not None and rt.voices_dir is not None and "campplus" in rt.models:
+        say("names")
+        names_map = _match(wav, work / f"{stem}.diar.rttm", rt, work, stem, log, res, rec, rt.voices_dir)
+    if wav is not None:
+        _unlink_work(wav)
     say("merging")
     _merge_into(eng, res, names_map, log, rec)
     try:
@@ -818,30 +873,49 @@ def _ensemble_problems(er: EnsembleResult, rec: dict[str, Any], o: Options, name
         code, share = found
         record.add(rec, problem("unsupported_language", file=name, code=code,
                                 language=er.thai.lang_names.get(code, code), share=share))
+    heard = norwegian_heard(er.thai) if "nb" not in o.langs else None
+    if heard is not None:
+        detected_pack(rec, "nb", share=heard, said="norwegian_heard")
 
 
 # The unsupported-language warning: at least LANG_WARN_K screened windows, and a share LANG_WARN_F of them, each with
 # a language audiointake doesn't read on top at probability LANG_WARN_P or more. Measured 2026-12-18 with
 # bench/lid_screen.py (docs/benchmarks.md): no false alarm on FLEURS in the 26 read languages (the worst, Maltese
 # heard as Arabic, 28 % of windows at this probability), the AMI meetings (8 %) or the owner's recordings, and at
-# least 70 % of windows in each of 8 unread FLEURS languages.
+# least 70 % of windows in each of 8 unread FLEURS languages. Norwegian is noticed by the same three numbers.
 LANG_WARN_K, LANG_WARN_F, LANG_WARN_P = 4, 0.5, 0.7
 
 
-def unsupported_language(th: ThaiSummary) -> tuple[str, float] | None:
-    """``(code, share in %)`` of the unread language most of the recording sounds like, or None.
+def _sounds_like(th: ThaiSummary, wanted: Callable[[str], bool]) -> tuple[list[tuple[str, float]], float] | None:
+    """The screened windows surely heard as a ``wanted`` language, by audiointake's own codes, and their share of all
+    in %; None when they're too few to say anything.
 
     When the screen found Thai, windows heard as a THAI_LIKE language don't count at all: short or distant Thai
     drifts there (steps/thai.py)."""
     from .steps.thai import THAI_LIKE
-    wins = [(c, p) for c, p in th.window_langs
+    wins = [(WHISPER_LANG.get(c, c), p) for c, p in th.window_langs
             if not (th.thai_windows and c != "th" and c in THAI_LIKE)]
-    hits = [(c, p) for c, p in wins if c not in LANGS and p >= LANG_WARN_P]
+    hits = [(c, p) for c, p in wins if wanted(c) and p >= LANG_WARN_P]
     if not wins or len(hits) < LANG_WARN_K or len(hits) / len(wins) < LANG_WARN_F:
         return None
+    return hits, len(hits) / len(wins) * 100.0
+
+
+def unsupported_language(th: ThaiSummary) -> tuple[str, float] | None:
+    """``(code, share in %)`` of the unread language most of the recording sounds like, or None."""
+    found = _sounds_like(th, lambda c: c not in LANGS)
+    if found is None:
+        return None
+    hits, share = found
     count = Counter(c for c, _ in hits)
-    code = max(count, key=lambda c: (count[c], sum(p for x, p in hits if x == c), c))
-    return code, len(hits) / len(wins) * 100.0
+    return max(count, key=lambda c: (count[c], sum(p for x, p in hits if x == c), c)), share
+
+
+def norwegian_heard(th: ThaiSummary) -> float | None:
+    """The share in % of the recording that sounds Norwegian, when most of it does, or None. The core models write
+    Norwegian as fluent Swedish, so nothing in the transcript would say so."""
+    found = _sounds_like(th, lambda c: c == "nb")
+    return found[1] if found else None
 
 
 def _pack_plan(code: str) -> dict[str, Any] | None:
@@ -852,8 +926,11 @@ def _pack_plan(code: str) -> dict[str, Any] | None:
     return plan if isinstance(plan, Mapping) else None
 
 
-def detected_pack(rec: dict[str, Any], code: str, *, share: float | None = None) -> None:
-    """``pack_not_installed`` for a detected language, with a ``language`` offer (or the ``no_room`` wording)."""
+def detected_pack(rec: dict[str, Any], code: str, *, share: float | None = None,
+                  said: str = "pack_not_installed") -> None:
+    """``said`` for a detected language, with a ``language`` offer; the ``no_room`` wording and no offer when the
+    pack doesn't fit on this Mac. ``norwegian_heard`` is said whether or not the pack is there: unlike the others it
+    reads nothing until it's asked for."""
     plan = _pack_plan(code) or {}
     plan = plan.get("plan", plan) if isinstance(plan.get("plan", plan), Mapping) else plan
     language = LANGUAGE_NAMES[code]
@@ -872,7 +949,7 @@ def detected_pack(rec: dict[str, Any], code: str, *, share: float | None = None)
     if share is not None:
         params["share"] = share
         params.update(errors.pack_wer_params(code))
-    record.add(rec, problem("pack_not_installed", **params))
+    record.add(rec, problem(said, **(params if said == "pack_not_installed" else {"share": params["share"]})))
     record.add(rec, problem("language", **{k: v for k, v in params.items() if k in ("code", "language", "size")}))
 
 
@@ -951,6 +1028,101 @@ def _read_holes(eng: SimpleNamespace, wav: Path, rt: Runtime, work: Path, log: C
         res.asr = asr
         res.ens_text = outputs.plain_text(asr)
         res.ens_raw = res.ens_text.encode("utf-8")
+
+
+def _norwegian(eng: SimpleNamespace, audio: Path, wav: Path | None, stem: str, before: Mapping[str, Any], o: Options,
+               rt: Runtime, work: Path, log: Callable[[str], None], res: Result, rec: dict[str, Any]) -> None:
+    """Find the Norwegian turns and put what Whisper reads there in the place of the core models' words
+    (``steps.norwegian``, a child). ``before`` is the transcript as the ensemble gave it, before the gap repair;
+    ``wav`` the diarizer's, made here when there is none.
+
+    It runs on a failed or left-out diarization too. With ``--no-speakers`` the worker tells the speakers apart
+    itself, for the turns only; after a diarizer that failed or found nobody, it goes by the pauses. If anything
+    fails, the transcript stays as it is (``norwegian_failed``); a recording without Norwegian keeps it too, and says
+    so. The Hungarian vote has written the whole recording by itself, so after it this isn't run."""
+    er = res.ensemble
+    state = o.norwegian_state()
+    assert er is not None and state is not None
+    if er.hu_route == "vote":
+        log("norwegian: skipped, the whole recording was read as Hungarian")
+        res.norwegian = NorwegianSummary(False)
+        record.add(rec, problem("norwegian_skipped"))
+        return
+    try:
+        out = _norwegian_worker(eng, audio, wav, stem, before, state, rt, work, log, res)
+        if out is None:
+            raise ValueError("no output")
+        _keep_step(out, f"{fsutil.stem(res.name)}.norwegian.json", log)
+        got = json.loads(out.read_text(encoding="utf-8"))
+        asr, gone = eng.merge_norwegian(res.asr, got)
+        n = got["stats"]
+        done = NorwegianSummary(True, state, turns=int(n["turns"]), seconds=float(n["seconds"]),
+                                checked=int(n["checked"]), looped=int(n["looped"]), repaired=int(n["repaired"]),
+                                given_up=int(n["given_up"]))
+        tag = f"{res.tag}+{got['model']}-norwegian"
+    except Exception as exc:                       # whatever it is, the core models' transcript is there and stands
+        log(f"norwegian: failed ({type(exc).__name__})")
+        res.norwegian = NorwegianSummary(True, state, failed=True)
+        res.tag += "+nb-failed"
+        record.add(rec, problem("norwegian_failed"))
+        return
+    res.norwegian = done
+    if asr is res.asr and done.given_up:           # there was some, and none of it could be read
+        res.norwegian = replace(done, failed=True)
+        res.tag += "+nb-failed"
+        record.add(rec, problem("norwegian_failed"))
+        return
+    if asr is res.asr:
+        record.add(rec, problem("norwegian_none", file=res.name))
+        return
+    log(f"norwegian: -{gone} words of the core models'")
+    res.asr, res.tag = dict(asr), tag
+    res.ens_text = outputs.plain_text(res.asr)
+    res.ens_raw = res.ens_text.encode("utf-8")
+
+
+def _norwegian_worker(eng: SimpleNamespace, audio: Path, wav: Path | None, stem: str, before: Mapping[str, Any],
+                      state: str, rt: Runtime, work: Path, log: Callable[[str], None], res: Result) -> Path | None:
+    """Run the worker; its output file, or None when it failed (the log says how)."""
+    er = res.ensemble
+    assert er is not None
+    if er.raw_ultra is None:
+        log("norwegian: no copy of what the core models heard")
+        return None
+    own = wav is None
+    if wav is None:
+        wav = argv.diar_wav_path(work, stem)
+        c = proc.run(argv.diar_wav(rt.tools.ffmpeg, audio, wav), env=rt.env, timeout=_timeout("ffmpeg", res.duration_s),
+                     allowed=_allowed(rt), stdout="discard")
+        if not c.ok:
+            log(f"norwegian: the 16 kHz conversion failed ({c.how})")
+            return None
+    files: dict[str, Path] = {}
+    own_place = er.raw_ultra.parent                # no recording's own files are in there, whatever its name
+    added = eng.norwegian_added(before, res.asr)
+    # what the Thai step wrote is one sentence a turn, with its language
+    thai = [[s["start"], s["end"]] for s in _sentences(res.asr) if s.get("lang") == "th"]
+    for what, rows in (("reread", added), ("exclude", thai)):
+        if rows:
+            files[what] = own_place / f"{what}.json"
+            _write_work(files[what], json.dumps(rows, ensure_ascii=False))
+    if res.rttm_text is not None:
+        files["rttm"] = work / f"{stem}.diar.rttm"
+    elif own and rt.tools.fluidaudiocli is not None and "nemotron" in rt.models:
+        files.update(fluidaudiocli=rt.tools.fluidaudiocli, diar_models=rt.models["nemotron"].path)
+    out = own_place / "norwegian.json"
+    c = proc.run(argv.norwegian(rt.tools.python, wav, er.raw_ultra, er.raw_v3, out, model=rt.models["whisper"].path,
+                                state=state, **files), env=rt.env, timeout=_timeout("norwegian", res.duration_s),
+                 allowed=_allowed(rt), stdout="discard")
+    if own:
+        _unlink_work(wav)
+    if c.ok and out.is_file():
+        log(next((ln for ln in reversed(c.stderr_tail) if ln.startswith("norwegian:")), "norwegian: ?"))
+        return out
+    log(f"norwegian: {c.how}, no output" if c.ok else f"norwegian: {c.how}")
+    for ln in c.stderr_tail:
+        log(f"  {ln}")
+    return None
 
 
 def named_line(path: Path) -> str:
@@ -1126,6 +1298,11 @@ def _fill_record(rec: dict[str, Any], res: Result, rt: Runtime | None) -> None:
                           "hu_route": er.hu_route, "thai_screened": er.thai.screened,
                           "thai_windows": er.thai.thai_windows, "thai_turns": er.thai.turns,
                           "thai_seconds": round(er.thai.seconds, 1), "speaker_count": res.spk_count}
+        nb = res.norwegian
+        if nb is not None and nb.turns:            # only then, so every other record stays as it always was
+            rec["signals"].update(norwegian_turns=nb.turns, norwegian_seconds=round(nb.seconds, 1),
+                                  norwegian_looped=nb.looped, norwegian_repaired=nb.repaired,
+                                  norwegian_given_up=nb.given_up)
     rec["speakers"] = speakers_list(res)
     n_sent, n_words = outputs.word_count(res.asr)
     rec["counts"] = {"sentences": n_sent, "words": n_words, "turns": len(res.turns)}
@@ -1219,7 +1396,8 @@ def json_bytes(res: Result, rec: Mapping[str, Any], siblings: list[dict[str, Any
         "options_digest": rec.get("options_digest"), "voices_digest": rec.get("voices_digest") or "",
         # never a folder path: users share transcripts, and a path can name the account or a client's folder.
         # A custom --voices folder is kept on the record only (after it expires, apply can't name it).
-        "options": {k: opts.get(k) for k in ("lang", "names", "speakers_off", "format", "voices")},
+        "options": {**{k: opts.get(k) for k in ("lang", "names", "speakers_off", "format", "voices")},
+                    **({"norwegian": opts["norwegian"]} if opts.get("norwegian") else {})},
         "engines": rec.get("engines"),
         "outputs": siblings,
         "asr": res.asr,
@@ -1636,7 +1814,8 @@ def apply_lang(ref: str, code: str, *, overwrite: bool = False,
                 outdir=r.json_path.parent, formats=tuple(opts.get("format") or outputs.DEFAULT_FORMATS),
                 overwrite=overwrite, setup_problems=tuple(extra) + tuple(probs), command="apply", parent=r.id,
                 stems={str(path): _stem_of(r)}, replace=_replace_map(r),
-                expect_sha=((r.doc or {}).get("input") or {}).get("sha256"), progress=progress)
+                expect_sha=((r.doc or {}).get("input") or {}).get("sha256"), progress=progress,
+                norwegian=opts.get("norwegian"))          # so a pack that came later changes nothing about it
     try:
         recs = run([path], o, rt)
     finally:

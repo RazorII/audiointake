@@ -234,8 +234,10 @@ COVERED = {
     "fill_failed": "test_pipeline::test_fill_failed",
     "hungarian_vote_failed": "test_pipeline::test_hungarian_vote_failed_and_thai_failed",
     "thai_failed": "test_pipeline::test_hungarian_vote_failed_and_thai_failed",
-    **{c: "test_errors::test_the_norwegian_messages" for c in ("norwegian_heard", "norwegian_failed",
-                                                               "norwegian_skipped", "norwegian_none")},
+    "norwegian_heard": "test_pipeline_norwegian::test_norwegian_heard_in_a_plain_run_is_offered",
+    "norwegian_failed": "test_pipeline_norwegian::test_a_failed_norwegian_step_keeps_the_core_models_text",
+    "norwegian_skipped": "test_pipeline_norwegian::test_norwegian_is_skipped_after_the_hungarian_vote",
+    "norwegian_none": "test_pipeline_norwegian::test_a_recording_without_norwegian_stays_as_it_is",
     "unsupported_language": "test_pipeline::test_unsupported_language",
     "memory_unmeasured": "test_platforms::test_memory_warning",
     "canary_unavailable": "test_doctor::test_a_self_test_without_its_clip_says_so",
@@ -398,6 +400,24 @@ def test_lang_usage_errors_name_the_command_they_came_from(fx, tmp_path, capsys)
         code, obj, _ = cli_json(capsys, *args)
         assert code == 2 and obj["error"]["code"] == "bad_arguments", (args, obj)
         assert f"Run `audiointake {command} --help`" in obj["error"]["message"], (args, obj)
+
+
+def test_no_is_norwegian_wherever_a_language_is_given(monkeypatch, tmp_path, capsys):
+    """Most people type `no`; the pack, the records and the transcripts say `nb`."""
+    from audiointake import pipeline as pipeline_mod
+    fs = use_fakes(monkeypatch, tmp_path)
+    a = audio(tmp_path / "x.m4a")
+    first = cli_json(capsys, "transcribe", a, "--lang", "No, EN,nb")[1]["records"][0]
+    assert first["options"]["lang"] == ["nb", "en"] and first["warnings"][0]["params"]["code"] == "nb"
+    code, obj, _ = cli_json(capsys, "apply", first["id"], "--lang", "no")
+    assert code == 0 and ("install", {"pack_ids": ["nb"]}) in fs.calls, obj
+    given = []
+    real = pipeline_mod.enroll_clips
+    monkeypatch.setattr(pipeline_mod, "enroll_clips", lambda *args, **kw: (given.append(kw["lang"]), real(*args, **kw))[1])
+    assert cli_json(capsys, "enroll", A, audio(tmp_path / "clip.m4a"), "--lang", "no")[0] == 0 and given == ["nb"]
+    for bad in ("nn", "nor"):
+        code, obj, _ = cli_json(capsys, "transcribe", a, "--lang", bad)
+        assert code == 2 and obj["error"]["code"] == "unknown_language"
 
 
 @pytest.mark.cli_subprocess

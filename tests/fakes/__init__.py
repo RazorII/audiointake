@@ -9,7 +9,7 @@
   (``undecodable``): the fake ffmpeg's conversions and the fake recognisers fail on it, as the real ones do, while
   ``-c copy`` copies one stream into a description of its own.
 * **Fake programs** (``fake_*.py``) stand in for ``parakeet-mlx``, ``mlx_whisper``, ``fluidaudiocli``, ffmpeg,
-  ffprobe and the tool's own Python (the speaker-ID worker). ``install_shims`` writes small executable shims
+  ffprobe and the tool's own Python (the speaker-ID, hole and Norwegian workers). ``install_shims`` writes small executable shims
   for them into a test's folder; each starts this interpreter isolated (``-I``), writes no bytecode, and runs
   the fake. Every text field a fake writes carries ``CANARY``; the fakes also print transcript text with
   ``STDOUT_MARK`` to stdout, which no log may ever contain.

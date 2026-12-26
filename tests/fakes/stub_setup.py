@@ -3,7 +3,8 @@
 ``FakeSetup(root, ...)`` installs the fake programs under ``root/bin`` and answers ``resolve`` the way the
 contracts docstring defines it: ``need`` never switches a route on, a needed route that's missing gives
 ``pack_not_installed`` (reason ``asked``) and a ``language`` offer, ``speakers=False`` means no FluidAudio and no
-warning, and a missing FluidAudio gives ``no_speaker_labels`` and a ``speakers`` offer. A pack that is only the
+warning (setup itself keeps it there, for the steps that make their own turns: ``fluidaudio_stays``), and a missing
+FluidAudio gives ``no_speaker_labels`` and a ``speakers`` offer. A pack that is only the
 shared Whisper model (``hu``, ``nb``) costs nothing once another language pack is there. Each ``resolve`` makes a
 fresh ``<cache>/work/<run-id>/``. Every call is kept in ``calls``.
 """
@@ -33,7 +34,8 @@ class FakeSetup:
                  campplus: bool = True, ffprobe: bool = True, setup_error: str | None = None,
                  problems: Iterable[Problem] = (), install_result: dict[str, Any] | None = None,
                  sizes: dict[str, float] | None = None, free_bytes: float = 500e9,
-                 doctor_result: dict[str, Any] | None = None, fluidaudio_tag: str = "v0.18.0") -> None:
+                 doctor_result: dict[str, Any] | None = None, fluidaudio_tag: str = "v0.18.0",
+                 fluidaudio_stays: bool = False) -> None:
         self.root = Path(root)
         self.bin = install_shims(self.root / "bin")
         self.packs = set(packs)
@@ -47,6 +49,7 @@ class FakeSetup:
         self.free_bytes = free_bytes
         self.doctor_result = doctor_result
         self.fluidaudio_tag = fluidaudio_tag
+        self.fluidaudio_stays = fluidaudio_stays
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.work_roots: list[Path] = []
         self._stamp()
@@ -83,7 +86,7 @@ class FakeSetup:
         if self.setup_error:
             raise errors.error_for(self.setup_error, size=4.3, pack="core", file="config.json")
         b = self.bin
-        fa = b / "fluidaudiocli" if (self.fluidaudio and speakers) else None
+        fa = b / "fluidaudiocli" if self.fluidaudio and (speakers or self.fluidaudio_stays) else None
         tools = Tools(ffmpeg=b / "ffmpeg", ffprobe=(b / "ffprobe") if self.ffprobe else None, python=b / "python",
                       parakeet_cli=b / "parakeet-mlx", whisper_cli=b / "mlx_whisper", fluidaudiocli=fa,
                       fluidaudio_tag=self.fluidaudio_tag, caffeinate=self.root / "no-caffeinate")

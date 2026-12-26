@@ -75,10 +75,13 @@ def canonical(obj: Any) -> bytes:
     return json.dumps(obj, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
 
-def options_digest(*, langs: Sequence[str], names: bool, speakers_off: bool) -> str:
-    """The digest of the options that change what a transcript says (resume compares it)."""
-    return hashlib.sha256(canonical({"lang": sorted(set(langs)), "names": bool(names),
-                                     "speakers_off": bool(speakers_off)})).hexdigest()
+def options_digest(*, langs: Sequence[str], names: bool, speakers_off: bool, norwegian: str | None = None) -> str:
+    """The digest of the options that change what a transcript says (resume compares it). ``norwegian`` is how
+    Norwegian was asked for; without it the digest is the one every version before it gave."""
+    d = {"lang": sorted(set(langs)), "names": bool(names), "speakers_off": bool(speakers_off)}
+    if norwegian is not None:
+        d["norwegian"] = norwegian
+    return hashlib.sha256(canonical(d)).hexdigest()
 
 
 def diarmeta(*, speakers: int | None, runs: int | None, fluidaudio_tag: str, spatial: str, asr_tag: str,

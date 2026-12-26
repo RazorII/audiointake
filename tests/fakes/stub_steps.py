@@ -3,22 +3,24 @@
 ``transcribe`` runs the fake recogniser twice as children through ``proc.run`` (primary, then fill), as the real
 ensemble runs parakeet-mlx, and writes ``<outdir>/<template>.json`` and ``.txt``. What the description's
 ``ensemble`` says (``hu_route``, ``hu_share``, ``thai``) comes back on the ``EnsembleResult``, with the tag the
-real ensemble would print. ``norwegian_summary`` gives what the description's ``norwegian`` says as the Norwegian
-step's own summary. ``merge`` is a sentence-level merge with the engine's numbering rule; ``count_speakers``,
+real ensemble would print; ``thai.lines`` are the numbers of the sentences the Thai step wrote (they get their
+``lang``). ``merge`` is a sentence-level merge with the engine's numbering rule; ``count_speakers``,
 ``slim``, ``enroll_clips`` and ``enroll_label`` behave as the engine's do, on made-up data: the same return shapes,
 ``results`` on an exception from a multi-clip enroll, and ``SpeakerIdError`` for the engine's own failures. Finding
-and filling holes is the engine's own (``steps.holes``, plain Python there); the fake tool Python stands in for its child.
+and filling holes, and putting the Norwegian turns in, is the engine's own (``steps.holes``, ``steps.norwegian``,
+plain Python there); the fake tool Python stands in for their children.
 """
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping, Sequence
+import shutil
+from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 from audiointake import errors, proc
-from audiointake.contracts import EnsembleResult, Log, Merged, NorwegianSummary, Problem, Runtime, ThaiSummary, Turn
+from audiointake.contracts import EnsembleResult, Log, Merged, Problem, Runtime, ThaiSummary, Turn
 
 from fakes import MODEL_SHA, read_desc, undecodable
 
@@ -48,9 +50,10 @@ class SpeakerIdError(Exception):
 
 
 def transcribe(audio: Path, outdir: Path, template: str, fmt: str, rt: Runtime, *, force_lang: str | None = None,
-               log: Log, duration_s: float | None = None) -> EnsembleResult:
-    CALLS.append({"audio": str(audio), "template": template, "fmt": fmt, "force_lang": force_lang,
-                  "duration_s": duration_s})
+               log: Log, duration_s: float | None = None, keep_raw: bool = False,
+               not_by_itself: Collection[str] = ()) -> EnsembleResult:
+    CALLS.append({"audio": str(audio), "outdir": str(outdir), "template": template, "fmt": fmt, "force_lang": force_lang,
+                  "duration_s": duration_s, "keep_raw": keep_raw, "not_by_itself": tuple(not_by_itself)})
     d = read_desc(audio) or {}
     fail = d.get("fail") or {}
     if fail.get("decode") or undecodable(d):          # the real ensemble's decode check says the same
@@ -75,7 +78,9 @@ def transcribe(audio: Path, outdir: Path, template: str, fmt: str, rt: Runtime, 
     fill = asr("v3", "fill")
     e = d.get("ensemble") or {}
     hu_route = e.get("hu_route", "none")
-    if "hu_vote" in rt.routes and (force_lang == "hu" or hu_route == "no_pack"):
+    if force_lang != "hu" and "hu" in not_by_itself and hu_route in ("no_pack", "vote"):
+        hu_route = "gapfill"
+    elif "hu_vote" in rt.routes and (force_lang == "hu" or hu_route == "no_pack"):
         hu_route = "vote"            # forced, or detected with the pack there: the real ensemble votes either way
     if fill is None:
         fill_ok = False
@@ -99,6 +104,15 @@ def transcribe(audio: Path, outdir: Path, template: str, fmt: str, rt: Runtime, 
     elif thai.turns:
         tag += "+typhoon-whisper-large-v3-thai"
     data = json.loads(prim.read_text(encoding="utf-8"))
+    for i in th.get("lines", ()):
+        s = data["sentences"][i]
+        data["sentences"][i] = {"start": s["start"], "end": s["end"], "text": s["text"], "lang": "th"}
+    raw: dict[str, Path | None] = {"raw_ultra": None, "raw_v3": None}
+    if keep_raw:
+        (Path(outdir) / "raw").mkdir()
+        for key, src in (("ultra", prim), ("v3", fill)):
+            if src is not None:
+                raw[f"raw_{key}"] = Path(shutil.copyfile(src, Path(outdir) / "raw" / f"{key}.json"))
     final = Path(outdir) / f"{template}.json"
     final.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     txt = Path(outdir) / f"{template}.txt"
@@ -109,13 +123,7 @@ def transcribe(audio: Path, outdir: Path, template: str, fmt: str, rt: Runtime, 
         Path(audio).unlink()
     return EnsembleResult(tag=tag, json_path=final, txt_path=txt, hu_share=float(e.get("hu_share", 0.01)),
                           hu_detected=hu_route in ("vote", "vote_failed", "no_pack"), hu_route=hu_route,
-                          fill_ok=fill_ok, thai=thai)
-
-
-def norwegian_summary(d: Mapping[str, Any]) -> NorwegianSummary:
-    """What the Norwegian step says about a fake recording: the fields its description gives as ``norwegian``; the
-    summary of a step that didn't run without it."""
-    return NorwegianSummary(**{"ran": "norwegian" in d, **(d.get("norwegian") or {})})
+                          fill_ok=fill_ok, thai=thai, **raw)
 
 
 def _segments(text: str | None) -> list[dict[str, Any]]:
@@ -248,7 +256,8 @@ def enroll_label(name: str, wav: Path, rttm_text: str, label: str, source: str, 
 
 
 def namespace() -> SimpleNamespace:
-    from audiointake.steps import holes
-    return SimpleNamespace(find_holes=holes.find, fill_holes=holes.put, transcribe=transcribe, merge=merge,
+    from audiointake.steps import holes, norwegian
+    return SimpleNamespace(find_holes=holes.find, fill_holes=holes.put, norwegian_added=norwegian.added,
+                           merge_norwegian=norwegian.merge, transcribe=transcribe, merge=merge,
                            count_speakers=count_speakers, NoSentences=NoSentences, slim=slim, enroll_clips=enroll_clips, enroll_label=enroll_label, HeldBack=HeldBack,
                            TooLittleSpeech=TooLittleSpeech, SpeakerIdError=SpeakerIdError)

@@ -12,7 +12,6 @@ import conftest
 import pytest
 
 from audiointake import __version__, fsutil, outputs, pipeline, platforms, record, render, voices
-from audiointake.contracts import NorwegianSummary
 
 from fakes import CANARY, audio, cli, cli_json, stub_steps, use_fakes, voiceprint
 
@@ -291,9 +290,9 @@ def test_detected_hungarian_without_the_pack(fx, tmp_path, capsys):
 
 
 def test_unsupported_language(fx, tmp_path, capsys):
-    wl = [["cy", 0.9]] * 3 + [["nn", 0.8]] * 2 + [["en", 0.95]] * 3
+    wl = [["cy", 0.9]] * 3 + [["is", 0.8]] * 2 + [["en", 0.95]] * 3
     a = audio(tmp_path / "x.m4a", ensemble={"thai": {"screened": True, "windows": 8, "window_langs": wl,
-                                                     "lang_names": {"cy": "Welsh", "en": "English", "nn": "Nynorsk"}}})
+                                                     "lang_names": {"cy": "Welsh", "en": "English", "is": "Icelandic"}}})
     code, recs, _ = run(capsys, a)
     w = next(x for x in recs[0]["warnings"] if x["code"] == "unsupported_language")
     assert code == 0
@@ -317,7 +316,8 @@ def test_unsupported_language_cut_offs():
     assert u(s([("de", 0.99)] * 9)) is None and u(s([])) is None              # read languages, nothing screened
     assert u(s([("vi", 0.99)] * 6 + [("th", 0.9)] * 2, thai_windows=2)) is None  # Thai found: THAI_LIKE don't count
     assert u(s([("vi", 0.99)] * 6 + [("en", 0.9)] * 2)) == ("vi", 75.0)       # no Thai: Vietnamese is Vietnamese
-    assert u(s([("is", 0.8)] * 2 + [("nn", 0.9)] * 2 + [("sv", 0.9)])) == ("nn", 80.0)  # a tie goes to the surer one
+    assert u(s([("is", 0.8)] * 2 + [("cy", 0.9)] * 2 + [("sv", 0.9)])) == ("cy", 80.0)  # a tie goes to the surer one
+    assert u(s([("no", 0.99)] * 6 + [("nn", 0.99)] * 6)) is None                # Norwegian is read: norwegian_heard
 
 
 def test_thai_found_without_the_pack(fx, tmp_path, capsys):
@@ -1219,13 +1219,6 @@ def test_a_pack_whose_model_is_there_is_offered_with_nothing_to_download(monkeyp
     assert w["params"]["size"] == 0 and o["options"] == [want]
     for words in (w["message"], *o["summary"]):
         assert words.endswith("There's nothing to download.") and " GB" not in words, words
-
-
-def test_the_pretend_norwegian_step_says_what_the_description_gives():
-    assert stub_steps.norwegian_summary({}) == NorwegianSummary(False)
-    assert stub_steps.norwegian_summary({"norwegian": {}}) == NorwegianSummary(True)
-    got = stub_steps.norwegian_summary({"norwegian": {"state": "forced", "turns": 3, "failed": True}})
-    assert got == NorwegianSummary(True, state="forced", turns=3, failed=True)
 
 
 # --------------------------------------------------------------------------- a batch keeps going

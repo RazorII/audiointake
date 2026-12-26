@@ -48,8 +48,9 @@ WRITERS: dict[str, tuple[frozenset[str], str]] = {
     "record.py": (frozenset({"save", "prune", "__call__", "remove", "speed_add"}),
                   "records and speed.json in <data>, run logs in ~/Library/Logs/audiointake"),
     "pipeline.py": (frozenset({"abort", "cleanup", "_work", "_write_work", "_remove_work", "_unlink_work",
-                               "commit_outputs", "_put_back"}),
-                    "the run's work folder; commit_outputs and _put_back: undoing a commit that failed half-way "
+                               "commit_outputs", "_put_back", "_keep_step"}),
+                    "the run's work folder; _keep_step: the folder AUDIOINTAKE_KEEP_STEPS names, for measuring, never "
+                    "set by a user; commit_outputs and _put_back: undoing a commit that failed half-way "
                     "(the files it created go, the files it replaced get their old bytes back)"),
     "probe.py": (frozenset({"_with_ffmpeg"}), "ffmpeg's stderr file in the run's work folder"),
     "voices.py": (frozenset({"remove", "rename", "restore"}), "the voiceprint folder"),

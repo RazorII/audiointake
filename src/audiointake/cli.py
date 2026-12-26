@@ -2,7 +2,7 @@
 
 Commands::
 
-    audiointake setup [--pack hu|th]... [--plan] [--json]
+    audiointake setup [--pack hu|th|nb]... [--plan] [--json]
     audiointake packs list|remove ID [--json]
     audiointake transcribe AUDIO... [--paths-from FILE] [--lang CODE[,CODE...]] [--speakers N]
                            [--no-names] [--no-speakers] [--voices DIR] [--outdir DIR]
@@ -311,10 +311,11 @@ def _one_out(obj: Mapping[str, Any], as_json: bool, human: Callable[[], None]) -
 
 # --------------------------------------------------------------------------- helpers
 def _langs(value: str | None, *, command: str, single: bool = False) -> tuple[str, ...]:
-    """The ``--lang`` codes; a usage error names ``command``, the one whose ``--help`` lists the options."""
+    """The ``--lang`` codes; a usage error names ``command``, the one whose ``--help`` lists the options. ``no``,
+    which most people type for Norwegian, is ``nb`` here, whichever command it's given to."""
     if value is None:
         return ()
-    codes = tuple(c.strip().lower() for c in value.split(",") if c.strip())
+    codes = tuple("nb" if c == "no" else c for c in (x.strip().lower() for x in value.split(",")) if c)
     if not codes:
         raise UsageError("bad_arguments", detail="--lang takes language codes such as en or de", command=command)
     for c in codes:
