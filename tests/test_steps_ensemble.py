@@ -141,11 +141,11 @@ class Rig:
     def thai_calls(self):
         return self.calls(self.root / "bin", "thai-calls.jsonl")
 
-    def run(self, rt, *, fmt="all", force_lang=None, duration_s=None):
+    def run(self, rt, *, fmt="all", force_lang=None, duration_s=None, **kw):
         lines: list[str] = []
         out = rt.work_root / "e"
         res = ensemble.transcribe(self.audio, out, "Team sync", fmt, rt, force_lang=force_lang, log=lines.append,
-                                  duration_s=duration_s)
+                                  duration_s=duration_s, **kw)
         return res, out, lines
 
 
@@ -181,6 +181,28 @@ def test_output_formats(rig, fmt, files):
     assert {p.name for p in out.iterdir()} == files
     assert (res.json_path is not None) == ("Team sync.json" in files)
     assert (res.txt_path is not None) == ("Team sync.txt" in files)
+
+
+def test_what_each_model_heard_is_kept_only_when_asked_for(rig):
+    """The two raw outputs, byte for byte, beside a transcript that stays the same."""
+    rig.result("ultra", "asr-g1a.json"); rig.result("v3", "asr-g1b.json")
+    res, out, _ = rig.run(rig.runtime(), keep_raw=True)
+    assert {p.name for p in out.iterdir()} == {"Team sync.json", "Team sync.txt", "raw"}
+    assert (res.raw_ultra, res.raw_v3) == (out / "raw" / "ultra.json", out / "raw" / "v3.json")
+    assert res.raw_ultra.read_bytes() == (FIX / "asr-g1a.json").read_bytes()
+    assert res.raw_v3.read_bytes() == (FIX / "asr-g1b.json").read_bytes()
+    assert (out / "Team sync.json").read_bytes() == (FIX / "out-gapfill-1.json").read_bytes()
+
+
+def test_a_raw_output_that_isnt_there_or_cant_be_kept_costs_nothing(rig, monkeypatch):
+    rig.result("ultra", "asr-g1a.json"); rig.fail("v3")
+    res, out, _ = rig.run(rig.runtime(), keep_raw=True)
+    assert res.raw_v3 is None and res.raw_ultra.is_file()
+    (out / "raw").rename(out / "gone")
+    (out / "raw").write_text("in the way", encoding="utf-8")
+    res, out, lines = rig.run(rig.runtime(), keep_raw=True)
+    assert res.raw_ultra is None and res.json_path.is_file()
+    assert "asr: ultra.json wasn't kept (FileExistsError)" in lines
 
 
 def test_fill_model_failing_keeps_the_primary(rig):
@@ -258,7 +280,7 @@ def test_forced_vote_route(rig):
     assert any("loudnorm=I=-16:TP=-1.5:LRA=11" in a for a in ff)
 
 
-def test_detected_language_takes_the_vote(rig, tmp_path):
+def _hears_hungarian(rig, tmp_path):
     _vote_rig(rig)
     p = tmp_path / "doc.json"
     for seed in range(200):
@@ -266,6 +288,28 @@ def test_detected_language_takes_the_vote(rig, tmp_path):
         if ensemble.lang(p)[0] == "hu":
             break
     (rig.models["ultra"].path / "result.json").write_bytes(p.read_bytes())
+
+
+@pytest.mark.parametrize("routes", [{"hu_vote"}, set()])
+def test_a_vote_that_may_not_start_by_itself(rig, tmp_path, routes):
+    """Its words are heard, and the recording is gap-filled all the same, with no word about a missing pack."""
+    _hears_hungarian(rig, tmp_path)
+    rt = rig.runtime(keys=("ultra", "v3", "whisper"), routes=routes)
+    res, _, _ = rig.run(rt, not_by_itself=("hu",))
+    assert (res.hu_detected, res.hu_route) == (True, "gapfill")
+    assert res.tag == "parakeet-ultra-mlx+parakeet-tdt-0.6b-v3-gapfill"
+    assert rig.calls(rig.models["whisper"].path) == []
+
+
+def test_a_vote_that_may_not_start_by_itself_can_still_be_asked_for(rig):
+    _vote_rig(rig)
+    res, _, _ = rig.run(rig.runtime(keys=("ultra", "v3", "whisper"), routes={"hu_vote"}), force_lang="hu",
+                        not_by_itself=("hu",))
+    assert res.hu_route == "vote"
+
+
+def test_detected_language_takes_the_vote(rig, tmp_path):
+    _hears_hungarian(rig, tmp_path)
     res, _, _ = rig.run(rig.runtime(keys=("ultra", "v3", "whisper"), routes={"hu_vote"}))
     assert (res.hu_detected, res.hu_route, res.tag) == (True, "vote", ensemble.VOTE_TAG)
     assert res.hu_share >= 0.08

@@ -56,7 +56,7 @@ import tempfile
 import time
 import unicodedata
 import wave
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -415,8 +415,23 @@ def _under(path: Path, root: Path) -> bool:
         return False
 
 
+def _keep_raw(src: str | None, dst: Path, log: Log) -> Path | None:
+    """A copy of one Parakeet's own output at ``dst``; None when there is none or it can't be written, since the
+    transcript doesn't depend on it."""
+    if not src:
+        return None
+    try:
+        dst.parent.mkdir(exist_ok=True)
+        shutil.copyfile(src, dst)
+    except OSError as e:
+        log(f"asr: {dst.name} wasn't kept ({type(e).__name__})")
+        return None
+    return dst
+
+
 def transcribe(audio: Path, outdir: Path, template: str, fmt: str, rt: Runtime, *, force_lang: str | None = None,
-               log: Log, duration_s: float | None = None) -> EnsembleResult:
+               log: Log, duration_s: float | None = None, keep_raw: bool = False,
+               not_by_itself: Collection[str] = ()) -> EnsembleResult:
     """Run the ensemble on ``audio``; write ``<outdir>/<template>.json`` and/or ``.txt`` (``fmt`` "json", "txt" or
     "all") and return what happened. Raises ``AsrFailed`` when the primary model fails (nothing is written).
 
@@ -425,6 +440,12 @@ def transcribe(audio: Path, outdir: Path, template: str, fmt: str, rt: Runtime, 
     even under ``lang()``'s floors; any other code changes nothing. ``duration_s`` (the probe's) sizes the
     children's timeouts; without it each child gets ``NO_DURATION_TIMEOUT``. ``log`` receives stats lines, model
     tags and children's stderr tails, never transcript text.
+
+    ``keep_raw`` also keeps what Ultra and v3 each wrote, before the two were put together, as ``raw/ultra.json`` and
+    ``raw/v3.json`` in ``outdir`` (``raw_ultra`` and ``raw_v3``), for a later step that compares them.
+    ``not_by_itself`` names codes whose vote runs only when ``force_lang`` asks for it, not because their words were
+    heard: a vote writes the whole recording, and would leave nothing for a step that reads another language's turns.
+    Their recordings are gap-filled, and nothing says that a pack is missing.
 
     Routes: the vote route runs only with its pack (``VoteLang.route`` in ``rt.routes`` and the Whisper model);
     the Thai screen whenever ``thai_screen`` is a route and Whisper is installed, the Thai turns only with
@@ -449,6 +470,7 @@ def transcribe(audio: Path, outdir: Path, template: str, fmt: str, rt: Runtime, 
     hu_share, hu_detected, hu_route = 0.0, False, "none"
     fill_ok = True
     summary = ThaiSummary(False)
+    raw_ultra = raw_v3 = None
     with tempfile.TemporaryDirectory(prefix="asr-ensemble.", dir=out) as tmp:
         def asr(m, name):
             r = proc.run(parakeet_argv(rt.tools.python, audio, m.path, tmp, name), env=rt.env,
@@ -489,7 +511,7 @@ def transcribe(audio: Path, outdir: Path, template: str, fmt: str, rt: Runtime, 
         except Exception as e:
             raise AsrFailed("asr_failed", file=audio.name) from e
         hu_detected = code != "other"
-        entry = VOTE_LANG.get(force_lang or "") or VOTE_LANG.get(code)
+        entry = VOTE_LANG.get(force_lang or "") or (None if code in not_by_itself else VOTE_LANG.get(code))
         fj = None
         written: list[Path] = []
         try:
@@ -558,6 +580,9 @@ def transcribe(audio: Path, outdir: Path, template: str, fmt: str, rt: Runtime, 
                 written.append(txt_path)
                 with open(txt_path, "w", encoding="utf-8") as f:
                     f.write(" ".join(x["text"].strip() for x in d["sentences"]).strip() + "\n")
+            if keep_raw:
+                raw_ultra = _keep_raw(prim, out / "raw" / "ultra.json", log)
+                raw_v3 = _keep_raw(fj, out / "raw" / "v3.json", log)
         except AsrFailed:
             raise
         except Exception as e:
@@ -567,7 +592,8 @@ def transcribe(audio: Path, outdir: Path, template: str, fmt: str, rt: Runtime, 
                 Path(p).unlink(missing_ok=True)
             raise AsrFailed("asr_failed", file=audio.name) from e
     return EnsembleResult(tag=tag, json_path=json_path, txt_path=txt_path, hu_share=hu_share,
-                          hu_detected=hu_detected, hu_route=hu_route, fill_ok=fill_ok, thai=summary)
+                          hu_detected=hu_detected, hu_route=hu_route, fill_ok=fill_ok, thai=summary,
+                          raw_ultra=raw_ultra, raw_v3=raw_v3)
 
 
 # --- the command line ---------------------------------------------------------------------
