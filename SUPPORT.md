@@ -10,5 +10,5 @@ A `--json` record holds file paths, durations, speaker names and codes, never tr
 
 We know about these already, so they need no new issue unless one behaves differently from what's written here. Bigger additions are in the README's [What's planned](README.md#whats-planned).
 
-- Norwegian speech is transcribed as Swedish. With the Hungarian or Thai pack installed, audiointake usually says so when much of a recording of 2 minutes or more sounds Norwegian. Meanwhile, no setting fixes it. Planned: a Norwegian pack.
-- On a Mac with less than 16 GB of memory, setup and doctor say memory and speed haven't been measured there (`memory_unmeasured`). We haven't tested one. On a Mac with 16 GB, audiointake itself needed up to 6.3 GiB for a 1-hour recording and up to 8.5 GiB for 4 hours.
+- Without the Norwegian pack, Norwegian speech is transcribed as Swedish. `audiointake setup --pack nb` adds the pack, then transcribe with `--lang nb`. With any language pack installed, audiointake usually says so when much of a recording of 2 minutes or more sounds Norwegian.
+- On a Mac with less than 16 GB of memory, setup and doctor say memory and speed haven't been measured there (`memory_unmeasured`). We haven't tested one. On a Mac with 16 GB, audiointake itself needed up to 6.3 GiB for a 1-hour recording and up to 8.5 GiB for 4 hours; with `--lang nb`, up to [[M5: memory for 1 hour]] and [[M6: memory for 4 hours]] GiB.

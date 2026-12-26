@@ -34,12 +34,12 @@ Every field is present; one with nothing to say is `null`, `{}` or `[]`.
 | `exit` | this record's exit code (below) |
 | `created` | local time with its offset |
 | `input` | `{path, sha256, size, duration_s, channels, spatial, recorded_at, recorded_at_source}`: `channels` lists each audio stream's channel count; `spatial` is `yes` when a stream has exactly 4 channels or is Apple Positional Audio (which ffmpeg can't decode: when it is the recording's default audio stream, the steps read a copy of another audio stream instead, and the record still describes the recording itself); `recorded_at_source` is `filename` (a name starting `YYYYMMDD HHMMSS`), `metadata` (the container's creation time), `file_date` or `null` |
-| `options` | `{lang, speakers, names, speakers_off, format, voices, voices_dir}`: `voices` is `default` or `custom`. `voices` and `voices_dir` name the transcript's own voiceprint folder, also on the record of a repeat that named another one with `--voices` |
-| `options_digest` | a hash of the options that change what a transcript says (languages, names, speaker labels) |
+| `options` | `{lang, speakers, names, speakers_off, format, voices, voices_dir, norwegian?}`: `voices` is `default` or `custom`. `voices` and `voices_dir` name the transcript's own voiceprint folder, also on the record of a repeat that named another one with `--voices`. `norwegian`, there only when `lang` has `nb`, is `forced` (`--lang nb` alone: every turn is Norwegian unless it's clearly English) or `asked` (each turn is checked: `nb` beside other codes, or `apply --lang nb` on a transcript that wasn't `forced`) |
+| `options_digest` | a hash of the options that change what a transcript says (languages, how Norwegian was asked for, names, speaker labels) |
 | `voices_digest` | a hash of the voiceprint set used: each print's file name, model hash and update date, never its vectors; `""` for none |
 | `outputs` | `[{kind, path, sha256}]`, kind `md`, `json`, `txt`, `vtt`, `srt`, `sidecar` or `notes` |
 | `engines` | `{asr_tag, diarizer, speaker_id, packs[{id, version}]}` |
-| `signals` | `{hu_word_share, hu_detected, hu_route, thai_screened, thai_windows, thai_turns, thai_seconds, speaker_count}`: numbers and route names only |
+| `signals` | `{hu_word_share, hu_detected, hu_route, thai_screened, thai_windows, thai_turns, thai_seconds, speaker_count}`: numbers and route names only. When Norwegian turns were written, also `norwegian_turns`, `norwegian_seconds`, `norwegian_looped`, `norwegian_repaired` and `norwegian_given_up`: how many turns were written (one speaker's, joined) and their seconds, how many readings repeated themselves, and how many of those were put right or given up |
 | `speakers` | `[{label, display, speech_s, name?, score?, why?}]` |
 | `counts` | `{sentences, words, turns}` |
 | `timing` | `{seconds, rtf}` |
@@ -48,7 +48,7 @@ Every field is present; one with nothing to say is `null`, `{}` or `[]`.
 | `error` | `{code, params, message}` or `null` |
 | `log` | the run log's path, or `null` |
 
-Some commands add one field: a `transcribe --plan` record has `plan` (`{routes, estimate_s}`: what would run, and the time `speed.json`'s past runs predict; when the files would come from an earlier transcript, `routes` is empty and `from_transcript` lists them); an `apply --choice` record has `choice`; an `apply --lang` record whose pack couldn't be installed has `lang` (and setup's error); an `enroll` record has `voice` (`{name, sources}`), `refusals` (every reason the enrolment check held the voice back, in order, each with its message) and `result` (`{name, added, skipped, seconds, sources, forced?}`: how many sources were added, how many were already in the voiceprint, the seconds added, the voiceprint's source count after, and the check codes `--force` overrode). An enrolment that is refused or fails keeps nothing, not even the clips before the one that was refused. `enroll --json` adds `saved` (the sentence that says how to delete the voiceprint) when something was added, or `nothing_added` when every source was already there.
+Some commands add one field: a `transcribe --plan` record has `plan` (`{routes, estimate_s}`: what would run (`norwegian_turns` only when Norwegian was asked for), and the time `speed.json`'s past runs predict; when the files would come from an earlier transcript, `routes` is empty and `from_transcript` lists them); an `apply --choice` record has `choice`; an `apply --lang` record whose pack couldn't be installed has `lang` (and setup's error); an `enroll` record has `voice` (`{name, sources}`), `refusals` (every reason the enrolment check held the voice back, in order, each with its message) and `result` (`{name, added, skipped, seconds, sources, forced?}`: how many sources were added, how many were already in the voiceprint, the seconds added, the voiceprint's source count after, and the check codes `--force` overrode). An enrolment that is refused or fails keeps nothing, not even the clips before the one that was refused. `enroll --json` adds `saved` (the sentence that says how to delete the voiceprint) when something was added, or `nothing_added` when every source was already there.
 
 `hu_route` is `vote`, `gapfill`, `vote_failed`, `no_pack` or `none`.
 
@@ -58,7 +58,7 @@ Some commands add one field: a `transcribe --plan` record has `plan` (`{routes, 
 
 | Kind | Apply flag | Option ids | When |
 |---|---|---|---|
-| `language` | `--lang` | a language pack's code | the recording is in a language a pack reads better and that pack isn't installed: asked for with `--lang`, or detected. `apply --lang CODE` downloads the pack (the person asked) and transcribes again |
+| `language` | `--lang` | a language pack's code | the recording is in a language that a pack reads better, or that only a pack reads, and the pack wasn't used: it isn't installed, or it's the Norwegian one and nobody asked for Norwegian. The language was asked for with `--lang`, or detected. `apply --lang CODE` downloads the pack (the person asked) and transcribes again |
 | `speakers` | `--choice speakers` | none | speaker labels were unavailable (the speaker program isn't set up). Once it is, `apply --choice speakers` adds them from the kept transcript, without transcribing again |
 | `names` | `--choice names` | none | the voiceprints changed since the transcript was made. `apply --choice names` matches the voices again and updates the names, without transcribing or telling the speakers apart again; names the user gave stay, and the transcript then records the voiceprints it matched (`voices_digest`), so running it again says `already_done`. The folder it matched becomes the transcript's own, unless it was emptied. Nothing changes, and the offer stays open, when the matching fails, when that folder is gone, or when the record that named it has expired and the transcript's own folder has nothing new |
 | `remember` | none (`enroll NAME --from <id> --label LABEL`) | label ids | a label nobody has named by voiceprint, or one the user named with `relabel`, has at least 8 s of clear speech. Acted on only after the user names the person and has their agreement |
@@ -108,7 +108,7 @@ A warning is something the user should hear about. Relay every one.
 - `norwegian_heard`: part of the recording (`share`) sounds Norwegian, which the core models write as Swedish.
 - `norwegian_failed`: the Norwegian parts couldn't be read; the core models' reading stands.
 - `norwegian_skipped`: the recording is mostly Hungarian and was transcribed as Hungarian, so its Norwegian parts weren't read on their own.
-- `unsupported_language`: much of the recording sounds like a language audiointake doesn't read (`language`, its English name; `code`; `share`, the part of the screened windows that pointed to it), so the transcript there is probably wrong. It's checked only when the Hungarian or Thai pack is installed.
+- `unsupported_language`: much of the recording sounds like a language audiointake doesn't read (`language`, its English name; `code`; `share`, the part of the screened windows that pointed to it), so the transcript there is probably wrong. It's checked only when a language pack is installed. Norwegian has its own warning, `norwegian_heard`.
 - `memory_unmeasured`, `canary_unavailable`, `canary_failed`, `fluidaudio_tag_moved`: from `setup` and `doctor`, not from a transcription (`canary_failed`: the test recording ran but didn't find enough of its known words or two speakers).
 
 ## Note codes

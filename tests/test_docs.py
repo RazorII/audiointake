@@ -27,8 +27,12 @@
   pack manifest pins.
 * **One guide for coding agents**: AGENTS.md holds it, and CLAUDE.md only imports it (``@AGENTS.md``), so Claude
   Code and every other agent read the same file.
-* **No ``{{TBD: …}}`` marker is left** in a doc. Markers hold the places measurements fill in; they fail only
-  under AUDIOINTAKE_RELEASE_STRICT=1, which scripts/release.sh sets.
+* **Packs and languages.** README.md and the skill list exactly the codes ``--lang`` takes; every language pack is in
+  the README's download table, both skill texts and docs/packs.md, and beside each model of its manifest in
+  THIRD-PARTY.md. docs/steps.md explains every name the Norwegian worker gives a decision.
+* **The README's attestation line** names this version's wheel, like its install line (tests/test_release.py).
+* **No ``{{TBD: …}}`` marker and no ``[[…]]`` placeholder is left** in a doc. Both hold the places measurements fill
+  in; they fail only under AUDIOINTAKE_RELEASE_STRICT=1, which scripts/release.sh sets.
 
 A doc or module that isn't written yet skips, and fails under AUDIOINTAKE_RELEASE_STRICT=1.
 """
@@ -44,7 +48,8 @@ from urllib.parse import urlparse
 
 import pytest
 
-from audiointake import errors
+from audiointake import __version__, contracts, errors
+from audiointake.steps import norwegian
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src" / "audiointake"
@@ -70,6 +75,7 @@ NOT_CONTACTED = {"localhost", "example.com", "example.org", "example.net"}
 DATA_FILES = ("records/", "voices/", "models/", "tools/", "packs/", "canary/", "speed.json", "downloads.json",
               "run.lock", "work/", "build/", "~/Library/Logs/audiointake/")
 TBD = re.compile(r"\{\{TBD:[^}]*\}\}")
+PLACEHOLDER = re.compile(r"\[\[[^\]\n]*(?:\]\])?")          # an opened one counts even when it isn't closed
 
 CONSENT_BEFORE = ("Voiceprints are biometric data: only keep one for someone who has agreed to having a voiceprint "
                   "kept.")
@@ -693,21 +699,68 @@ def test_third_party_names_every_model_a_manifest_pins():
     assert missing == [], f"THIRD-PARTY.md doesn't name the model repos {missing}"
 
 
+# --------------------------------------------------------------------------- packs and languages
+
+LANGUAGE_PACKS = [p for p in contracts.PACKS if p != "core"]
+
+
+@pytest.mark.parametrize("doc,lead", [(README, "The codes: "), (SKILL, "**Language codes:** ")], ids=["README", "SKILL"])
+def test_the_language_codes_are_the_ones_audiointake_takes(doc: Path, lead: str):
+    m = re.search(re.escape(lead) + r"((?:[a-z]{2}(?:, and |, | and ))+[a-z]{2})\b", _read(doc))
+    assert m, f"{doc.name} has no list of codes after {lead!r}"
+    assert sorted(re.findall(r"\b[a-z]{2}\b", m.group(1).replace(" and ", " "))) == sorted(contracts.LANGS)
+
+
+@pytest.mark.parametrize("pack", LANGUAGE_PACKS)
+def test_every_language_pack_is_in_the_docs(pack: str):
+    language = contracts.LANGUAGE_NAMES[pack]
+    disk = titled_section(_read(README), "Disk space and downloads")
+    assert any(_plain(row[0]) == pack for table in tables(disk) for row in table[1:]), f"no row for {pack}"
+    assert f"`{pack}` ({language})" in _flat(_read(ROOT / "docs" / "packs.md"))
+    for doc in (PLUGIN_README, SKILL):
+        assert f"{language} " in _read(doc) and re.search(rf"packs?\b[^.]*\b{language}\b", _flat(_read(doc))), doc.name
+    assert language in json.loads(_read(PLUGIN_MANIFEST))["description"]
+
+
+def test_third_party_names_the_packs_each_model_is_in():
+    models = tables(titled_section(_read(THIRD_PARTY), "Models"))[0][1:]
+    for manifest in sorted((SRC / "setup" / "packs").glob("*.json")):
+        pack = json.loads(manifest.read_text(encoding="utf-8"))
+        for repo in {m["repo"] for m in pack["models"] if m.get("repo")}:
+            row = next(r for r in models if repo in " | ".join(r))
+            assert pack["id"] in re.split(r",\s*", _plain(row[1])), f"THIRD-PARTY.md: {repo} is in {pack['id']} too"
+
+
+def test_the_steps_doc_explains_every_norwegian_decision():
+    names = re.findall(r"(?m)^\s+``([a-z-]+)``  ", norwegian.__doc__)
+    assert len(names) == 8, names                       # both tables of the worker's own docstring
+    section = titled_section(_read(ROOT / "docs" / "steps.md"), "The Norwegian worker")
+    assert [n for n in names if f"| `{n}` |" not in section] == []
+
+
+def test_the_readmes_attestation_line_names_this_wheel():
+    readme = _read(README)
+    wheels = re.findall(r"audiointake-(\d+\.\d+\.\d+)-py3-none-any\.whl", readme)
+    assert f"`gh attestation verify audiointake-{__version__}-py3-none-any.whl --repo RazorII/audiointake`" in readme
+    assert set(wheels) == {__version__}, wheels
+
+
 # --------------------------------------------------------------------------- markers
 
-def tbd_markers() -> list[str]:
+def left_open(pattern: re.Pattern) -> list[str]:
     found = []
     for doc in scanned_docs():
         for n, line in enumerate(doc.read_text(encoding="utf-8").splitlines(), 1):
-            for m in TBD.finditer(line):
+            for m in pattern.finditer(line):
                 found.append(f"{doc.relative_to(ROOT)}:{n}: {m.group(0)}")
     return found
 
 
-def test_no_tbd_marker_is_left():
-    found = tbd_markers()
+@pytest.mark.parametrize("pattern", [TBD, PLACEHOLDER], ids=["tbd", "placeholder"])
+def test_no_marker_is_left(pattern: re.Pattern):
+    found = left_open(pattern)
     if found and not _strict():
-        pytest.skip(f"{len(found)} TBD markers wait for measurements (strict mode fails on them)")
+        pytest.skip(f"{len(found)} places wait for measurements (strict mode fails on them)")
     assert found == [], "fill these before a release:\n" + "\n".join(found)
 
 
@@ -743,8 +796,9 @@ def test_third_party_names_normalise():
     assert _dist_name("huggingface-hub==2.1.1") == "huggingface-hub"
 
 
-def test_the_marker_pattern():
+def test_the_marker_patterns():
     assert TBD.findall("x {{TBD: U5}} y {{TBD: U5, Spanish}} z {{ TBD }}") == ["{{TBD: U5}}", "{{TBD: U5, Spanish}}"]
+    assert PLACEHOLDER.findall("[[M4: FLEURS]] % and [[M5 [![badge](x)](y) [link](z)") == ["[[M4: FLEURS]]", "[[M5 [![badge"]
 
 
 OLD_FLOWS = [

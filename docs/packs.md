@@ -2,7 +2,11 @@
 
 A pack is the set of models one part of audiointake needs, pinned exactly. `core` is always installed: speech
 recognition for 25 languages, speaker labels and naming. A language pack adds models for a language the core
-models read less well, or don't read at all. `audiointake packs list` shows what this version ships and what is
+models read less well, or don't read at all: `hu` (Hungarian), `th` (Thai) and `nb` (Norwegian). All three use the
+same Whisper large-v3, which is downloaded once and stays until the last of them is removed; `hu` and `nb` need
+nothing else, so either one downloads nothing when another language pack is installed. `hu` and `th` work on their own;
+`nb` only in a run that asks for Norwegian (`--lang nb`). Any of the three also has each recording checked for the
+language spoken in it, which the core models can't do. `audiointake packs list` shows what this version ships and what is
 installed; `audiointake setup --pack ID` installs one, and `audiointake setup --plan --pack ID` says first how much
 it downloads and how much room it needs.
 

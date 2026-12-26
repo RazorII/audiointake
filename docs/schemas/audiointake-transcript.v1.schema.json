@@ -36,7 +36,8 @@
     "names": {"type": "boolean"},
     "speakers_off": {"type": "boolean"},
     "format": {"type": "array", "items": {"type": "string"}},
-    "voices": {"enum": ["default", "custom"]}
+    "voices": {"enum": ["default", "custom"]},
+    "norwegian": {"enum": ["asked", "forced"]}
    }
   },
   "engines": {
@@ -78,7 +79,9 @@
        "text": {"type": "string"},
        "start": {"type": "number"},
        "end": {"type": "number"},
-       "tokens": {"type": "array"}
+       "tokens": {"type": "array"},
+       "lang": {"type": "string"},
+       "spk": {"type": "string"}
       }
      }
     }

@@ -1,23 +1,25 @@
 # The engine steps
 
-`src/audiointake/steps/` holds the engine: the speech-recogniser ensemble, the Thai worker, speaker identification,
-the word-level speaker merge, the slim timestamp sidecar and the RTTM reader. Each module keeps the logic of the
-engine it was ported from line for line, so its outputs are byte for byte what that engine wrote; the goldens in
-`tests/fixtures/steps/` hold those bytes. A change to anything here changes transcripts: measure before and after,
+`src/audiointake/steps/` holds the engine: the speech-recogniser ensemble, the Thai worker, the Norwegian worker, speaker
+identification, the word-level speaker merge, the slim timestamp sidecar and the RTTM reader. Except for `holes.py` and
+`norwegian.py`, which were written for audiointake, each module keeps the logic of the engine it was ported from line
+for line, so its outputs are byte for byte what that engine wrote; the goldens in `tests/fixtures/steps/` hold those
+bytes. A change to anything here changes transcripts: measure before and after,
 and say so in the pull request.
 
 Every model runs in its own child process, one after another, so only one model is in memory at a time. The pure
 steps (merging, the speaker merge, slimming, counting) run in the calling process. Children are started only through
 `proc.run`, and every fixed command line comes from `argv.py`. The pipeline's children get the run's scrubbed
-environment; a worker that starts a child of its own (the Thai worker's diarizer, the speaker worker's ffmpeg)
-passes on only the run variables from its own environment, and its allowlist is the one program its parent gave it.
+environment; a worker that starts a child of its own (the Thai and the Norwegian worker's diarizer, the speaker
+worker's ffmpeg) passes on only the run variables from its own environment, and its allowlist is the one program its
+parent gave it.
 
-Run as a program (the two workers, and the ensemble's command line), a steps module stops its children when it is
-stopped. Each child leads its own process group, so a signal to the program's group doesn't reach them by itself:
-`ensemble.run_program` turns SIGTERM, SIGHUP and SIGINT into `Killed`, which unwinds through every `finally` (work
-folders and temporary files go), then stops every child still running (SIGTERM to its group, SIGKILL a second
-later) and exits 128 + the signal. A SIGKILL can't be caught: a program killed that way leaves its children to the
-`proc.run` that started it.
+Run as a program (the Thai, Norwegian and speaker workers, and the ensemble's command line), a steps module stops its
+children when it is stopped. Each child leads its own process group, so a signal to the program's group doesn't reach
+them by itself: `ensemble.run_program` turns SIGTERM, SIGHUP and SIGINT into `Killed`, which unwinds through every
+`finally` (work folders and temporary files go), then stops every child still running (SIGTERM to its group, SIGKILL a
+second later) and exits 128 + the signal. A SIGKILL can't be caught: a program killed that way leaves its children to
+the `proc.run` that started it.
 
 | Module | Runs | What it does |
 |---|---|---|
@@ -26,6 +28,7 @@ later) and exits 128 + the signal. A SIGKILL can't be caught: a program killed t
 | `whisper_guard.py` | child (`python -I -B -X utf8 -m audiointake.steps.whisper_guard AUDIO --model ...`), on the vote route; setup's model check runs it too | mlx_whisper's own command line with less memory on a long recording: the spectrogram is computed 60 seconds at a time, scaled by the whole recording's loudest value as mlx_whisper does, so its bytes are the same, and MLX keeps at most 1 GiB of freed buffers. Any other version's spectrogram runs as it is, with one line on stderr |
 | `holes.py` | finding the holes and putting the words in: in process; reading them: child (`python -I -B -X utf8 -m audiointake.steps.holes WAV --model DIR --holes HOLES.json --out OUT.json`), after the diarizer, only when there is a hole | reads the parts of speaker turns that have no word in the transcript, each on its own |
 | `thai.py` | child (`python -I -B -m audiointake.steps.thai run ...`) | screens for Thai with Whisper's language ID, finds the Thai speaker turns, transcribes them with the Thai model |
+| `norwegian.py` | finding and reading the turns: child (`python -I -B -X utf8 -m audiointake.steps.norwegian run ...`), after the holes, only when Norwegian was asked for; `added` and `merge`: in process | checks each speaker turn's language with Whisper, reads the Norwegian ones with Whisper large-v3, and puts them in the place of Parakeet's words |
 | `speaker_id.py` | `match` as a child (`python -I -B -m audiointake.steps.speaker_id match ...`); enrolment and the voiceprint calls in process | names diarizer labels from enrolled voiceprints; enrols voices with a check against mixed or misattributed speech |
 | `merge_speakers.py` | in process | puts a speaker label on every word; `Speaker N` numbering; names |
 | `slim_asr.py` | in process | the compact `.asr.json` sidecar (sentence and word timestamps) |
@@ -34,7 +37,8 @@ later) and exits 128 + the signal. A SIGKILL can't be caught: a program killed t
 ## ensemble
 
 ```python
-ensemble.transcribe(audio, outdir, template, fmt, rt, *, force_lang=None, log, duration_s=None) -> EnsembleResult
+ensemble.transcribe(audio, outdir, template, fmt, rt, *, force_lang=None, log, duration_s=None, keep_raw=False,
+                    not_by_itself=()) -> EnsembleResult
 ```
 
 Writes `<outdir>/<template>.json` (the recogniser's JSON shape: `{"text", "sentences": [...]}`) and/or
@@ -55,6 +59,11 @@ way; `enroll`'s copy of a clip keeps the clip's file name, in a numbered folder 
   and only when the route's pack is installed (`hu_vote` in `rt.routes` and the Whisper model in `rt.models`).
   Whisper large-v3 reads the loudness-normalised audio; Ultra and v3 overrule it where they agree; Ultra replaces
   segments Whisper looped on or invented and fills stretches it dropped. Any other `force_lang` changes nothing.
+  `not_by_itself` names codes whose vote runs only when `force_lang` asks for it: a vote writes the whole recording
+  and would leave nothing for the Norwegian worker, so a run that asks for Norwegian and not for Hungarian passes
+  `hu` there.
+- **What each Parakeet heard.** With `keep_raw`, Ultra's and v3's own outputs are kept beside the result until the run
+  ends, because the Norwegian worker compares them.
 - **Thai.** With `thai_screen` in `rt.routes` and the Whisper model installed, the Thai worker screens every
   recording. With `thai_turns` and the Thai model it also transcribes the Thai turns, and `thai()` drops Parakeet's
   words inside them and puts the Thai in their place. Without the Thai model the worker runs with `--screen-only`:
@@ -73,6 +82,7 @@ way; `enroll`'s copy of a clip keeps the clip's file name, in a numbered folder 
 | `hu_route` | `"vote"` the vote ran; `"vote_failed"` it ran and failed (`+hu-failed`); `"no_pack"` the vote language was detected or forced but its pack isn't installed, so gap fill ran; `"gapfill"` gap fill ran for any other recording; `"none"` there was no fill (no fill model, or it failed) |
 | `fill_ok` | false only when the fill model ran and failed |
 | `thai` | `ThaiSummary`: `screened` (the worker ran and answered), `windows` and `thai_windows` (30 s windows screened, and those at P(th) ≥ 0.5), `turns` and `seconds` (Thai turns put in), `screen_only` (Thai found, no Thai model), `failed` (`+th-failed`) |
+| `raw_ultra`, `raw_v3` | the files `keep_raw` kept: what Ultra and v3 each wrote, before gap fill; otherwise `None` |
 
 `duration_s` sizes the children's timeouts (`proc.child_timeout`); without it each child gets six hours, so a long
 recording is never cut off by a floor meant for a short one. `log` gets the stats lines (counts only), the tags
@@ -112,6 +122,8 @@ to add there. So once the speakers are known, the pipeline looks for speech with
   `"fill": true`. Nothing already in the transcript changes: a sentence that spans a hole is split there, with the
   same words at the same times. A word left on its own there can lose its speaker label, as 1 of about 75,000 words did
   in our test recordings. A word the transcript already has right beside the hole isn't written again.
+- **Before Norwegian.** What was read here is still Parakeet's. The Norwegian worker gets the added words as a list of
+  their own, and those inside a Norwegian turn go like Parakeet's other words there.
 - **What stays missing.** Shorter gaps, and readings the model isn't sure of: unclear speech, people talking over each
   other, a language Parakeet can't read. The limit isn't perfect there: in 300 Thai clips read without the Thai pack,
   13 of the 365 turns that had no words got made-up ones.
@@ -148,6 +160,93 @@ East and Southeast Asian languages Whisper confuses with Thai (`THAI_LIKE`), onl
 turn (a known limit: someone speaking one of those languages next to Thai speech can be read as Thai); the English
 veto from the two recognisers; turns of at most 15 s; a 440-token budget per turn. The mlx and numpy imports are
 inside the functions, so the module imports without a Metal device.
+
+## The Norwegian worker
+
+```
+python -I -B -X utf8 -m audiointake.steps.norwegian run WAV ULTRA_JSON V3_JSON|"" OUT --model DIR
+       --state asked|forced [--reread JSON] [--exclude JSON] [--rttm R] [--fluidaudio BIN --nemotron DIR]
+```
+
+Parakeet has no Norwegian. It writes it as if it were Swedish, and is often sure of it, so nothing in its own output
+shows where the Norwegian is. This worker asks Whisper for each turn's language, decides which turns are Norwegian and
+reads those. It runs only when `nb` is among the `--lang` codes and the pack is installed, after the holes are filled
+and before the speakers are matched. When the vote route has written the whole recording as Hungarian, it doesn't run
+(`norwegian_skipped`).
+
+`WAV` is 16 kHz mono; the two JSONs are the Parakeet outputs as Parakeet wrote them, before gap fill (`""` without v3).
+`--model` is the Whisper large-v3 folder, loaded once for the check and the reading. `--reread` holds the words the
+hole reading added (`added(before, after)` lists them), `--exclude` the stretches another step has already written (the
+Thai turns), as start and end pairs. `--rttm` gives the speaker turns; `--fluidaudio` and `--nemotron` (both or
+neither) make them here when there are none. Without either, or when the diarizer fails or finds nobody, the turns come
+from pauses in the sound and have no speaker.
+
+**Asked or forced.** `--state asked` is Norwegian beside other languages (`--lang en,nb`), and `apply --lang nb` unless
+the first run was a typed `--lang nb` that had no pack yet: each turn is checked, and a Swedish or Danish one stays.
+`--state forced` is a typed `--lang nb` alone: whatever isn't clearly English is Norwegian.
+
+**Which turns are Norwegian.** The turns are made as the Thai worker makes them (flattened, the same speaker's joined
+at under 0.3 s, at most 15 s), with the excluded stretches cut out first. Each turn of 1 second or more is checked, and
+the first of these that holds decides it:
+
+| Name | What decides |
+|---|---|
+| `english-words` | English: both Parakeets heard the same clear English words, and English is Whisper's likeliest language that isn't Norwegian, at 0.15 or more. Four words when Whisper says Norwegian, two when it doesn't |
+| `norwegian` | Norwegian: Whisper's `no` and `nn` together at 0.5 or more |
+| `english` | English: on top at 0.8 or more |
+| `other-language` | another language, so it stays: on top at 0.8 or more, in a turn of 2 seconds or more. In a shorter one Whisper misses Norwegian too often for its no to count |
+| `english-reread` | English: two clear English words that only the hole reading heard |
+
+A turn that none of them decides, or that is too short to check, follows its neighbours:
+
+| Name | What decides |
+|---|---|
+| `english-ahead` | it stays: its own check puts English before Norwegian, and at least a tenth of the recording's decided turns are English |
+| `neighbour` | Norwegian: the nearest decided turn before or after it is, within 10 seconds |
+| `undecided` | it stays: no Norwegian turn is near |
+
+With `--state forced` a turn is Norwegian unless `english-words`, `english`, `english-reread` or `english-ahead` holds;
+the ones only that makes Norwegian are marked `forced`.
+
+**Reading.** One speaker's Norwegian turns less than 1 second apart are joined, up to 28 seconds, and read as one clip,
+with up to 0.4 seconds of sound on each side but never any of a neighbouring turn or an excluded stretch. A reading
+that repeats itself (it compresses better than Whisper's own limit of 2.4, or collapses) is read again in halves, and a
+half that still does at temperatures 0.2 and 0.4 with a fixed seed, so two runs give the same text. If nothing helps,
+the turn is given up and Parakeet's words stay. The subtitle credits Whisper makes up for sound it can't make out are
+dropped. Each clip gets at most 440 tokens.
+
+**Putting it in.** `merge(doc, result)` drops the Parakeet words whose middle lies in a clip that was read, whatever
+their confidence, and splits a sentence at what goes; no word outside a clip changes. A sentence that has no word
+times goes only when it lies wholly inside a clip, and one with a `lang` (Thai) is never touched. Each clip becomes
+one sentence with `"lang": "nb"`, its word times where Whisper's fit the text, and its speaker's label when the turns
+have speakers. Where Whisper found nothing to write, Parakeet's words go as well, since it has no Norwegian. Without a
+Norwegian turn `merge` returns the document it was given.
+
+Output, with exit 0: `norwegian` (false when no turn was written), `state`, `model`, `turns_from` (`"nemotron"` or
+`"energy"`), `turns` (start, end, speaker, text and words), `clips` (the sound that was read), `stats` (counts only)
+and `debug` (every turn's check and what decided it). It lies in the run's work folder and goes with it. For
+measuring, `AUDIOINTAKE_KEEP_STEPS=DIR` in the environment keeps a copy in `DIR` as `<stem>.norwegian.json`; it holds
+transcript text, and audiointake never deletes it. Every failure exits with another code and writes no output.
+
+So a run that asks for Norwegian ends in one of three ways: Norwegian turns put in (`+whisper-large-v3-norwegian` in
+the tag); none found (the note `norwegian_none`); or the step failed, or could read none of the turns it found
+(the warning `norwegian_failed`, `+nb-failed` in the tag). In the last two the transcript stays the core models' own.
+
+**Known limits.**
+
+- **Turns under a second can't be checked.** There's too little sound, so they follow their neighbours, and a short
+  English answer between Norwegian turns comes out in Norwegian.
+- **English in a mostly Norwegian recording.** Some longer English turns come out in Norwegian too: Whisper hears them
+  as Norwegian and the two Parakeets didn't agree on enough English words, or no check decides the turn and it follows
+  a Norwegian neighbour. `english-ahead` prevents that only when at least a tenth of the decided turns are English.
+- **Swedish and Danish.** With `--state forced` they come out in Norwegian, because only English is kept. With `asked`
+  they stay when Whisper is sure of them; a turn shorter than 2 seconds, or one Whisper isn't sure of, follows a
+  Norwegian neighbour. Danish next to Norwegian hasn't been tested.
+- **Bokmål only.** Whisper is told to write Norwegian and writes Bokmål. Speech it hears as Nynorsk (`nn`) counts as
+  Norwegian and is written in Bokmål as well.
+
+The numbers were set and judged on public recordings; measure them again when Whisper or Parakeet changes. The mlx and
+numpy imports are inside the functions, so the module imports without a Metal device.
 
 ## Speaker ID
 
