@@ -214,7 +214,9 @@ that repeats itself (it compresses better than Whisper's own limit of 2.4, or co
 half that still does at temperatures 0.2 and 0.4 with a fixed seed, so two runs give the same text. Up to four copies
 in a row are speech ("ja, ja, ja, ja") and stay. A half that never stops is written with its runaway repeat folded to
 one copy. Only a clip that was nothing but the repeat is given up. The subtitle credits Whisper makes up for sound it
-can't make out are dropped. Each clip gets at most 440 tokens.
+can't make out ("Teksting av" and a name) are dropped when they're the whole reading, and cut when they follow a
+finished sentence. One cut short, "Teksting" alone or a thanks for watching goes only when it's the whole reading and
+Parakeet heard nothing like it there, because people say those too. Each clip gets at most 440 tokens.
 
 **Sound it left out.** Whisper sometimes stops before the speech does, or skips some of it, and nothing in its text
 says so. Where 1 second of voice or more has no word, between two words or at a turn's ends, that stretch is read once

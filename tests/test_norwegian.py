@@ -390,12 +390,38 @@ def test_halves_are_timed_each_in_its_own_place():
 
 
 @pytest.mark.parametrize("text", [CREDIT, CREDIT + ".", "Undertekster av Ai-Media", "Norske tekster av Nicolai Winther",
-                                  "Tekstet av Kari Nordmann"])
+                                  "Tekstet av Kari Nordmann", "Teksting av Nicolai", f"{CREDIT} {CREDIT}",
+                                  f"{CREDIT}. {CREDIT}."])
 def test_a_subtitle_credit_is_made_up(text):
     assert norwegian.made_up(text, []) and norwegian.made_up(text, _w("tack"))
 
 
-@pytest.mark.parametrize("text", ["Takk for at du så på!", "Takk for at du var med.", "takk for at dere så på"])
+@pytest.mark.parametrize("text", ["Teksting", "Teksting.", "Undertekster", "Textning", "Teksting av", "Undertekster av",
+                                  "Teksting Nicolai Winther", "Teksting Winther", "Undertekster AI",
+                                  "Undertekster av-Media", "Undertekster-Media", "Teksting Teksting",
+                                  f"Teksting. {CREDIT}"])
+def test_a_credit_cut_short_is_made_up_unless_parakeet_heard_about_text(text):
+    assert norwegian.made_up(text, []) and norwegian.made_up(text, _w("so what happened then"))
+    for heard in ("textning", "undertexter", "tekst", "text"):
+        assert not norwegian.made_up(text, _w(heard))
+
+
+@pytest.mark.parametrize("credit", [CREDIT, CREDIT + ".", f"{CREDIT} {CREDIT}", "Undertekster av Ai-Media"])
+def test_a_full_credit_after_speech_is_cut(credit):
+    assert norwegian.spoken_part(f"Tross omreis. {credit}", _w("Dräv som reis")) == "Tross omreis."
+    assert norwegian.spoken_part(credit, []) == ""
+    said = f"Hva gjør du? {credit}"
+    assert norwegian.spoken_part(said, _w("vad gör du textning av")) == said
+
+
+@pytest.mark.parametrize("text", ["Tross omreis. Teksting", "Ha det. Takk for at du så på!", f"Hun nevnte {CREDIT}",
+                                  f"Han leste: {CREDIT} og resten.", "Hva? Teksting av filmer.",
+                                  f"{CREDIT} Så begynte vi."])
+def test_anything_less_certain_stays_after_speech(text):
+    assert norwegian.spoken_part(text, []) == text
+
+
+@pytest.mark.parametrize("text", ["Takk for at du så på!", "Takk for at du så med!", "Takk for at du var med.", "takk for at dere så på"])
 def test_a_thanks_is_made_up_unless_parakeet_heard_one(text):
     assert norwegian.made_up(text, [])
     assert norwegian.made_up(text, _w("so what happened then"))
@@ -403,7 +429,7 @@ def test_a_thanks_is_made_up_unless_parakeet_heard_one(text):
         assert not norwegian.made_up(text, _w(heard))
 
 
-@pytest.mark.parametrize("text", ["Takk.", "Tusen takk for at du kom hit.", f"Tross omreis. {CREDIT}", "Teksting",
+@pytest.mark.parametrize("text", ["Takk.", "Tusen takk for at du kom hit.", f"Tross omreis. {CREDIT}", "Tekstet",
                                   "Teksting av filmer er dyrt", "Hun hadde ansvar for teksting av Nicolai Winther",
                                   "Takk for at du så på meg", CREDIT + " og resten av laget"])
 def test_real_speech_is_not(text):
@@ -726,6 +752,18 @@ def test_a_reading_with_a_runaway_repeat_is_written_without_it(job):
     assert {k: d["stats"][k] for k in ("looped", "repaired", "shortened", "given_up", "made_up")} == dict(
         looped=1, repaired=0, shortened=0, given_up=0, made_up=1)
     assert d["turns"] == d["clips"] == []
+
+
+def test_the_sound_under_a_cut_credit_is_read_again(job):
+    class Early(Reader):                             # the words that are left end where they were said, at 2 s
+        def times(self, clip, text):
+            return super().times((clip[0], clip[0] + 2.0) if clip[0] == 0 else clip, text)
+    says = lambda again: Early(lambda s, e, t: again if s else f"hei på deg. {CREDIT}")
+    d = job([(0, 5, "s0")], says("ha det bra"), _doc((0.2, "hej")))[1]
+    assert [t["text"] for t in d["turns"]] == ["hei på deg. ha det bra"] and d["stats"]["filled"] == 1
+    assert d["stats"]["unread"] == 0.0
+    d = job([(0, 5, "s0")], says(CREDIT), _doc((0.2, "hej")))[1]                 # nothing there but the credit again
+    assert [t["text"] for t in d["turns"]] == ["hei på deg."] and d["stats"]["unread"] == 3.0
 
 
 def test_a_half_that_is_a_credit_isnt_written(job):

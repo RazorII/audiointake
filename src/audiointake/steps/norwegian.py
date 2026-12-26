@@ -148,11 +148,17 @@ HEADS = ((7, 0), (10, 17), (12, 18), (13, 12), (16, 1), (17, 14), (19, 11), (21,
 
 # What Whisper writes for sound it can't make out, learnt from subtitled video. Collected from its readings of public
 # recordings: 103 of 188 English turns it was told to read as Norwegian came out as a credit, and 4 of 987 others.
-CREDIT = re.compile(r"\W*(?i:norske tekster|teksting|tekstet|undertekst(?:er|ing|et)?) av"
-                    r"(?: [A-ZÆØÅ][^\s!?]*){1,4}\W*")
-# These two people do say. In the same readings all 18 that were a whole turn were made up, and neither Parakeet had
+_CREDIT = r"(?i:norske tekster|teksting|tekstet|undertekst(?:er|ing|et)?) av(?: [A-ZÆØÅ][^\s!?]*){1,4}"
+CREDIT = re.compile(rf"\W*(?:{_CREDIT}\W*)+")
+# The same one after a finished sentence, at the end of a turn that is otherwise speech.
+LAST_CREDIT = re.compile(rf"(?<=[.!?…])\s+(?:{_CREDIT}\W*)+$")
+# One cut short, without its "av", or the first word alone. A user met these in his own Norwegian recordings, "Teksting"
+# most of all. "Textning" is the Swedish one.
+SHORT_CREDIT = re.compile(rf"\W*(?:(?:{_CREDIT}|(?i:teksting|undertekster|textning)(?:[ -]av\b)?"
+                          r"(?:[ -][A-ZÆØÅ][^\s!?]*){0,4})\W*)+")
+# These people do say. In the same readings all 18 that were a whole turn were made up, and neither Parakeet had
 # heard any thanks there; where a guest really was thanked, inside a longer turn, Parakeet wrote "tack".
-THANKS = re.compile(r"\W*takk for at (?:du|dere) (?:så på|var med)\W*", re.I)
+THANKS = re.compile(r"\W*takk for at (?:du|dere) (?:så på|så med|var med)\W*", re.I)
 # A text that is nothing but one phrase again and again, the last copy perhaps cut off; and collapse()'s mark for one.
 ONLY_REPEATS = re.compile(r"((\S.{0,79}?).{0,79}?)(?:\s*\1)+\s*\2?", re.I | re.S)
 FOLDED = re.compile(r"\s*\[×(\d+)\]")
@@ -415,11 +421,30 @@ def timed(whisper, au, parts: Sequence[tuple[float, float, str]], start: float, 
 
 def made_up(text: str, heard: Iterable[Mapping[str, Any]]) -> bool:
     """The whole text is one of Whisper's subtitle endings. ``heard`` is what the Parakeets wrote there: a thanks for
-    watching or for joining in is real when one of them heard thanks too."""
+    watching or for joining in is real when one of them heard thanks too, and "Teksting" or a credit cut short when
+    one of them heard a word about text."""
     if CREDIT.fullmatch(text):
         return True
+    heard = [w["norm"] for w in heard]
+    if SHORT_CREDIT.fullmatch(text):
+        return not _about_text(heard)
     return bool(THANKS.fullmatch(text)) and not any(
-        w["norm"] == "tak" or w["norm"].startswith(("tack", "takk", "thank")) for w in heard)
+        w == "tak" or w.startswith(("tack", "takk", "thank")) for w in heard)
+
+
+def _about_text(heard: Iterable[str]) -> bool:
+    return any("tekst" in w or "text" in w for w in heard)
+
+
+def spoken_part(text: str, heard: Iterable[Mapping[str, Any]]) -> str:
+    """``text`` without what Whisper made up: "" when that is all of it, and without a full credit after its last
+    sentence unless a Parakeet heard a word about text. The sound under a credit that goes is a hole like any other:
+    it's read again, and counted as unread when it still has no word. Everything else that could be an ending stays
+    after speech, because people say it."""
+    heard = list(heard)
+    if made_up(text, heard):
+        return ""
+    return text if _about_text(w["norm"] for w in heard) else LAST_CREDIT.sub("", text)
 
 
 def holes(au, said: Iterable[Mapping[str, Any]], start: float, end: float,
@@ -444,9 +469,9 @@ def ask_again(whisper, au, s: float, e: float, u: list[dict], v: list[dict] | No
     if kind(t, u, v)[0] in ("en", "sure"):
         return "", True
     text, ratio = whisper.read(au.clip(s, e), 0.0)
-    if loops(text, ratio) or not has_words(text) or made_up(text, T.in_turn(u + (v or []), s, e)):
+    if loops(text, ratio) or not has_words(text):
         return "", False
-    return text, False
+    return spoken_part(text, T.in_turn(u + (v or []), s, e)), False
 
 
 def put_down(whisper, au, c: Mapping[str, Any], parts: Sequence[tuple[float, float, str]],
@@ -537,9 +562,9 @@ def run(wav, ultra, v3, out, *, model, state, reread=None, exclude=None, rttm_pa
         r = read_clip(whisper, au, *c["clip"])
         cut, credit, parts = r.pop("cut"), False, []
         for a, b, text in r.pop("parts"):                                # each half by itself: two credits aren't one
-            bad = made_up(text, T.in_turn(U + (V or []), a, b))
-            credit |= bad
-            parts.append((a, b, "" if bad else text))
+            kept = spoken_part(text, T.in_turn(U + (V or []), a, b))
+            credit |= kept != text
+            parts.append((a, b, kept))
         text = " ".join(" ".join(t for _, _, t in parts).split())
         st["clips"] += 1
         st["looped"] += bool(r["loops"])
