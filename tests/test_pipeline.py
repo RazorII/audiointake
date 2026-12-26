@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import conftest
 import pytest
 
-from audiointake import __version__, fsutil, outputs, pipeline, platforms, record, render, voices
+from audiointake import __version__, errors, fsutil, outputs, pipeline, platforms, record, render, voices
 
 from fakes import CANARY, audio, cli, cli_json, stub_steps, use_fakes, voiceprint
 
@@ -640,6 +640,43 @@ def test_output_exists_and_overwrite(fx, tmp_path, capsys):
     assert (tmp_path / "x (transcript).md").read_text() == "mine"
     code, recs, _ = run(capsys, a, "--overwrite")
     assert code == 0 and (tmp_path / "x (transcript).md").read_text().startswith("# x")
+
+
+@pytest.mark.parametrize("room", [True, False])
+@pytest.mark.parametrize("lang,desc", [("hu", {"hu_route": "no_pack", "hu_share": 0.4}),
+                                       ("th", {"thai": {"screened": True, "thai_windows": 2, "screen_only": True}})])
+def test_a_damaged_pack_that_was_heard_isnt_called_missing(monkeypatch, tmp_path, capsys, lang, desc, room):
+    """Its own warning says why it didn't read the recording. The offer repairs it, when there's room."""
+    use_fakes(monkeypatch, tmp_path, packs=("core", lang), broken=(lang,), **({} if room else {"free_bytes": 1}))
+    _, [rec], _ = run(capsys, audio(tmp_path / "x.m4a", ensemble=desc))
+    assert codes(rec) == ["pack_broken"]
+    assert [o["options"] for o in rec["offers"] if o["kind"] == "language"] == ([[lang]] if room else [])
+
+
+@pytest.mark.parametrize("lang", ["hu", "th", "nb"])
+def test_a_refused_run_speaks_of_no_transcript(monkeypatch, tmp_path, capsys, lang):
+    """It made none, so it doesn't say which models read the recording, and offers nothing that `apply` can't do."""
+    use_fakes(monkeypatch, tmp_path, packs=("core",), fluidaudio=False)
+    a = audio(tmp_path / "x.m4a")
+    (tmp_path / "x (transcript).md").write_text("mine")
+    code, recs, _ = run(capsys, a, "--lang", lang)
+    assert code == 2 and recs[0]["error"]["code"] == "output_exists"
+    assert recs[0]["warnings"] == [] and recs[0]["offers"] == []
+    code, recs, _ = run(capsys, a, "--lang", lang, "--overwrite")
+    assert code == 0 and codes(recs[0]) == ["pack_not_installed", "no_speaker_labels"]
+    assert {"speakers", "language"} <= {o["kind"] for o in recs[0]["offers"]}
+
+
+def test_a_failed_run_speaks_of_no_transcript(monkeypatch, tmp_path, capsys):
+    """But it still says what's wrong with the setup."""
+    use_fakes(monkeypatch, tmp_path, packs=("core", "nb"), broken=("nb",))
+    a = audio(tmp_path / "x.m4a")
+    for exc in (errors.error_for("asr_failed", file="x.m4a"), RuntimeError("no text in here")):
+        def fails(*args, exc=exc, **kw):
+            raise exc
+        monkeypatch.setattr(pipeline, "engine", lambda: SimpleNamespace(**{**vars(stub_steps), "transcribe": fails}))
+        code, recs, _ = run(capsys, a, "--lang", "nb")
+        assert code == 1 and codes(recs[0]) == ["pack_broken"] and recs[0]["offers"] == []
 
 
 def test_sidecars_always_need_overwrite(fx, tmp_path, capsys):

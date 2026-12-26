@@ -115,6 +115,7 @@ CODES: dict[str, tuple[str, int | None]] = {
     "thai_failed": ("warning", None),
     "norwegian_heard": ("warning", None),
     "norwegian_failed": ("warning", None),
+    "norwegian_unread": ("warning", None),
     "norwegian_skipped": ("warning", None),
     "unsupported_language": ("warning", None),
     "memory_unmeasured": ("warning", None),
@@ -257,13 +258,17 @@ MESSAGES: dict[str, str] = {
     "fill_failed": "The second speech model failed on this recording, so the transcript comes from the first alone "
                    "and may miss a few words.",
     "hungarian_vote_failed": "This recording is Hungarian, but the Hungarian model failed on it, so it was read with "
-                             "the core models only.",
+                             "the core models only. To try again, run the same `audiointake transcribe` command with "
+                             "`--overwrite`.",
     "thai_failed": "Checking this recording for Thai failed, so any Thai in it may come out as English-sounding "
-                   "nonsense.",
+                   "nonsense. To try again, run the same `audiointake transcribe` command with `--overwrite`.",
     "norwegian_heard": "{share} % of this recording sounds Norwegian, which the core models write as Swedish. "
                        "`audiointake apply {id} --lang nb` transcribes it again with the Norwegian pack.",
     "norwegian_failed": "The Norwegian parts couldn't be read, so they're written as the core models heard them, "
-                        "which looks like Swedish.",
+                        "which looks like Swedish. To try again, run `audiointake transcribe` with `nb` in its "
+                        "`--lang` and `--overwrite`.",
+    "norwegian_unread": "{minutes} min {seconds} s of the Norwegian in this recording couldn't be read. There, the "
+                        "transcript has what the core models heard, which looks like Swedish, or no words at all.",
     "norwegian_skipped": "This recording is mostly Hungarian and was transcribed as Hungarian, so its Norwegian parts "
                          "weren't read on their own.",
     "unsupported_language": "Much of {file} sounds like {language}, which audiointake doesn't read, so its "
@@ -296,7 +301,7 @@ MESSAGES: dict[str, str] = {
 }
 
 # Codes whose words depend on params; ``variant_of`` picks one, and ``DEFAULT_VARIANT`` is used when it can't.
-# The ``no_download`` ones are for a pack with nothing left to fetch.
+# The ``no_download`` ones are for a pack with nothing left to fetch, set up since or not, so they hold for both.
 VARIANTS: dict[str, dict[str, str]] = {
     "pack_not_installed": {
         "detected_hu": "About {share} % of the words in this recording look Hungarian. It was transcribed with the "
@@ -306,24 +311,24 @@ VARIANTS: dict[str, dict[str, str]] = {
         "detected_hu_no_download": "About {share} % of the words in this recording look Hungarian. It was transcribed "
                                    "with the core models; the Hungarian pack reads Hungarian better (word errors on "
                                    "public test speech: {core_wer} % with core, {pack_wer} % with the pack). "
-                                   "`audiointake apply {id} --lang hu` sets it up and redoes this recording. There's "
-                                   "nothing to download.",
+                                   "`audiointake apply {id} --lang hu` redoes this recording with it. There's nothing "
+                                   "to download.",
         "detected_th": "Part of this recording is Thai, which the core models can't transcribe: those turns are "
                        "missing or come out as English-sounding nonsense. `audiointake apply {id} --lang th` "
                        "downloads the Thai pack (+{size} GB) and redoes this recording.",
         "detected_th_no_download": "Part of this recording is Thai, which the core models can't transcribe: those "
                                    "turns are missing or come out as English-sounding nonsense. `audiointake apply "
-                                   "{id} --lang th` sets up the Thai pack and redoes this recording. There's nothing "
-                                   "to download.",
+                                   "{id} --lang th` redoes this recording with the Thai pack. There's nothing to "
+                                   "download.",
         "detected": "The {language} pack isn't installed, so the core models read this recording. `audiointake apply "
                     "{id} --lang {code}` downloads it (+{size} GB) and redoes this recording.",
-        "detected_no_download": "The {language} pack isn't set up, so the core models read this recording. "
-                                "`audiointake apply {id} --lang {code}` sets it up and redoes this recording. There's "
-                                "nothing to download.",
+        "detected_no_download": "The {language} pack wasn't set up, so the core models read this recording. "
+                                "`audiointake apply {id} --lang {code}` redoes it with the pack. There's nothing to "
+                                "download.",
         "asked": "You asked for {language}, but its pack isn't installed, so the core models read this recording. "
                  "`audiointake apply {id} --lang {code}` downloads it (+{size} GB) and redoes it.",
-        "asked_no_download": "You asked for {language}, but its pack isn't set up, so the core models read this "
-                             "recording. `audiointake apply {id} --lang {code}` sets it up and redoes it. There's "
+        "asked_no_download": "You asked for {language}, but its pack wasn't set up, so the core models read this "
+                             "recording. `audiointake apply {id} --lang {code}` redoes it with the pack. There's "
                              "nothing to download.",
         "no_room": "{language} was detected, but its pack needs {need} GB and this Mac has {free} GB free, so the "
                    "core models read it.",

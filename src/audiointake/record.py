@@ -192,11 +192,17 @@ def finalize(rec: dict[str, Any]) -> dict[str, Any]:
                                                        "seconds": speech.get(lab, kept.get(lab, 0))})
                             for lab in o["options"]]
         elif o["kind"] == "language":
-            sizes = params.get("sizes") if isinstance(params.get("sizes"), Mapping) else {}
-            o["summary"] = [errors.render("language", _language_params(params, sizes, c)) for c in o["options"]]
+            o["summary"] = language_summary(o, rec.get("id"))
         else:
             o["summary"] = [errors.render(o["kind"], params)]
     return rec
+
+
+def language_summary(o: Mapping[str, Any], record_id: Any) -> list[str]:
+    """A ``language`` offer's words, one line per option."""
+    params = {**(o.get("params") or {}), "id": record_id}
+    sizes = params.get("sizes") if isinstance(params.get("sizes"), Mapping) else {}
+    return [errors.render("language", _language_params(params, sizes, c)) for c in o["options"]]
 
 
 def _language_params(params: Mapping[str, Any], sizes: Mapping[str, Any], code: str) -> dict[str, Any]:
@@ -408,6 +414,12 @@ def _line(record_id: Any) -> Iterator[tuple[str, dict[str, Any] | None]]:
         rec = try_load(record_id)
         yield record_id, rec
         record_id = (rec or {}).get("parent")
+
+
+def transcribed_by(record_id: Any) -> dict[str, Any] | None:
+    """The record of the run that transcribed this one's recording: itself or the nearest parent that has
+    ``signals``, which only a run of the speech models fills. None when it isn't kept any more."""
+    return next((rec for _, rec in _line(record_id) if rec and rec.get("signals")), None)
 
 
 def _left_alone(rec: Mapping[str, Any]) -> Path | None:

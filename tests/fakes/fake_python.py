@@ -119,12 +119,19 @@ def norwegian(args: list[str]) -> int:
     stats = {"turns": len(turns), "seconds": sum(t["end"] - t["start"] for t in turns), "checked": 5, "looped": 0,
              "repaired": 0, "given_up": 0, "all_turns": 7, "norwegian": len(turns), "clips": len(turns), "empty": 0,
              "made_up": 0, "untimed": 0}
+    stats["unread"] = 0.0
     stats.update({k: v for k, v in say.items() if k in stats and k != "turns"})
+    read = [{"start": t["start"], "end": t["end"], "outcome": "written"} for t in turns]
+    for a, b, outcome in say.get("lost") or []:          # clips that gave no text
+        read.append({"start": a, "end": b, "outcome": outcome})
+        stats[outcome] += 1
+        stats["unread"] += b - a if b - a >= 3.0 else 0.0           # as the worker counts: no short ones
+        stats["norwegian"] += 1
     listed = {k: json.loads(Path(more[f"--{k}"]).read_text(encoding="utf-8")) for k in ("reread", "exclude")
               if f"--{k}" in more}
     obj = {"norwegian": bool(turns), "state": more["--state"], "model": "whisper-large-v3",
            "turns_from": "nemotron" if "--rttm" in more or "--fluidaudio" in more else "energy", "turns": turns,
-           "clips": [[t["start"], t["end"]] for t in turns], "stats": stats, "debug": {"args": args, **listed}}
+           "clips": [[t["start"], t["end"]] for t in turns], "stats": stats, "debug": {"args": args, "clips": read, **listed}}
     print(f"{STDOUT_MARK} {[t['text'] for t in turns]}")
     print(f"norwegian: {len(turns)} turns", file=sys.stderr)
     data = json.dumps(obj, ensure_ascii=False)

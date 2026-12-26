@@ -24,7 +24,7 @@ ERRORS = {
 }
 WARNINGS = ["pack_not_installed", "speech_not_transcribed", "no_speaker_labels", "speakers_failed", "merge_failed",
             "speaker_cap", "speaker_count_differs", "fill_failed", "hungarian_vote_failed", "thai_failed",
-            "norwegian_heard", "norwegian_failed", "norwegian_skipped",
+            "norwegian_heard", "norwegian_failed", "norwegian_unread", "norwegian_skipped",
             "unsupported_language", "memory_unmeasured", "canary_unavailable", "canary_failed", "fluidaudio_tag_moved"]
 NOTES = ["already_done", "from_transcript", "voices_changed", "names_unchanged", "no_speech", "norwegian_none",
          "recorded_at_from_file_date", "voices_model_mismatch", "voices_skipped", "pack_fetched", "already_enrolled"]
@@ -55,6 +55,7 @@ FIELDS = {
     "speakers_failed": {"step", "fallback", "log"}, "merge_failed": {"log"}, "speaker_cap": set(),
     "speaker_count_differs": {"expected", "found", "id"}, "fill_failed": set(), "hungarian_vote_failed": set(),
     "thai_failed": set(), "norwegian_heard": {"share", "id"}, "norwegian_failed": set(), "norwegian_skipped": set(),
+    "norwegian_unread": {"minutes", "seconds"},
     "norwegian_none": {"file"}, "unsupported_language": {"file", "language"},
     "memory_unmeasured": {"gb"}, "canary_unavailable": {"host"},
     "canary_failed": {"found", "of", "speakers"},
@@ -170,8 +171,26 @@ def test_the_language_offers_words(params, words):
 def test_an_asked_for_pack_with_nothing_to_download():
     assert errors.render("pack_not_installed", {"reason": "asked", "code": "nb", "language": "Norwegian", "size": 0,
                                                 "id": "R"}) == (
-        "You asked for Norwegian, but its pack isn't set up, so the core models read this recording. `audiointake apply "
-        "R --lang nb` sets it up and redoes it. There's nothing to download.")
+        "You asked for Norwegian, but its pack wasn't set up, so the core models read this recording. `audiointake "
+        "apply R --lang nb` redoes it with the pack. There's nothing to download.")
+
+
+@pytest.mark.parametrize("reason", ["asked", "detected"])
+@pytest.mark.parametrize("lang", sorted(PACK_OF_LANG))
+def test_with_nothing_to_download_the_words_hold_before_and_after_the_pack_is_set_up(lang, reason):
+    """The same words are said for a pack that shares its model with another one and for one that was set up since."""
+    words = errors.render("pack_not_installed", {"reason": reason, "code": lang, "language": LANGUAGE_NAMES[lang],
+                                                 "size": 0, "id": "R", "share": 40, **errors.pack_wer_params("hu")})
+    assert "nothing to download" in words and "redoes" in words
+    assert not re.search(r"isn't (set up|installed)|\bsets (it )?up", words), words
+
+
+def test_a_step_that_failed_says_how_to_try_again():
+    """`apply` has no offer for it: what was asked for is what was tried."""
+    again = "To try again, run the same `audiointake transcribe` command with `--overwrite`."
+    assert errors.render("thai_failed").endswith(again) and errors.render("hungarian_vote_failed").endswith(again)
+    assert errors.render("norwegian_failed").endswith(
+        "To try again, run `audiointake transcribe` with `nb` in its `--lang` and `--overwrite`.")
 
 
 @pytest.mark.parametrize("code,params,words", [
@@ -179,7 +198,11 @@ def test_an_asked_for_pack_with_nothing_to_download():
      "63 % of this recording sounds Norwegian, which the core models write as Swedish. `audiointake apply R --lang nb` "
      "transcribes it again with the Norwegian pack."),
     ("norwegian_failed", {}, "The Norwegian parts couldn't be read, so they're written as the core models heard them, "
-                             "which looks like Swedish."),
+                             "which looks like Swedish. To try again, run `audiointake transcribe` with `nb` in its "
+                             "`--lang` and `--overwrite`."),
+    ("norwegian_unread", {"minutes": 1, "seconds": 12},
+     "1 min 12 s of the Norwegian in this recording couldn't be read. There, the transcript has what the core models "
+     "heard, which looks like Swedish, or no words at all."),
     ("norwegian_none", {"file": "x.m4a"}, "No Norwegian was found in x.m4a, so its transcript is the core models' own."),
     ("norwegian_skipped", {}, "This recording is mostly Hungarian and was transcribed as Hungarian, so its Norwegian "
                               "parts weren't read on their own."),

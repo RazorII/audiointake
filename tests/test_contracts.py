@@ -53,7 +53,7 @@ def test_dataclass_fields_in_order():
     assert names(c.EnsembleResult) == ["tag", "json_path", "txt_path", "hu_share", "hu_detected", "hu_route",
                                        "fill_ok", "thai", "raw_ultra", "raw_v3"]
     assert names(c.NorwegianSummary) == ["ran", "state", "turns", "seconds", "checked", "looped", "repaired",
-                                         "given_up", "failed"]
+                                         "given_up", "empty", "made_up", "unread", "failed"]
     assert names(c.Turn) == ["label", "display", "start", "end", "text"]
     assert names(c.Merged) == ["lines", "text", "turns"]
     assert names(c.Problem) == ["code", "params"]
@@ -72,7 +72,7 @@ def test_frozen_and_defaults():
     assert c.ThaiSummary(True).failed is False
     assert e.raw_ultra is None and e.raw_v3 is None                 # kept only for a step that asks for them
     n = c.NorwegianSummary(False)
-    assert dataclasses.astuple(n) == (False, None, 0, 0.0, 0, 0, 0, 0, False)
+    assert dataclasses.astuple(n) == (False, None, 0, 0.0, 0, 0, 0, 0, 0, 0, 0.0, False)
     with pytest.raises(dataclasses.FrozenInstanceError):
         n.failed = True                                         # type: ignore[misc]
 

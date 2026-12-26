@@ -89,6 +89,9 @@ class NorwegianSummary:
     looped: int = 0                      # turns whose reading repeated itself
     repaired: int = 0                    # of those, the ones a second reading put right
     given_up: int = 0                    # and the ones that kept the core models' words
+    empty: int = 0                       # clips Whisper wrote nothing for
+    made_up: int = 0                     # clips whose text was one of its made-up subtitle credits
+    unread: float = 0.0                  # seconds of Norwegian without a Norwegian reading, for any of these reasons
     failed: bool = False                 # the step failed; the core models' words stand
 
 @dataclass

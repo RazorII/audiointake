@@ -485,7 +485,7 @@ def cmd_voices(ns: argparse.Namespace) -> int:
 
 def cmd_record(ns: argparse.Namespace) -> int:
     if ns.record_command == "show":
-        rec = record.show(ns.ref)
+        rec = pipeline.shown(record.show(ns.ref))
         if ns.json:
             _print_json({"exit": 0, "record": rec})
         else:

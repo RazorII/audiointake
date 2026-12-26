@@ -56,6 +56,7 @@ def read_head(path: Path) -> str:
 
 def into(ref: str, notes_path: str | os.PathLike[str]) -> dict[str, Any]:
     """``notes REF --into NOTES.md``: write the notes file and return the child record (saved; lock held)."""
+    from .pipeline import _commit_window, carry_offers
     target = _abs(notes_path)
     r = record.resolve(ref, need_json=True, command="notes")
     _not_a_transcript_file(target, r)
@@ -64,12 +65,11 @@ def into(ref: str, notes_path: str | os.PathLike[str]) -> dict[str, Any]:
     rec = record.new("notes", parent=r.id)
     doc = r.doc or {}
     rec["input"] = _input_of(r)
-    record.carry_offers(rec, record.open_offers(r))
+    carry_offers(rec, record.open_offers(r))
     text = compose(head, list(doc.get("turns") or []), duration_s=(doc.get("input") or {}).get("duration_s"))
     data = text.encode("utf-8")
     # SIGTERM and SIGHUP wait while the notes file and its record are written, as a transcript's commit does: a
     # notes file without its record would read as changed by the user forever (``check``), and never be rebuilt
-    from .pipeline import _commit_window
     with _commit_window():
         fsutil.atomic_write(target, data, overwrite=True)
         rec["outputs"] = [{"kind": "notes", "path": str(target), "sha256": fsutil.sha256_bytes(data)}]

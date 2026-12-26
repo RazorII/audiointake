@@ -265,6 +265,7 @@ Every warning goes into the summary, in plain words.
 - `thai_failed`: checking the recording for Thai failed, so any Thai in it may come out as nonsense.
 - `norwegian_heard`: part of the recording sounds Norwegian, which the core models write as Swedish; the `language` offer redoes it with the Norwegian pack.
 - `norwegian_failed`: the Norwegian parts couldn't be read, so they're written as the core models heard them, which looks like Swedish.
+- `norwegian_unread`: some of the Norwegian couldn't be read, so the transcript there has what the core models heard, which looks like Swedish, or no words. The message says how much.
 - `norwegian_skipped`: the recording is mostly Hungarian and was transcribed as Hungarian, so its Norwegian parts weren't read on their own.
 - `unsupported_language`: much of the recording sounds like a language audiointake doesn't read, so the transcript there is probably wrong; no pack reads it. It's checked only when a language pack is installed. For Norwegian, the warning is `norwegian_heard`.
 - `memory_unmeasured`: audiointake hasn't been measured on a Mac with this little memory; long recordings may be slow.
@@ -291,7 +292,7 @@ One closing line for all of them:
 
 ### Offers
 
-Each offer's `summary` in the record is one of these, filled in: relay it word for word, one line per option. (For a `language` offer, `{code}` is its option and `{language}` and `{size}` come from the `pack_not_installed` warning on the same record; for a `remember` offer, `{label}` is its option and `{seconds}` that label's `speech_s`.) After the line for a `language` offer's `th` option, add one more: the Thai model comes with OpenTyphoon's terms (opentyphoon.ai/tac).
+Each offer's `summary` in the record is one of these, filled in: relay it word for word, one line per option. (For a `language` offer, `{code}` is its option and `{language}` is that code's language and `{size}` its figure in the offer's `params.sizes`; for a `remember` offer, `{label}` is its option and `{seconds}` that label's `speech_s`.) After the line for a `language` offer's `th` option, add one more: the Thai model comes with OpenTyphoon's terms (opentyphoon.ai/tac).
 
 - `language`, for a language the core models read too:
   > {language} is read better with the {language} pack: `audiointake apply {id} --lang {code}` downloads it (+{size} GB) and redoes this recording.

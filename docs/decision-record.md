@@ -39,12 +39,12 @@ Every field is present; one with nothing to say is `null`, `{}` or `[]`.
 | `voices_digest` | a hash of the voiceprint set used: each print's file name, model hash and update date, never its vectors; `""` for none |
 | `outputs` | `[{kind, path, sha256}]`, kind `md`, `json`, `txt`, `vtt`, `srt`, `sidecar` or `notes` |
 | `engines` | `{asr_tag, diarizer, speaker_id, packs[{id, version}]}` |
-| `signals` | `{hu_word_share, hu_detected, hu_route, thai_screened, thai_windows, thai_turns, thai_seconds, speaker_count}`: numbers and route names only. When Norwegian turns were written, also `norwegian_turns`, `norwegian_seconds`, `norwegian_looped`, `norwegian_repaired` and `norwegian_given_up`: how many turns were written (one speaker's, joined) and their seconds, how many readings repeated themselves, and how many of those were put right or given up |
+| `signals` | `{hu_word_share, hu_detected, hu_route, thai_screened, thai_windows, thai_turns, thai_seconds, speaker_count}`: numbers and route names only. When Norwegian turns were written, also `norwegian_turns`, `norwegian_seconds`, `norwegian_looped`, `norwegian_repaired`, `norwegian_given_up`, `norwegian_empty`, `norwegian_made_up` and `norwegian_unread`: how many turns were written (one speaker's, joined) and their seconds, how many readings repeated themselves, how many of those were put right or given up, how many readings had no words or only a made-up line, and how many seconds of Norwegian stayed unread for any of these reasons |
 | `speakers` | `[{label, display, speech_s, name?, score?, why?}]` |
 | `counts` | `{sentences, words, turns}` |
 | `timing` | `{seconds, rtf}` |
 | `warnings`, `notes` | `[{code, params, message}]` |
-| `offers` | `[{kind, options, apply_flag, params, summary, voices?}]`; `voices` (`{voices, voices_dir}`), on a `names` offer only, is the folder whose voiceprints changed: a repeat with `--voices DIR` compares that folder. Each option is worded with its own figure: a `language` offer's `params.sizes` gives each pack's download size, a `remember` offer's `params.speech_s` each label's seconds of clear speech |
+| `offers` | `[{kind, options, apply_flag, params, summary, voices?}]`; `voices` (`{voices, voices_dir}`), on a `names` offer only, is the folder whose voiceprints changed: a repeat with `--voices DIR` compares that folder. Each option is worded with its own figure: a `language` offer's `params.sizes` gives each pack's download size (0 once it's there; worked out again each time the offer is passed on, or shown by `record show`), a `remember` offer's `params.speech_s` each label's seconds of clear speech |
 | `error` | `{code, params, message}` or `null` |
 | `log` | the run log's path, or `null` |
 
@@ -91,7 +91,7 @@ With several records, the process exits with the highest-priority code among the
 
 ## Warning codes
 
-A warning is something the user should hear about. Relay every one.
+A warning is something the user should hear about. Relay every one. A repeat that keeps the transcript (`already_done`, `voices_changed`, `from_transcript`) says again which steps failed when it was made (`hungarian_vote_failed`, `thai_failed`, `norwegian_failed`), and `norwegian_unread` as long as the record of the run that transcribed it is kept. A run that failed or was refused has only the warnings that don't speak of a transcript, and no offers.
 
 - `pack_not_installed`: a pack that would read this recording better isn't installed; the params' `reason` says whether it was `asked` for, `detected`, or detected without room to install it (`no_room`). Nothing was downloaded.
 - `pack_broken`: a file of a non-core pack changed on disk; that pack's route is off until `setup` repairs it.
@@ -107,6 +107,7 @@ A warning is something the user should hear about. Relay every one.
 - `thai_failed`: checking for, or transcribing, Thai failed.
 - `norwegian_heard`: part of the recording (`share`) sounds Norwegian, which the core models write as Swedish.
 - `norwegian_failed`: the Norwegian parts couldn't be read; the core models' reading stands.
+- `norwegian_unread`: beside the Norwegian turns that were written, `minutes` and `seconds` of Norwegian couldn't be read, and there the core models' words or none are in the transcript. Said from 5 s on that are 5 % of the Norwegian, or from 60 s on.
 - `norwegian_skipped`: the recording is mostly Hungarian and was transcribed as Hungarian, so its Norwegian parts weren't read on their own.
 - `unsupported_language`: much of the recording sounds like a language audiointake doesn't read (`language`, its English name; `code`; `share`, the part of the screened windows that pointed to it), so the transcript there is probably wrong. It's checked only when a language pack is installed. Norwegian has its own warning, `norwegian_heard`.
 - `memory_unmeasured`, `canary_unavailable`, `canary_failed`, `fluidaudio_tag_moved`: from `setup` and `doctor`, not from a transcription (`canary_failed`: the test recording ran but didn't find enough of its known words or two speakers).

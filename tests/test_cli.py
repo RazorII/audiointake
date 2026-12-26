@@ -236,6 +236,7 @@ COVERED = {
     "thai_failed": "test_pipeline::test_hungarian_vote_failed_and_thai_failed",
     "norwegian_heard": "test_pipeline_norwegian::test_norwegian_heard_in_a_plain_run_is_offered",
     "norwegian_failed": "test_pipeline_norwegian::test_a_failed_norwegian_step_keeps_the_core_models_text",
+    "norwegian_unread": "test_pipeline_norwegian::test_norwegian_that_stayed_unread_is_said",
     "norwegian_skipped": "test_pipeline_norwegian::test_norwegian_is_skipped_after_the_hungarian_vote",
     "norwegian_none": "test_pipeline_norwegian::test_a_recording_without_norwegian_stays_as_it_is",
     "unsupported_language": "test_pipeline::test_unsupported_language",

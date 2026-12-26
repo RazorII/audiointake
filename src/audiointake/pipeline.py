@@ -25,8 +25,9 @@ Anything a step raises outside the closed codes (a bug, or the file vanishing un
 place only and recorded as ``internal_error`` for that input; the other inputs still run.
 
 ``AUDIOINTAKE_KEEP_STEPS=DIR`` in the environment is for measuring, never an option for a user: the Norwegian worker's
-whole output, with every check it made and what it read, is copied to ``DIR/<input's stem>.norwegian.json``. It holds
-transcript text and is never cleaned up. Unset or empty, nothing is written outside the run's own places.
+whole output, with every check it made and what it read, is copied to ``DIR/<input's stem>.norwegian.json``, or to
+``DIR/<stem>.<record id>.norwegian.json`` when the command has already kept one for another input of that stem. It
+holds transcript text and is never cleaned up. Unset or empty, nothing is written outside the run's own places.
 
 The engine's functions (``engine()``) and setup's (``setup_api()``) are imported when first needed, so this module
 imports without either; tests replace those two functions with fakes.
@@ -41,6 +42,7 @@ import signal
 import stat
 import time
 import traceback
+import unicodedata
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
@@ -60,10 +62,18 @@ REMEMBER_MIN_S = 8.0                 # a label needs this much clean speech for 
 AUDIO_COPY = "audio-stream.mka"      # _decode_source's copy, in the recording's work folder
 UNTRANSCRIBED_MIN_S = 30.0           # speech_not_transcribed: at least this long ...
 UNTRANSCRIBED_SHARE = 0.25           # ... and this share of the diarized speech
+UNREAD_MIN_S = 5.0                   # norwegian_unread: at least this long ...
+UNREAD_SHARE = 0.05                  # ... and this share of the Norwegian,
+UNREAD_LONG_S = 60.0                 # or this long, whatever its share is
+WORKER_REST_S = 3.0                  # norwegian.REST: its count of what's unread leaves out anything shorter
 SPEAKER_WORKER = "audiointake.steps.speaker_id"
 KEEP_STEPS = "AUDIOINTAKE_KEEP_STEPS"           # for measuring only: see the module docstring
 NORWEGIAN_S_PER_MIN = 7.3            # the Norwegian step's seconds per audio minute, for an estimate until this Mac
                                      # has done one (67 minutes of public conversations, 2026-12-24)
+# warnings that say how a transcript was read and what `apply` on its record would do about it
+ABOUT_A_TRANSCRIPT = frozenset({"pack_not_installed", "no_speaker_labels", "norwegian_heard"})
+# a step that failed, by its mark in the transcript's tag, and the warning for it
+FAILED_TAGS = {"+hu-failed": "hungarian_vote_failed", "+th-failed": "thai_failed", "+nb-failed": "norwegian_failed"}
 GB = 1e9
 # setup errors about the speaker program only: an `apply --lang` install that hits one still installed the pack
 SPEAKER_PROGRAM_CODES = frozenset({"clt_missing", "xcode_license", "swift_too_old", "speakers_build_failed",
@@ -169,6 +179,7 @@ class Result:
 
 
 _ACTIVE: dict[str, set[Path]] = {"dirs": set(), "logs": set()}
+_KEPT: set[str] = set()                      # the names this command's kept steps have taken (_keep_step)
 
 
 def abort() -> None:
@@ -217,12 +228,17 @@ def _unlink_work(path: Path) -> None:
         pass
 
 
-def _keep_step(out: Path, name: str, log: Callable[[str], None]) -> None:
-    """Copy a worker's output into the folder ``AUDIOINTAKE_KEEP_STEPS`` names, as ``name``. Only for measuring, and
-    only when a person set it; a copy that fails is logged and costs nothing."""
+def _keep_step(out: Path, stem: str, step: str, record_id: str, log: Callable[[str], None]) -> None:
+    """Copy a worker's output into the folder ``AUDIOINTAKE_KEEP_STEPS`` names, as ``<stem>.<step>.json``. A second
+    recording of that stem in the same command has its record's id in the name too, so it never replaces the first.
+    Only for measuring, and only when a person set it; a copy that fails is logged and costs nothing."""
     folder = os.environ.get(KEEP_STEPS)
     if not folder:
         return
+    name = f"{stem}.{step}.json"
+    if unicodedata.normalize("NFC", name).casefold() in _KEPT:        # as the Mac's disk compares names
+        name = f"{stem}.{record_id}.{step}.json"
+    _KEPT.add(unicodedata.normalize("NFC", name).casefold())
     try:
         os.makedirs(folder, exist_ok=True)
         shutil.copyfile(out, Path(folder) / name)
@@ -413,6 +429,7 @@ def run(inputs: Iterable[str | os.PathLike[str]], options: Options, rt: Runtime)
     vdigest = voices.digest(rt.voices_dir) if use_names else ""
     vnotes = voices.scan_notes(voices.folder(options.voices)) if use_names else []
     claimed: set[str] = set()
+    _KEPT.clear()
     return [_one(p, s, i, len(paths), options, rt, vdigest, vnotes, claimed)
             for i, (p, s) in enumerate(zip(paths, stems), 1)]
 
@@ -507,9 +524,10 @@ def _one(path: Path, stem: str, i: int, n: int, o: Options, rt: Runtime, vdigest
             secs = time.monotonic() - t0
             dur = res.duration_s or 0.0
             rec["timing"] = {"seconds": round(secs, 1), "rtf": round(secs / dur, 4) if dur else None}
-            if dur > 0:
+            route = _speed_route(res)
+            if dur > 0 and route is not None:
                 try:
-                    record.speed_add(_speed_route(res), secs / (dur / 60.0))
+                    record.speed_add(route, secs / (dur / 60.0))
                 except OSError:                        # the estimate is a courtesy; the transcript is written
                     log("speed.json: not updated")
             log(f"done in {secs:.1f} s")
@@ -519,6 +537,7 @@ def _one(path: Path, stem: str, i: int, n: int, o: Options, rt: Runtime, vdigest
     except AudioIntakeError as exc:
         log(f"error: {exc.code}")
         record.fail(rec, exc)
+        _nothing_written(rec)
     except Exception as exc:                           # outside the closed set: this input fails, the batch goes on
         if runlog is None:
             runlog = record.RunLog(rec["id"])
@@ -526,16 +545,26 @@ def _one(path: Path, stem: str, i: int, n: int, o: Options, rt: Runtime, vdigest
             rec["log"] = str(runlog.path)
             log = runlog
         record.fail(rec, _unexpected(exc, log, path.name))
+        _nothing_written(rec)
     finally:
         _remove_work(work)
     _save(rec, runlog)
     return rec
 
 
-def _speed_route(res: Result) -> str:
+def _nothing_written(rec: dict[str, Any]) -> None:
+    """Take back what only holds for a transcript: a refused or failed run made none, so nothing says how it was read
+    and ``apply`` on this record would have nothing to work on. The error says what to do."""
+    rec["offers"] = []
+    rec["warnings"] = [w for w in rec["warnings"] if w["code"] not in ABOUT_A_TRANSCRIPT]
+
+
+def _speed_route(res: Result) -> str | None:
+    """The route a finished run's time counts for; None after a Norwegian step that failed, since a run that stopped
+    there says nothing about how long that route takes, nor the core one."""
     er = res.ensemble
     if res.norwegian is not None and res.norwegian.ran:
-        return "norwegian_turns"
+        return None if res.norwegian.failed else "norwegian_turns"
     if er is not None and er.hu_route == "vote":
         return "hu_vote"
     if er is not None and er.thai.turns:
@@ -637,8 +666,10 @@ def _resume(path: Path, stem: str, outdir: Path, sha: str, o: Options, rec: dict
     rec["engines"] = doc.get("engines")
     if outputs.word_count(doc.get("asr"))[1] == 0:
         record.add(rec, problem("no_speech", file=path.name))
+    _only_whats_missing(rec, doc)
+    _failed_before(rec, doc)
     # what the transcript still offers stays on offer, but for names: this run has just compared the voiceprints
-    record.carry_offers(rec, doc.get("offers"), drop=("names",))
+    carry_offers(rec, doc.get("offers"), drop=("names",))
     if revoiced:
         record.add(rec, problem("voices_changed", file=path.name))
         record.add_offer(rec, "names", [], voices=revoiced)
@@ -647,6 +678,33 @@ def _resume(path: Path, stem: str, outdir: Path, sha: str, o: Options, rec: dict
     record.finish(rec, 0)
     record.save(rec)
     return True
+
+
+def _only_whats_missing(rec: dict[str, Any], doc: Mapping[str, Any]) -> None:
+    """Drop what setup says today about a pack this transcript doesn't miss. A pack removed since it was made says
+    nothing about how it was read, and there's nothing to redo."""
+    missed = {str(c) for o in doc.get("offers") or [] if isinstance(o, Mapping) and o.get("kind") == "language"
+              for c in o.get("options") or []}
+    rec["warnings"] = [w for w in rec["warnings"]
+                       if w["code"] != "pack_not_installed" or w["params"].get("code") in missed]
+    for o in [o for o in rec["offers"] if o["kind"] == "language"]:
+        o["options"] = [c for c in o["options"] if c in missed]
+        if not o["options"]:
+            rec["offers"].remove(o)
+
+
+def _failed_before(rec: dict[str, Any], doc: Mapping[str, Any]) -> None:
+    """Say again what went wrong when this transcript was made, so a repeat of the command doesn't pass over it: a
+    step that failed, by the transcript's own tag, and Norwegian that stayed unread, by the record of the run that
+    transcribed it, while that is kept."""
+    tag = str((doc.get("engines") or {}).get("asr_tag") or "")
+    for mark, code in FAILED_TAGS.items():
+        if mark in tag:
+            record.add(rec, problem(code))
+    made = record.transcribed_by(doc.get("record_id")) or {}
+    for w in made.get("warnings") or []:
+        if w.get("code") == "norwegian_unread":
+            record.add(rec, problem(w["code"], **{k: w["params"][k] for k in ("minutes", "seconds")}))
 
 
 def _made_with(jp: Path, doc: Mapping[str, Any]) -> dict[str, Any]:
@@ -711,7 +769,8 @@ def _from_transcript(path: Path, stem: str, jp: Path, missing: Sequence[str], o:
     if n_words == 0:
         record.add(rec, problem("no_speech", file=path.name))
     _asked_speakers(rec, o, res.spk_count)
-    record.carry_offers(rec, record.open_offers(r), drop=("names",))
+    _failed_before(rec, doc)
+    carry_offers(rec, record.open_offers(r), drop=("names",))
     if revoiced:
         record.add_offer(rec, "names", [], voices=revoiced)
     old = [x for x in doc.get("outputs") or [] if x.get("name") and (jp.parent / x["name"]).is_file()]
@@ -918,38 +977,107 @@ def norwegian_heard(th: ThaiSummary) -> float | None:
     return found[1] if found else None
 
 
-def _pack_plan(code: str) -> dict[str, Any] | None:
+def _pack_plan(code: str) -> dict[str, Any]:
+    """What ``apply --lang CODE`` would fetch and need; {} when setup can't say (sizes are a courtesy: no plan, no
+    size in the message)."""
     try:
-        plan = setup_api().plan([code])
-    except Exception:                               # sizes are a courtesy: no plan, no size in the message
-        return None
-    return plan if isinstance(plan, Mapping) else None
+        api = setup_api()
+        plan = api.plan([code], **_with_kw(api.plan, speakers=False, canary=False))
+    except Exception:
+        return {}
+    plan = plan.get("plan", plan) if isinstance(plan, Mapping) else {}
+    return dict(plan) if isinstance(plan, Mapping) else {}
+
+
+def _download_gb(code: str, plan: Mapping[str, Any]) -> float | None:
+    """The pack's own download by that plan, not what it requires; None when the plan doesn't say."""
+    per = plan.get("packs")
+    size = per.get(code) if isinstance(per, Mapping) else None
+    if not isinstance(size, (int, float)):
+        size = plan.get("fetch_bytes")
+    return size / GB if isinstance(size, (int, float)) else None
+
+
+def _size_now(code: str, said: Any) -> Any:
+    """``said``, the download size an offer or a warning quotes for a pack, or today's when that reads differently:
+    packs come and go after a transcript is made. 0 once the pack is there."""
+    now = _download_gb(code, _pack_plan(code))
+    if now is None:
+        return said
+    if isinstance(said, (int, float)) and errors.format_number("size", said) == errors.format_number("size", now):
+        return said
+    return now
+
+
+def _language_sizes(offers: Iterable[dict[str, Any]]) -> None:
+    """Bring the ``language`` offers' sizes up to date, in place."""
+    for o in offers:
+        if o.get("kind") != "language":
+            continue
+        params = o["params"] = dict(o.get("params") or {})
+        kept = params.get("sizes") if isinstance(params.get("sizes"), Mapping) else {}
+        sizes = {str(c): _size_now(str(c), kept.get(c, params.get("size") if params.get("code") == c else None))
+                 for c in o.get("options") or []}
+        params["sizes"] = {**kept, **{c: v for c, v in sizes.items() if v is not None}}
+        if params["sizes"].get(params.get("code")) is not None:
+            params["size"] = params["sizes"][params["code"]]
+
+
+def carry_offers(rec: dict[str, Any], offers: Any, *, drop: tuple[str, ...] = ()) -> None:
+    """``record.carry_offers``, with the size of each pack still on offer as it is today."""
+    record.carry_offers(rec, offers, drop=drop)
+    _language_sizes(rec["offers"])
+
+
+def shown(rec: Mapping[str, Any]) -> dict[str, Any]:
+    """A kept record as ``record show`` gives it: as it was saved, but a pack's size, and the sentence that quotes it,
+    is today's."""
+    out = json.loads(json.dumps(rec))
+    try:
+        for w in out.get("warnings") or []:
+            p = w["params"]
+            if w["code"] == "pack_not_installed" and "size" in p:
+                size = _size_now(str(p.get("code")), p["size"])
+                if size != p["size"]:
+                    p["size"] = size
+                    w["message"] = errors.render(w["code"], p)
+        for i, o in enumerate(out.get("offers") or []):
+            if o.get("kind") == "language":
+                now = [json.loads(json.dumps(o))]
+                _language_sizes(now)
+                if now[0]["params"] != o.get("params"):
+                    out["offers"][i] = {**now[0], "summary": record.language_summary(now[0], out.get("id"))}
+    except (KeyError, TypeError, AttributeError):        # a record from another version: as it was saved
+        return dict(rec)
+    return out
 
 
 def detected_pack(rec: dict[str, Any], code: str, *, share: float | None = None,
                   said: str = "pack_not_installed") -> None:
     """``said`` for a detected language, with a ``language`` offer; the ``no_room`` wording and no offer when the
     pack doesn't fit on this Mac. ``norwegian_heard`` is said whether or not the pack is there: unlike the others it
-    reads nothing until it's asked for."""
-    plan = _pack_plan(code) or {}
-    plan = plan.get("plan", plan) if isinstance(plan.get("plan", plan), Mapping) else plan
+    reads nothing until it's asked for. A pack that's there but can't be used has its own warning already
+    (``pack_broken``, ``pack_outdated``), so it's never called missing as well."""
+    unfit = any(record.has_warning(rec, c, pack=code) for c in ("pack_broken", "pack_outdated"))
+    plan = _pack_plan(code)
     language = LANGUAGE_NAMES[code]
     need, free = plan.get("disk_needed_bytes"), plan.get("disk_free_bytes")
     if isinstance(need, (int, float)) and isinstance(free, (int, float)) and free < need:
-        record.add(rec, problem("pack_not_installed", reason="no_room", code=code, language=language,
-                                need=need / GB, free=free / GB))
+        if not unfit:
+            record.add(rec, problem("pack_not_installed", reason="no_room", code=code, language=language,
+                                    need=need / GB, free=free / GB))
         return
     params: dict[str, Any] = {"reason": "detected", "code": code, "language": language}
-    per = plan.get("packs")
-    size = per.get(code) if isinstance(per, Mapping) else None      # the pack's own download, not what it requires
-    if not isinstance(size, (int, float)):
-        size = plan.get("fetch_bytes")
-    if isinstance(size, (int, float)):
-        params["size"] = size / GB
+    size = _download_gb(code, plan)
+    if size is not None:
+        params["size"] = size
     if share is not None:
         params["share"] = share
         params.update(errors.pack_wer_params(code))
-    record.add(rec, problem(said, **(params if said == "pack_not_installed" else {"share": params["share"]})))
+    if said != "pack_not_installed":
+        record.add(rec, problem(said, share=params["share"]))
+    elif not unfit:
+        record.add(rec, problem(said, **params))
     record.add(rec, problem("language", **{k: v for k, v in params.items() if k in ("code", "language", "size")}))
 
 
@@ -1052,13 +1180,14 @@ def _norwegian(eng: SimpleNamespace, audio: Path, wav: Path | None, stem: str, b
         out = _norwegian_worker(eng, audio, wav, stem, before, state, rt, work, log, res)
         if out is None:
             raise ValueError("no output")
-        _keep_step(out, f"{fsutil.stem(res.name)}.norwegian.json", log)
+        _keep_step(out, fsutil.stem(res.name), "norwegian", rec["id"], log)
         got = json.loads(out.read_text(encoding="utf-8"))
         asr, gone = eng.merge_norwegian(res.asr, got)
         n = got["stats"]
         done = NorwegianSummary(True, state, turns=int(n["turns"]), seconds=float(n["seconds"]),
                                 checked=int(n["checked"]), looped=int(n["looped"]), repaired=int(n["repaired"]),
-                                given_up=int(n["given_up"]))
+                                given_up=int(n["given_up"]), empty=int(n.get("empty", 0)),
+                                made_up=int(n.get("made_up", 0)), unread=_unread(got))
         tag = f"{res.tag}+{got['model']}-norwegian"
     except Exception as exc:                       # whatever it is, the core models' transcript is there and stands
         log(f"norwegian: failed ({type(exc).__name__})")
@@ -1067,7 +1196,7 @@ def _norwegian(eng: SimpleNamespace, audio: Path, wav: Path | None, stem: str, b
         record.add(rec, problem("norwegian_failed"))
         return
     res.norwegian = done
-    if asr is res.asr and done.given_up:           # there was some, and none of it could be read
+    if asr is res.asr and (done.given_up or n.get("norwegian")):       # there was some, and none of it could be read
         res.norwegian = replace(done, failed=True)
         res.tag += "+nb-failed"
         record.add(rec, problem("norwegian_failed"))
@@ -1079,6 +1208,23 @@ def _norwegian(eng: SimpleNamespace, audio: Path, wav: Path | None, stem: str, b
     res.asr, res.tag = dict(asr), tag
     res.ens_text = outputs.plain_text(res.asr)
     res.ens_raw = res.ens_text.encode("utf-8")
+    if much_unread(done):
+        record.add(rec, problem("norwegian_unread", minutes=int(done.unread // 60), seconds=int(done.unread % 60)))
+
+
+def _unread(got: Mapping[str, Any]) -> float:
+    """The seconds of Norwegian the worker found and wrote nothing for: its own count of voice without a word
+    (``unread``), and the short clips without a text that it leaves out of that, since many of them add up."""
+    clips = (got.get("debug") or {}).get("clips") or []
+    lost = [float(c["end"]) - float(c["start"]) for c in clips if c.get("outcome", "written") != "written"]
+    return round(sum(s for s in lost if s < WORKER_REST_S) + float(got["stats"].get("unread", 0)), 1)
+
+
+def much_unread(nb: NorwegianSummary) -> bool:
+    """Whether so much Norwegian stayed unread beside the turns that were written that the transcript has to say so.
+    A stray second or two never counts."""
+    whole = nb.seconds + nb.unread
+    return nb.unread >= UNREAD_LONG_S or (nb.unread >= UNREAD_MIN_S and nb.unread / whole >= UNREAD_SHARE)
 
 
 def _norwegian_worker(eng: SimpleNamespace, audio: Path, wav: Path | None, stem: str, before: Mapping[str, Any],
@@ -1302,7 +1448,8 @@ def _fill_record(rec: dict[str, Any], res: Result, rt: Runtime | None) -> None:
         if nb is not None and nb.turns:            # only then, so every other record stays as it always was
             rec["signals"].update(norwegian_turns=nb.turns, norwegian_seconds=round(nb.seconds, 1),
                                   norwegian_looped=nb.looped, norwegian_repaired=nb.repaired,
-                                  norwegian_given_up=nb.given_up)
+                                  norwegian_given_up=nb.given_up, norwegian_empty=nb.empty,
+                                  norwegian_made_up=nb.made_up, norwegian_unread=nb.unread)
     rec["speakers"] = speakers_list(res)
     n_sent, n_words = outputs.word_count(res.asr)
     rec["counts"] = {"sentences": n_sent, "words": n_words, "turns": len(res.turns)}
@@ -1531,7 +1678,7 @@ def _child(command: str, r: record.Ref, *, settles: tuple[str, ...] = ()) -> dic
     rec["options"] = _parent_options(r)
     rec["options_digest"] = (r.doc or {}).get("options_digest")
     rec["voices_digest"] = (r.doc or {}).get("voices_digest")
-    record.carry_offers(rec, record.open_offers(r), drop=settles)
+    carry_offers(rec, record.open_offers(r), drop=settles)
     return rec
 
 
