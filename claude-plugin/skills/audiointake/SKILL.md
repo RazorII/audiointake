@@ -11,7 +11,7 @@ audiointake transcribes recordings on the user's own Mac. Speech models read the
 
 **Nothing is asked, before or during a batch.** People hand over a pile of recordings and want them done. So don't ask questions, don't offer a menu of choices, and don't stop to check "should I…". Turn the user's own words into flags, run the whole batch, and give **one summary at the end** (section 7). Anything the user might still want (a language pack, speaker labels, names, a voice remembered) goes into that summary as a one-line offer, never as a question that holds anything up.
 
-This skill needs **audiointake 0.1.7 or newer**. It runs only in Claude Code on a Mac with Apple silicon and macOS 14 or newer, used directly or from a phone through Remote Control into that Mac.
+This skill needs **audiointake 0.1.8 or newer**. It runs only in Claude Code on a Mac with Apple silicon and macOS 14 or newer, used directly or from a phone through Remote Control into that Mac.
 
 ## 1. Where it runs: check first
 
@@ -41,7 +41,7 @@ uv puts the command in `~/.local/bin`, which often isn't on the shell's PATH. So
 2. `~/.local/bin/audiointake --version`
 3. `"$(uv tool dir --bin)/audiointake" --version`, when uv is installed
 
-Use the first that works for every command below, written the same way (`audiointake …` or `~/.local/bin/audiointake …`): those are the two forms the permission rules in the plugin's README allow. This plugin doesn't install audiointake. If none of them works, or the version is older than 0.1.7, tell the user that this skill needs audiointake 0.1.7 or newer, point them to the install steps at https://github.com/RazorII/audiointake#install, and stop.
+Use the first that works for every command below, written the same way (`audiointake …` or `~/.local/bin/audiointake …`): those are the two forms the permission rules in the plugin's README allow. This plugin doesn't install audiointake. If none of them works, or the version is older than 0.1.8, tell the user that this skill needs audiointake 0.1.8 or newer, point them to the install steps at https://github.com/RazorII/audiointake#install, and stop.
 
 Then run `audiointake doctor --json` once per conversation.
 

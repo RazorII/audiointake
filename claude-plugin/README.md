@@ -9,7 +9,7 @@ The core models read English, Spanish, German and 22 more European languages, an
 ## Requirements
 
 - Claude Code on a Mac with Apple silicon (M1 or later) and macOS 14 Sonoma or newer, used on the Mac or from your phone through Remote Control. It doesn't run in claude.ai's cloud sandbox, on an Intel Mac, on Windows or on Linux, because the speech models run on the Mac's own GPU.
-- audiointake 0.1.7 or newer, installed as [its README says](https://github.com/RazorII/audiointake#install). The plugin doesn't install it.
+- audiointake 0.1.8 or newer, installed as [its README says](https://github.com/RazorII/audiointake#install). The plugin doesn't install it.
 - Nothing else to install for audio: audiointake brings its own ffmpeg, and uses one you already have (Homebrew's, say) first.
 - About 4.1 GB of downloads the first time, for the core models, which keep about 4.0 GB on disk; about 1.2 GB more for audiointake's Python libraries. The Hungarian and Norwegian packs use the same model: the first one adds about 3.1 GB, the second nothing. The Thai pack downloads about 6.2 GB with one of them installed (9.3 GB without) and keeps about 3.1 GB of it (6.2 GB without); after it, the other two add nothing.
 - Apple's Command Line Tools for speaker labels: a small program is built on your Mac the first time. Without them you still get transcripts, without speaker labels, until they're installed.

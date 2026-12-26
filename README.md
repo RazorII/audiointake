@@ -36,11 +36,11 @@ You need:
 - **Apple's Command Line Tools** for speaker labels (`xcode-select --install`): setup builds a small speaker program on your Mac from [FluidAudio](https://github.com/FluidInference/FluidAudio)'s source, pinned to one commit. It has been built with Swift 6.4.2, both with Xcode and with the Command Line Tools alone (version 27.2). Without the tools, recordings are transcribed without speaker labels until they're installed.
 
 ```
-uv tool install --python 3.14 https://github.com/RazorII/audiointake/releases/download/v0.1.7/audiointake-0.1.7-py3-none-any.whl
+uv tool install --python 3.14 https://github.com/RazorII/audiointake/releases/download/v0.1.8/audiointake-0.1.8-py3-none-any.whl
 audiointake setup
 ```
 
-The install needs no git: uv fetches the wheel attached to the release. The release can't be changed once it's published, and its page lists the wheel's SHA-256 if you want to check your download. With the GitHub CLI, `gh attestation verify audiointake-0.1.7-py3-none-any.whl --repo RazorII/audiointake` checks that the file matches what this repository builds: GitHub builds each release's wheel again from its tag, and vouches for the attached one only when the two are identical. `audiointake setup` checks the Mac, downloads the core models, builds the speaker program and transcribes 30 seconds of a public test recording to prove it all works. `audiointake setup --plan` says first what it would download and how long that takes, and writes nothing. To update later, run the install line for the new version with `--force` (`uv tool upgrade` keeps the old version's pin).
+The install needs no git: uv fetches the wheel attached to the release. The release can't be changed once it's published, and its page lists the wheel's SHA-256 if you want to check your download. With the GitHub CLI, `gh attestation verify audiointake-0.1.8-py3-none-any.whl --repo RazorII/audiointake` checks that the file matches what this repository builds: GitHub builds each release's wheel again from its tag, and vouches for the attached one only when the two are identical. `audiointake setup` checks the Mac, downloads the core models, builds the speaker program and transcribes 30 seconds of a public test recording to prove it all works. `audiointake setup --plan` says first what it would download and how long that takes, and writes nothing. To update later, run the install line for the new version with `--force` (`uv tool upgrade` keeps the old version's pin).
 
 If the shell says `audiointake` isn't found, uv put it in `~/.local/bin`, which isn't on your PATH yet: `uv tool update-shell` fixes that.
 
