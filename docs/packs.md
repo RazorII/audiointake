@@ -100,7 +100,10 @@ never stops it.
 
 A run compares each file's size, inode, modification time and blob name with the stamp. A file whose stat
 changed but whose content didn't (a restore, a migration) is re-hashed once and its entry refreshed, so it isn't
-re-hashed again. A file that changed is `pack_broken`: for core, the run stops (exit 3); for a language pack,
+re-hashed again. One whose content did change is remembered as damaged until it changes again, so it isn't read for
+every recording either. What only shows something (`record show`, `packs list`) or words an offer never reads a model
+file: such a pack is neither called damaged nor whole there (`packs list --json` gives `verified: null`), and the
+offer's size is "up to". A stamp that can't be read counts as none. A file that changed is `pack_broken`: for core, the run stops (exit 3); for a language pack,
 that pack's routes are off and the recording is read with the core models. A stamp that no longer matches the
 manifest this version ships (a release changed a pin, or the pack's version) counts the same way until `setup`
 runs again: a run uses only the models this version pins. `audiointake doctor` makes exactly the same checks, so

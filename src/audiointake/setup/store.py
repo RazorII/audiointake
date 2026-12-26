@@ -155,10 +155,24 @@ def _write_json(path: Path, obj: dict) -> None:
 
 
 def read_stamp(pack_id: str) -> dict | None:
+    """The pack's stamp; None when there is none, or when it can't be read as one: no stamp, so the next setup makes a
+    new one, and a damaged file never keeps the other packs from working."""
     s = _read_json(stamp_path(pack_id))
-    if not s or s.get("schema") != STAMP_SCHEMA or s.get("id") != pack_id:
+    if not s or s.get("schema") != STAMP_SCHEMA or s.get("id") != pack_id or not _well_formed(s):
         return None
     return s
+
+
+def _well_formed(stamp: dict) -> bool:
+    """Whether everything the checks below read is there and of its kind."""
+    try:
+        return all(isinstance(e["path"], str) and isinstance(e["digest"], str) and isinstance(e["size"], int)
+                   and isinstance(e["ino"], int) and isinstance(e["mtime_ns"], int)
+                   for m in stamp["models"].values() for e in m["files"]) and all(
+                   isinstance(ln["path"], str) and isinstance(ln["target"], str)
+                   for m in stamp["models"].values() for ln in m.get("links", ()))
+    except (KeyError, TypeError, AttributeError):
+        return False
 
 
 def read_downloads() -> dict:
@@ -194,9 +208,16 @@ def ledger_entry(path: Path, digest: str, *, git: bool, blob: str | None) -> dic
             "mtime_ns": st.st_mtime_ns}
 
 
-def check_entry(e: dict, *, full: bool = False) -> str:
+# What reading a whole file found, for as long as this process runs: (path, inode, mtime, size, digest) -> it matched.
+# Packs share models, and one command asks about a pack several times; that never reads gigabytes twice.
+_READ: dict[tuple[str, int, int, int, str], bool] = {}
+
+
+def check_entry(e: dict, *, full: bool = False, read: bool = True) -> str:
     """"ok", "refreshed" (the file's stat changed and a re-hash matched: ``e`` is updated in place) or "broken"
-    (missing, another blob, another size, or another hash)."""
+    (missing, another blob, another size, or another hash: ``e`` notes in ``bad`` the stat it was found with, so the
+    file isn't read again until it changes). With ``read=False`` no file is ever read, and one whose stat changed since
+    is "unsure" unless its content is known already: a restored copy looks like that, and so does a damaged one."""
     p = Path(e["path"])
     try:
         st = os.stat(p)
@@ -206,14 +227,23 @@ def check_entry(e: dict, *, full: bool = False) -> str:
         return "broken"
     if st.st_size != e["size"]:
         return "broken"
-    same = (st.st_ino, st.st_mtime_ns) == (e["ino"], e["mtime_ns"])
+    now = (st.st_ino, st.st_mtime_ns)
+    same = now == (e["ino"], e["mtime_ns"])
     if same and not full:
         return "ok"
-    if _hash(p, bool(e.get("git"))) != e["digest"]:
-        return "broken"
+    key = (str(p), *now, st.st_size, e["digest"])
+    good = None if full else False if e.get("bad") == list(now) else _READ.get(key)
+    if good is None:
+        if not read:
+            return "unsure"
+        good = _READ[key] = _hash(p, bool(e.get("git"))) == e["digest"]
     if same:
-        return "ok"
+        return "ok" if good else "broken"
+    if not good:
+        e["bad"] = list(now)
+        return "broken"
     e.update(ino=st.st_ino, mtime_ns=st.st_mtime_ns)
+    e.pop("bad", None)
     return "refreshed"
 
 
@@ -225,23 +255,24 @@ def check_links(model: dict) -> bool:
     return True
 
 
-def verify_stamp(stamp: dict, *, full: bool = False) -> tuple[list[str], bool]:
-    """(names of broken files, whether any entry was refreshed). Entries are updated in place on refresh."""
+def verify_stamp(stamp: dict, *, full: bool = False, read: bool = True) -> tuple[list[str], bool]:
+    """(names of broken files, whether any entry was updated in place: refreshed, or noted as bad)."""
     broken: list[str] = []
-    refreshed = False
+    changed = False
     for key, m in sorted(stamp.get("models", {}).items()):
         for e in m.get("files", []):
-            r = check_entry(e, full=full)
+            bad = e.get("bad")
+            r = check_entry(e, full=full, read=read)
             if r == "broken":
                 broken.append(Path(e["path"]).name)
-            refreshed = refreshed or r == "refreshed"
+            changed = changed or r == "refreshed" or e.get("bad") != bad
         if not check_links(m):
             broken.append(key)
-    return broken, refreshed
+    return broken, changed
 
 
 def save_refreshed(pack_id: str, stamp: dict) -> bool:
-    """Write a refreshed ledger, only while the run lock is held (else the next locked command does it)."""
+    """Write an updated ledger, only while the run lock is held (else the next locked command does it)."""
     if not lock.held():
         return False
     _write_json(stamp_path(pack_id), stamp)
@@ -277,18 +308,20 @@ def outdated(stamp: dict, pk: Pack) -> str | None:
     return None
 
 
-def pack_check(pack_id: str, *, full: bool = False) -> tuple[dict | None, list[str], str | None]:
+def pack_check(pack_id: str, *, full: bool = False,
+               read: bool = True) -> tuple[dict | None, list[str], str | None]:
     """(stamp, broken file names, why it is outdated) for one pack: the one check ``runtime.resolve``,
-    ``verify`` (so ``doctor``) and ``status`` share. An outdated stamp isn't hashed; a refreshed ledger is saved
-    while the run lock is held."""
+    ``verify`` (so ``doctor``) and ``status`` share. An outdated stamp isn't hashed; an updated ledger is saved
+    while the run lock is held. ``read`` as in ``check_entry``: without it, a file nobody can be sure of isn't
+    called broken."""
     st = read_stamp(pack_id)
     if st is None:
         return None, [], None
     why = outdated(st, manifest.load(pack_id))
     if why is not None:
         return st, [], why
-    broken, refreshed = verify_stamp(st, full=full)
-    if refreshed and not broken:
+    broken, changed = verify_stamp(st, full=full, read=read)
+    if changed:
         save_refreshed(pack_id, st)
     return st, broken, None
 
@@ -312,17 +345,21 @@ def _ledger() -> dict[str, list[dict]]:
     """Every file the packs' ledgers list, by path."""
     out: dict[str, list[dict]] = {}
     for pid in PACKS:
-        for m in (read_stamp(pid) or {}).get("models", {}).values():
-            for e in m.get("files", []):
-                out.setdefault(str(e.get("path")), []).append(e)
+        for m in (read_stamp(pid) or {"models": {}})["models"].values():
+            for e in m["files"]:
+                out.setdefault(e["path"], []).append(e)
     return out
 
 
-def _vouched(ledger: dict[str, list[dict]], path: Path, digest: str) -> bool:
-    """Whether a ledger that lists ``path`` still finds ``digest`` there; True for a file none lists. A damaged file
-    usually keeps its size, so by names and sizes alone it would pass for here, and its repair for no download."""
+def _vouched(ledger: dict[str, list[dict]], path: Path, digest: str, read: bool) -> str:
+    """"here" when a ledger that lists ``path`` still finds ``digest`` there, or none lists it; "missing" when it's
+    damaged; "unsure" when only reading it would tell and ``read`` is False. A damaged file usually keeps its size, so
+    by names and sizes alone it would pass for here, and its repair for no download."""
     listed = ledger.get(str(path))
-    return not listed or any(e.get("digest") == digest and check_entry(dict(e)) != "broken" for e in listed)
+    if not listed:
+        return "here"
+    found = {check_entry(dict(e), read=read) for e in listed if e["digest"] == digest}
+    return "here" if found & {"ok", "refreshed"} else "unsure" if "unsure" in found else "missing"
 
 
 def _file_present(m: ModelSpec, f: manifest.FileSpec, *, transient: bool = False) -> bool:
@@ -351,26 +388,33 @@ def installed() -> list[str]:
     return [p for p in PACKS if read_stamp(p) is not None]
 
 
-def status() -> list[dict]:
+def status(*, read: bool = True) -> list[dict]:
     """One row per pack: id, title, installed (a stamp exists), verified (its cheap check passes), version,
-    routes, disk_bytes (the sizes its stamp records)."""
+    routes, disk_bytes (the sizes its stamp records). With ``read=False`` no file is read, and ``verified`` is None for
+    a pack with a file that would have to be (its stat changed since it was checked)."""
     rows = []
     for pid in PACKS:
         pk = manifest.load(pid)
-        st, broken, why = pack_check(pid)
-        rows.append({"id": pid, "title": pk.title, "installed": st is not None,
-                     "verified": st is not None and not broken and why is None, "outdated": why is not None,
+        st, broken, why = pack_check(pid, read=read)
+        good: bool | None = st is not None and not broken and why is None
+        if good and not read and any(check_entry(dict(e), read=False) == "unsure"
+                                     for m in st["models"].values() for e in m["files"]):
+            good = None
+        rows.append({"id": pid, "title": pk.title, "installed": st is not None, "verified": good,
+                     "outdated": why is not None,
                      "version": st.get("version") if st else None, "routes": list(pk.routes),
                      "disk_bytes": _stamp_bytes(st)})
     return rows
 
 
-def plan(pack_ids: Iterable[str], *, speakers: bool = True, canary: bool = True) -> dict:
+def plan(pack_ids: Iterable[str], *, speakers: bool = True, canary: bool = True, read: bool = True) -> dict:
     """What installing these packs (plus what they require) would fetch and need, net of what is already here:
     ``{fetch_bytes, disk_needed_bytes, disk_free_bytes, minutes_low, minutes_high, hosts, packs: {id: bytes},
     terms}``, where ``terms`` lists the terms these packs' models come with beyond their licence (``PACK_TERMS``).
     ``speakers`` and ``canary`` as ``install`` takes them: what it is told to leave alone isn't counted. A file whose
-    check fails counts as missing. Writes nothing and opens no connection."""
+    check fails counts as missing. With ``read=False`` no file is read, for a command that only shows or passes on a
+    size: ``unsure`` gives, per pack, the bytes that would have to be fetched should the files whose stat changed turn
+    out damaged, and no other figure has them. Writes nothing and opens no connection."""
     from . import fluidaudio, swiftpm
 
     ids = manifest.expand(list(pack_ids))
@@ -379,6 +423,7 @@ def plan(pack_ids: Iterable[str], *, speakers: bool = True, canary: bool = True)
     per_pack: dict[str, int] = {}
     counted: set[str] = set()
     ledger = _ledger()
+    unsure: dict[str, int] = {}
     convert_s = (0.0, 0.0)
     for pid in ids:
         pk = manifest.load(pid)
@@ -388,12 +433,15 @@ def plan(pack_ids: Iterable[str], *, speakers: bool = True, canary: bool = True)
                 continue
             counted.add(m.key)
             if m.convert is not None:
-                if _converted_present(m) and all(_vouched(ledger, model_path(m) / o.path, o.sha256)
-                                                 for o in m.convert.output):
-                    continue
+                src = pk.model(m.convert.from_key)
+                if _converted_present(m):
+                    found = {_vouched(ledger, model_path(m) / o.path, o.sha256, read) for o in m.convert.output}
+                    if "missing" not in found:
+                        if "unsure" in found and not _source_cached(src):
+                            unsure[pid] = unsure.get(pid, 0) + sum(f.size for f in src.files)
+                        continue
                 out = sum(o.size for o in m.convert.output)
                 keep += out
-                src = pk.model(m.convert.from_key)
                 if not _source_cached(src):
                     s = sum(f.size for f in src.files if not _file_present(src, f, transient=True))
                     fetch, n, peak = fetch + s, n + s, max(peak, s)      # the output is already in keep
@@ -402,7 +450,11 @@ def plan(pack_ids: Iterable[str], *, speakers: bool = True, canary: bool = True)
                 continue
             for f in m.files:
                 dest, link = file_dest(m, f)
-                if not _file_present(m, f) or not _vouched(ledger, link or dest, f.sha256 if f.lfs else f.blob):
+                here = (_vouched(ledger, link or dest, f.sha256 if f.lfs else f.blob, read) if _file_present(m, f)
+                        else "missing")
+                if here == "unsure":
+                    unsure[pid] = unsure.get(pid, 0) + f.size
+                elif here == "missing":
                     fetch, n, keep = fetch + f.size, n + f.size, keep + f.size
                     hosts.update(_hosts_for(m))
         if canary and pk.canary is not None and not canary_path(pk.canary).is_file():
@@ -425,7 +477,8 @@ def plan(pack_ids: Iterable[str], *, speakers: bool = True, canary: bool = True)
     return {"fetch_bytes": fetch, "disk_needed_bytes": need, "disk_free_bytes": free,
             "minutes_low": max(1, round(lo / 60)) if lo else 0, "minutes_high": max(1, round(hi / 60)) if hi else 0,
             "hosts": sorted(("hosts under " + h[1:]) if h.startswith(".") else h for h in hosts),
-            "packs": per_pack, "terms": [PACK_TERMS[p] for p in ids if p in PACK_TERMS]}
+            "packs": per_pack, "terms": [PACK_TERMS[p] for p in ids if p in PACK_TERMS],
+            **({} if read else {"unsure": unsure})}
 
 
 def _hosts_for(m: ModelSpec) -> tuple[str, ...]:

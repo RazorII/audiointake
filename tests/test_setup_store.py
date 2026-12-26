@@ -360,6 +360,95 @@ def test_a_stat_change_rehashes_once_and_refreshes_the_ledger(installed, monkeyp
     assert len(hashes) == 1                                # refreshed: not hashed again
 
 
+def _reads(monkeypatch) -> list[Path]:
+    """The files read whole from here on."""
+    n: list[Path] = []
+    real = store._hash
+    monkeypatch.setattr(store, "_hash", lambda p, g: n.append(Path(p)) or real(p, g))
+    return n
+
+
+def _new_process() -> None:
+    store._READ.clear()
+
+
+def _whisper(w) -> Path:
+    return store.blob_path("test/whisper", w.specs["whisper"]["files"][1]["blob"])
+
+
+def test_a_damaged_file_is_read_once_until_it_changes(installed, monkeypatch):
+    """However many packs share it, and however often it's asked about; the next process knows from the ledger."""
+    w = installed
+    assert install(("hu", "th", "nb"))["exit"] == 0
+    data, n = _whisper(w).read_bytes(), _reads(monkeypatch)
+    _whisper(w).write_bytes(b"#" * len(data))
+    with lock.run_lock():
+        for _ in range(3):
+            assert [p.params["pack"] for p in store.verify(full=False)] == ["hu", "th", "nb"]
+            assert store.plan(["nb"], canary=False)["packs"]["nb"] == len(data)
+    assert len(n) == 1
+    _new_process()
+    assert len(store.verify(full=False)) == 3 and len(n) == 1
+    assert store.plan(["nb"], canary=False, read=False)["packs"]["nb"] == len(data) and len(n) == 1
+    _whisper(w).write_bytes(data)                                                          # changed again: read again
+    with lock.run_lock():
+        assert store.verify(full=False) == [] and len(n) == 2
+    _new_process()
+    assert store.verify(full=False) == [] and len(n) == 2
+    assert "bad" not in json.dumps(store.read_stamp("nb"))
+
+
+def test_what_only_shows_reads_no_model_file(installed, monkeypatch):
+    """A restored copy has new times and good content; a damaged one looks the same until it's read."""
+    w = installed
+    assert install(("hu", "th"))["exit"] == 0
+    for p in store.PACKS:
+        for m in (store.read_stamp(p) or {"models": {}})["models"].values():
+            for e in m["files"]:
+                os.utime(e["path"], (5, 5))
+    monkeypatch.setattr(store, "_hash", lambda p, g: pytest.fail("read a model file"))
+    size = _whisper(w).stat().st_size
+    p = store.plan(["nb"], speakers=False, canary=False, read=False)
+    assert p["fetch_bytes"] == p["disk_needed_bytes"] == p["packs"]["nb"] == 0 and p["unsure"]["nb"] >= size
+    assert p["unsure"]["core"] > 0
+    assert store.plan(["th"], canary=False, read=False)["unsure"]["th"] == p["unsure"]["nb"]     # its source is here
+    rows = {r["id"]: r["verified"] for r in store.status(read=False)}
+    assert rows == {"core": None, "hu": None, "th": None, "nb": False}
+    _whisper(w).unlink()                                                                   # gone is gone
+    p = store.plan(["hu"], canary=False, read=False)
+    assert p["packs"]["hu"] == size and {r["id"]: r["verified"] for r in store.status(read=False)}["hu"] is False
+    monkeypatch.undo()
+
+
+def test_a_conversion_nobody_can_be_sure_of(installed):
+    import shutil
+    w = installed
+    assert install(("th",))["exit"] == 0
+    os.utime(store.models_dir() / "ty-5555555" / "weights.safetensors", (5, 5))
+    shutil.rmtree(store.repo_dir("test/ty"))
+    p = store.plan(["th"], canary=False, read=False)
+    assert p["packs"]["th"] == 0 and p["unsure"] == {"th": sum(f["size"] for f, _ in w.files["typhoon_source"])}
+    assert "unsure" not in store.plan(["th"]) and store.plan(["th"], canary=False)["fetch_bytes"] == 0
+
+
+@pytest.mark.parametrize("damage", [
+    lambda d: d.update(models=None), lambda d: d.update(models=[]), lambda d: d.pop("models"),
+    lambda d: d["models"].update(whisper=None), lambda d: d["models"]["whisper"].update(files=None),
+    lambda d: d["models"]["whisper"]["files"].append("x"), lambda d: d["models"]["whisper"].update(links=[1]),
+    *(lambda d, k=k: d["models"]["whisper"]["files"][0].pop(k) for k in ("path", "digest", "size", "ino", "mtime_ns")),
+])
+def test_a_damaged_stamp_is_no_stamp_and_leaves_the_other_packs_alone(installed, damage):
+    assert install(("hu", "nb"))["exit"] == 0
+    p = store.stamp_path("nb")
+    d = json.loads(p.read_text())
+    damage(d)
+    p.write_text(json.dumps(d))
+    assert store.plan(["hu"], canary=False)["fetch_bytes"] == 0 and store.verify(full=True) == []
+    assert {r["id"]: (r["installed"], r["verified"]) for r in store.status()} == {
+        "core": (True, True), "hu": (True, True), "th": (False, False), "nb": (False, False)}
+    assert install(("nb",))["exit"] == 0 and store.read_stamp("nb") is not None
+
+
 def test_a_changed_file_is_pack_broken(installed):
     install()
     st = store.read_stamp("core")
