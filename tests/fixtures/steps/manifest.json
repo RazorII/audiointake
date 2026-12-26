@@ -624,6 +624,18 @@
    "stderr_prefix": true
   },
   {
+   "kind": "merge",
+   "cli": [
+    "merge-moments.json",
+    "{rttm:diar-5.rttm.txt}",
+    "{out}"
+   ],
+   "expect": "out-merge-moments.txt",
+   "stdout": "",
+   "stderr": "",
+   "rc": 0
+  },
+  {
    "kind": "slim",
    "cli": [
     "asr-g1a.json",

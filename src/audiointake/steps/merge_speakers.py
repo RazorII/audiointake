@@ -13,6 +13,8 @@ Usage::
   human reference labels) the word rule labels 97.7 % of words right, against 91.0 % for one speaker per sentence.
   Word timings come from parakeet-mlx's tokens or the slim sidecar's "w" lists; a sentence with neither (Whisper's
   sentences, the Thai turns) or whose words don't rejoin to its text exactly keeps the sentence rule.
+- A word or sentence without a length (the recogniser starts and ends it at the same moment) overlaps no turn. When
+  nothing else gives it a speaker, it goes to the turn its moment lies in.
 - ``--sentences``: the whole-sentence rule, for comparisons.
 
 - If diarization is present and parseable, writes a speaker-labelled transcript ("Speaker 1: ...") to out.txt,
@@ -148,6 +150,18 @@ def diar_segments(d):
     return out or None
 
 
+def turn_at(st, en, diars):
+    """The label for a piece without a length: its start and end are the same to the millisecond, or it has no end. It
+    overlaps no turn, not even the one it lies in, so it gets the turn with start <= its moment < end. Where turns
+    overlap, the one that began last counts, and of two that began together the first in the diarizer's own order.
+    None in a gap, and for a piece with a length."""
+    if st is None or (en is not None and round(en, 3) != round(st, 3)):
+        return None
+    at = round(st, 3)
+    around = [d for d in diars if round(d["start"], 3) <= at < round(d["end"], 3)]
+    return max(around, key=lambda d: d["start"])["spk"] if around else None
+
+
 def speaker_for(seg, diars):
     if not diars or seg["start"] is None:
         return None
@@ -184,14 +198,14 @@ class Turns:
 def timed_units(asr, diars, split):
     """(diarizer label or None, text, start, end) per word, or per sentence when split is off or it has no word
     timings. A word in a gap between turns takes the label of the word before it in its sentence, else the word
-    after it, else the sentence's own label. Start and end are the word's (or the sentence's) times, None where the
-    recogniser gave none."""
+    after it, else the sentence's own label, else, without a length, that of the turn it lies in (``turn_at``).
+    Start and end are the word's (or the sentence's) times, None where the recogniser gave none."""
     turns = Turns(diars) if split else None
     out = []
     for s in asr:
         ws = s.get("words") if split else None
         if not ws:
-            out.append((speaker_for(s, diars), s["text"], s["start"], s["end"]))
+            out.append((speaker_for(s, diars) or turn_at(s["start"], s["end"], diars), s["text"], s["start"], s["end"]))
             continue
         labs = [turns.speaker(a, b) for a, b, _ in ws]
         for i in range(1, len(labs)):
@@ -202,6 +216,8 @@ def timed_units(asr, diars, split):
                 labs[i] = labs[i + 1]
         if labs[0] is None:
             labs = [speaker_for(s, diars)] * len(ws)
+        if labs[0] is None:
+            labs = [turn_at(a, b, diars) for a, b, _ in ws]
         out.extend((lab, w[2], w[0], w[1]) for lab, w in zip(labs, ws))
     return out
 

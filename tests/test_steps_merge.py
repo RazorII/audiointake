@@ -85,6 +85,56 @@ def test_a_display_for_every_label_keeps_numbers():
             assert t.display == shown[t.label]
 
 
+def _rttm(*turns):
+    return "".join(build.rttm_line("clip.16k", a, b - a, f"speaker_{k}") for a, b, k in turns)
+
+
+def _said(*words, start=None, end=None):
+    """A sentence of (text, start, end) words, with their tokens."""
+    return {"text": " ".join(w for w, _, _ in words), "start": words[0][1] if start is None else start,
+            "end": words[-1][2] if end is None else end,
+            "tokens": [{"text": " " + w, "start": a, "end": b} for w, a, b in words]}
+
+
+def _who(rttm_text, *sentences, split=True):
+    """The label of each word, or sentence, in order."""
+    asr = M.asr_segments({"sentences": list(sentences)})
+    return [u[0] for u in M.timed_units(asr, M.diar_segments(M._rttm_doc(rttm_text)), split)]
+
+
+@pytest.mark.parametrize("at, label", [
+    (0.99, None), (1.0, "speaker_0"), (1.5, "speaker_0"), (2.0, None), (2.5, None),      # start <= its moment < end
+    (3.3, None),                                                                         # 3.1 + 0.2 is a hair past 3.3
+    (5.0, "speaker_1"), (6.0, "speaker_2"), (6.5, "speaker_2"), (7.0, "speaker_1"),      # overlapping: began last
+    (11.0, "speaker_4"),                                                                 # began together: the first
+])
+def test_a_word_without_a_length_goes_to_the_turn_it_lies_in(at, label):
+    turns = _rttm((1.0, 2.0, 0), (3.1, 3.3, 5), (5.0, 9.0, 1), (6.0, 7.0, 2), (10.0, 12.0, 4), (10.0, 13.0, 3))
+    word = _said(("Zintar.", at, at))
+    slim = {"text": "Zintar.", "start": at, "end": at, "w": [[at, at, "Zintar."]]}
+    bare = {"text": "Zintar.", "start": at, "end": at}
+    for s in (word, slim, bare, {"text": "Zintar.", "start": at}):                       # no end is no length either
+        assert _who(turns, s) == [label] and _who(turns, s, split=False) == [label]
+
+
+def test_what_has_a_length_or_another_speaker_stays_as_it_was():
+    turns = _rttm((1.0, 2.0, 0), (3.0, 5.0, 1), (4.0, 4.5, 2))
+    assert _who(turns, _said(("Zintar", 2.2, 2.9))) == [None]                            # it has a length, in a gap
+    assert _who(turns, _said(("Zintar", 2.0, 2.001))) == [None]
+    assert _who(turns, _said(("Zintar", 4.8, 4.2))) == [None]                            # it ends before it starts
+    assert _who(turns, _said(("Zintar", None, None))) == [None]
+    # times count to the millisecond, as the RTTM gives them: this one is at 3.0
+    assert _who(turns, _said(("Zintar", 2.9996, 2.9999))) == ["speaker_1"]
+    # a word without a length keeps the label of the words around it, though it lies in a later turn
+    assert _who(turns, _said(("Yarsk", 3.0, 3.9), ("wexo", 4.2, 4.2), ("glimor", 4.6, 4.9))) == ["speaker_1"] * 3
+    # only its own moment counts, and its neighbour with a length stays without a speaker
+    assert _who(turns, _said(("Yarsk", 2.2, 3.0), ("wexo", 3.0, 3.0))) == [None, "speaker_1"]
+    # nor does a word with a length follow a sentence whose own times say it has none
+    assert _who(turns, _said(("Yarsk", 2.2, 2.9), start=3.5, end=3.5)) == [None]
+    # each word of a sentence without a length
+    assert _who(turns, _said(("to", 4.2, 4.2), ("do", 4.2, 4.2), ("that?", 4.2, 4.2))) == ["speaker_2"] * 3
+
+
 def test_merge_without_diarization_has_sentence_turns():
     a = _asr()
     for r in (None, "", "\n"):

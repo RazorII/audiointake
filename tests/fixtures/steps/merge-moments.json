@@ -1,0 +1,155 @@
+{
+ "text": " Yarsk. Pelvan vandrel wexo. Lumvar zintar. Glimor torvan. Zintar. Wexo. Vandrel. Yarsk lumvar. Torvan pelvan. Glimor.",
+ "sentences": [
+  {
+   "text": " Yarsk.",
+   "start": 2.4,
+   "end": 2.4,
+   "tokens": [
+    {
+     "text": " Yarsk.",
+     "start": 2.4,
+     "end": 2.4
+    }
+   ]
+  },
+  {
+   "text": " Pelvan vandrel wexo.",
+   "start": 3.0,
+   "end": 4.8,
+   "tokens": [
+    {
+     "text": " Pelvan",
+     "start": 3.0,
+     "end": 3.6
+    },
+    {
+     "text": " vandrel",
+     "start": 3.6,
+     "end": 4.2
+    },
+    {
+     "text": " wexo.",
+     "start": 4.2,
+     "end": 4.8
+    }
+   ]
+  },
+  {
+   "text": " Lumvar zintar.",
+   "start": 5.52,
+   "end": 5.52,
+   "tokens": [
+    {
+     "text": " Lumvar",
+     "start": 5.52,
+     "end": 5.52
+    },
+    {
+     "text": " zintar.",
+     "start": 5.52,
+     "end": 5.52
+    }
+   ]
+  },
+  {
+   "text": " Glimor torvan.",
+   "start": 8.0,
+   "end": 9.6,
+   "tokens": [
+    {
+     "text": " Glimor",
+     "start": 8.0,
+     "end": 8.8
+    },
+    {
+     "text": " torvan.",
+     "start": 8.8,
+     "end": 9.6
+    }
+   ]
+  },
+  {
+   "text": " Zintar.",
+   "start": 10.0,
+   "end": 10.0,
+   "tokens": [
+    {
+     "text": " Zintar.",
+     "start": 10.0,
+     "end": 10.0
+    }
+   ]
+  },
+  {
+   "text": " Wexo.",
+   "start": 15.0,
+   "end": 15.0,
+   "tokens": [
+    {
+     "text": " Wexo.",
+     "start": 15.0,
+     "end": 15.0
+    }
+   ]
+  },
+  {
+   "text": " Vandrel.",
+   "start": 15.2,
+   "end": 15.28,
+   "tokens": [
+    {
+     "text": " Vandrel.",
+     "start": 15.2,
+     "end": 15.28
+    }
+   ]
+  },
+  {
+   "text": " Yarsk lumvar.",
+   "start": 17.04,
+   "end": 17.04,
+   "tokens": [
+    {
+     "text": " Yarsk",
+     "start": 17.04,
+     "end": 17.04
+    },
+    {
+     "text": " lumvar.",
+     "start": 17.04,
+     "end": 17.04
+    }
+   ]
+  },
+  {
+   "text": " Torvan pelvan.",
+   "start": 20.0,
+   "end": 21.2,
+   "tokens": [
+    {
+     "text": " Torvan",
+     "start": 20.0,
+     "end": 20.6
+    },
+    {
+     "text": " pelvan.",
+     "start": 20.6,
+     "end": 21.2
+    }
+   ]
+  },
+  {
+   "text": " Glimor.",
+   "start": 23.0,
+   "end": 23.0,
+   "tokens": [
+    {
+     "text": " Glimor.",
+     "start": 23.0,
+     "end": 23.0
+    }
+   ]
+  }
+ ]
+}

@@ -120,8 +120,8 @@ to add there. So once the speakers are known, the pipeline looks for speech with
   than 60 seconds is cut at a quiet moment. Only the holes are loaded, never the whole recording.
 - **Putting in.** A reading goes in when its words have a mean confidence of at least 0.87, as sentences marked
   `"fill": true`. Nothing already in the transcript changes: a sentence that spans a hole is split there, with the
-  same words at the same times. A word left on its own there can lose its speaker label, as 1 of about 75,000 words did
-  in our test recordings. A word the transcript already has right beside the hole isn't written again.
+  same words at the same times. A word left on its own there can lose its speaker label when it lies outside every
+  turn. A word the transcript already has right beside the hole isn't written again.
 - **Before Norwegian.** What was read here is still Parakeet's. The Norwegian worker gets the added words as a list of
   their own, and those inside a Norwegian turn go like Parakeet's other words there.
 - **What stays missing.** Shorter gaps, and readings the model isn't sure of: unclear speech, people talking over each
@@ -325,6 +325,12 @@ display counts as none) is `Speaker N`,
 numbered in order of first appearance among the labels without a name, so passing a display for every label keeps
 everyone's number. Without diarization there is one plain line and one `Turn` per sentence (label `None`, display
 `""`). An ASR JSON with no sentence raises `NoSentences`: the plain text stands, and that isn't a failed merge.
+
+Each word goes to the speaker turn it overlaps most. One that overlaps none takes the label of the word before it in
+its sentence, else of the word after it, else the sentence's own. Parakeet sometimes starts and ends a word at the
+same moment, so it overlaps nothing, even inside a turn. When such a word or sentence finds no speaker any other way,
+it goes to the turn that starts at that moment or before and ends after it. Where turns overlap, that's the one that
+began last, and of two that began together the first in the RTTM. Any other word outside every turn is `Speaker ?`.
 
 `slim` returns the sidecar's exact text: compact JSON, start and end to 3 decimals, words to 2, `"w"` only where the
 words rejoin to the sentence text. The RTTM reader counts fields from the right, because a file id can contain
