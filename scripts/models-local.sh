@@ -32,6 +32,18 @@ if [ -z "${AUDIOINTAKE_TEST_HOME:-}" ]; then
   echo "set AUDIOINTAKE_TEST_HOME to a data folder where 'audiointake setup' has installed every pack" >&2
   exit 1
 fi
+# A pack's stamp is written last, so its file means the pack is there. Without this check the tests of a missing
+# pack would fail one by one, after minutes of model runs.
+want=()
+for manifest in src/audiointake/setup/packs/*.json; do
+  pack="$(basename "$manifest" .json)"
+  [ -f "$AUDIOINTAKE_TEST_HOME/packs/$pack.json" ] || want+=("$pack")
+done
+if [ "${#want[@]}" -gt 0 ]; then
+  echo "AUDIOINTAKE_TEST_HOME lacks the packs: ${want[*]}. Set it up with every one:" >&2
+  echo "  AUDIOINTAKE_HOME='$AUDIOINTAKE_TEST_HOME' audiointake setup --pack hu --pack th --pack nb" >&2
+  exit 1
+fi
 
 py="${PYTHON:-python3}"
 # The bench extra's modules are needed by the FLEURS tests: without them one test fails after minutes of model runs.

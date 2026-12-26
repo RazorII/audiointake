@@ -37,6 +37,9 @@ TIMEOUT = 1800
 
 VOTE_TAG = "whisper-large-v3+ultra/v3-vote"
 THAI_TAG_SUFFIX = "+typhoon-whisper-large-v3-thai"
+NORWEGIAN_TAG_SUFFIX = "+whisper-large-v3-norwegian"
+NORWEGIAN_CHILD = "audiointake.steps.norwegian"
+NORWEGIAN_CLIP = "fleurs-nb_no-1825-0128"
 
 # FLEURS clips of tools/fetch_test_audio.py and the ceilings of their corpus error rate (%) through audiointake:
 # the rate the reference engine measured on exactly these clips (bench/fleurs_routes.py, 2026-11-17, same code path:
@@ -62,9 +65,58 @@ def check_route(rec: dict, route: str | None, what: str) -> None:
         assert rec["signals"]["thai_screened"] is True, f"{what}: no language screen"
         assert rec["signals"]["thai_turns"] > 0, f"{what}: no turn went through the turn route"
         assert rec["engines"]["asr_tag"].endswith(THAI_TAG_SUFFIX), f"{what}: tag {rec['engines']['asr_tag']}"
+    elif route == "norwegian_turns":
+        assert rec["signals"].get("norwegian_turns", 0) > 0, f"{what}: no turn was read as Norwegian"
+        assert rec["engines"]["asr_tag"].endswith(NORWEGIAN_TAG_SUFFIX), f"{what}: tag {rec['engines']['asr_tag']}"
     codes = {w["code"] for w in rec.get("warnings", [])}
-    fell_back = codes & {"pack_not_installed", "pack_broken", "hungarian_vote_failed", "thai_failed", "fill_failed"}
+    fell_back = codes & {"pack_not_installed", "pack_broken", "hungarian_vote_failed", "thai_failed", "norwegian_failed",
+                         "fill_failed"}
     assert not fell_back, f"{what}: {sorted(fell_back)}"
+
+
+# What the two Norwegian tests assert, apart from the runs, so tests/models/test_norwegian_checks.py can show on made-up
+# outputs that each part of it catches what it is there for.
+def check_norwegian_transcript(rec: dict, doc: dict, children: list[dict], ref: str) -> int:
+    """Assert that a Norwegian clip came out as Norwegian: the step ran in its child, every sentence is tagged and
+    timed word by word inside its turn, and the words are the reference's, two wrong ones allowed for other
+    Macs' chips. Returns how many were wrong."""
+    check_route(rec, "norwegian_turns", "the Norwegian clip")
+    kinds = {c["kind"] for c in children}
+    assert NORWEGIAN_CHILD in kinds, f"the Norwegian step's child wasn't seen, only {sorted(kinds)}"
+    sentences = doc["asr"]["sentences"]
+    assert sentences, "the transcript is empty"
+    assert {s.get("lang") for s in sentences} == {"nb"}, f"languages {[s.get('lang') for s in sentences]}"
+    for s in sentences:
+        words = s.get("tokens") or []
+        assert "".join(w["text"] for w in words).split() == s["text"].split(), "a sentence without its words' times"
+        at = [t for w in words for t in (w["start"], w["end"])]
+        assert at == sorted(at) and at[-1] > at[0], f"word times out of order: {at}"
+        assert s["start"] - 0.005 <= at[0] and at[-1] <= s["end"] + 0.005, \
+            f"words at {at[0]}-{at[-1]} s in a turn at {s['start']}-{s['end']} s"
+    bench = bench_module("fleurs")
+    wrong = bench.edit_distance(bench.norm(ref), bench.norm(" ".join(s["text"] for s in sentences)))
+    assert wrong <= 2, f"{wrong} of {len(bench.norm(ref))} words wrong"
+    return wrong
+
+
+def same_but_for_norwegian(plain: tuple[dict, Path], asked: tuple[dict, Path], children: list[dict], stem: str) -> None:
+    """Assert that asking for Norwegian too left an English recording alone: ``plain`` and ``asked`` are (record,
+    output folder) of the runs without and with ``nb``. The step ran and said there was none, and the transcript is
+    the same, byte for byte in the sidecars."""
+    check_route(asked[0], None, "the English clip")
+    kinds = {c["kind"] for c in children}
+    assert NORWEGIAN_CHILD in kinds, f"the Norwegian step's child wasn't seen, only {sorted(kinds)}"
+    codes = [{n["code"] for n in rec.get("notes", [])} for rec, _ in (plain, asked)]
+    assert "norwegian_none" in codes[1] and "norwegian_none" not in codes[0], f"notes {[sorted(c) for c in codes]}"
+    tags = [rec["engines"]["asr_tag"] for rec, _ in (plain, asked)]
+    assert tags[0] == tags[1], f"tags {tags}"
+    names = [sorted(p.name for p in d.iterdir() if p.name.startswith(f"{stem}.")) for _, d in (plain, asked)]
+    assert names[0] == names[1] and f"{stem}.txt" in names[0], f"sidecars {names}"
+    changed = [n for n in names[0] if (plain[1] / n).read_bytes() != (asked[1] / n).read_bytes()]
+    assert not changed, f"{changed} changed"
+    docs = [json.loads((d / f"{stem} (transcript).json").read_text(encoding="utf-8")) for _, d in (plain, asked)]
+    changed = [k for k in ("asr", "turns", "displays", "rttm") if docs[0][k] != docs[1][k]]
+    assert not changed, f"{changed} changed in the transcript's .json"
 
 
 def bench_module(name: str):
@@ -255,7 +307,7 @@ def build_fixtures(pinned_audio, out: Path) -> Path:
     import conftest
     ami = pinned_audio("ami-es2004a-825-915")
     for key in conftest._fetch_tool().AUDIO:
-        if key.startswith("fleurs-"):
+        if key.startswith("fleurs-") and not key.startswith(NORWEGIAN_CLIP):         # in none of the fixtures
             pinned_audio(key)
     fx = bench_module("fixtures")
     assert fx.build(out, ami.parents[1] / "fleurs", ami, ffmpeg(), 825.0) == 0

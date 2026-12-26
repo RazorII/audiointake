@@ -16,6 +16,9 @@ Sources:
 * FLEURS: each language's test.tsv (the transcripts) and test audio archive at a fixed google/fleurs commit. The
   archive (about 550 MB) is streamed and read only up to the last wanted clip; its members come in name order. Only
   the pinned clips are written, nothing else of the archive is kept.
+* FLEURS Norwegian (nb_no): one clip, as 16-bit samples (what bench/norwegian_routes.py reads is the 32-bit original).
+  Only its samples and its transcript are pinned, not its name in the archive: the tool looks for the member that has
+  these samples, and for the line of test.tsv that has this text.
 Every written file is checked against its pinned size and SHA-256 before it gets its name; a mismatch keeps nothing.
 A file already present with the pinned size and SHA-256 is kept and not fetched again. No token or account is used.
 
@@ -35,6 +38,7 @@ Representations of Speech", 2022).
 from __future__ import annotations
 
 import argparse
+import array
 import hashlib
 import io
 import os
@@ -64,6 +68,7 @@ FLEURS = {
               "d2335311350b4c9a6a1811b3ca3faff772a97befe0a7106dbda1edf675b0cb8a"),
     "th_th": ("8db09d12ac384654f6677e141f6e55bf5bc42028160cbc0d2d9f7fac4fe25271", 593463305,
               "a3c8bbfab5a124fb6b6475c238a9ec09957be5727aeacefe00eddbcf4bc0a82e"),
+    "nb_no": (None, None, None),   # not recorded: the clip and its transcript are found by their own SHA-256
 }
 
 # key -> {"file", "bytes", "sha256"} plus where it comes from. The FLEURS clips are the ones bench/fleurs.py selects
@@ -116,6 +121,13 @@ for _lang, _pins in {
                                          "lang": _lang, "member": _member}
         AUDIO[f"fleurs-{_lang}-{_i}-ref"] = {"file": f"fleurs/fl/{_lang}/{_i}.ref", "bytes": _rb, "sha256": _rs,
                                              "lang": _lang, "member": _member}
+# The Norwegian clip: sentence 1825, row 128 of bench/fleurs.py's --every-recording. A woman, 10 s.
+AUDIO["fleurs-nb_no-1825-0128"] = {
+    "file": "fleurs/fl/nb_no/1825-0128.wav", "bytes": 320684, "lang": "nb_no", "member": None,
+    "sha256": "3921234f46908bc921544f4e86daa79d373daaf0a3251313af5785a264e3771c"}
+AUDIO["fleurs-nb_no-1825-0128-ref"] = {
+    "file": "fleurs/fl/nb_no/1825-0128.ref", "bytes": 120, "lang": "nb_no", "member": None,
+    "sha256": "159f3e368630c73b1c69ce3f96c2889f4c13ea362103bf731c3318b7adb4272b"}
 
 
 # --------------------------------------------------------------------------- helpers
@@ -177,10 +189,26 @@ def fetch(url: str) -> bytes:
         return r.read()
 
 
+FLOAT_HEADER = 58                  # bytes of a FLEURS clip's WAV header: 32-bit float samples, 16 kHz, mono
+
+
+def as_16_bit(clip: bytes) -> bytes | None:
+    """A FLEURS clip as a 16-bit WAV, sample for sample what ffmpeg makes of it; None when it isn't such a clip."""
+    if clip[:4] != b"RIFF" or clip[20:24] != b"\x03\x00\x01\x00" or clip[50:54] != b"data":
+        return None
+    x = array.array("f", clip[FLOAT_HEADER:])
+    if sys.byteorder == "big":
+        x.byteswap()
+    y = array.array("h", (min(max((int(v * 2147483648) + 32768) >> 16, -32768), 32767) for v in x))
+    if sys.byteorder == "big":
+        y.byteswap()
+    return wav_bytes(y.tobytes())
+
+
 def fleurs_lang(root: Path, lang: str, keys: list[str]) -> None:
     tsv_sha, tar_bytes, _ = FLEURS[lang]
     tsv = fetch(FLEURS_BASE.format(lang=lang, path="test.tsv"))
-    if sha256_bytes(tsv) != tsv_sha:
+    if tsv_sha is not None and sha256_bytes(tsv) != tsv_sha:
         raise RuntimeError(f"{lang} test.tsv doesn't match its pin")
     raw = {}
     for line in tsv.decode("utf-8").splitlines():
@@ -188,24 +216,39 @@ def fleurs_lang(root: Path, lang: str, keys: list[str]) -> None:
         if len(f) >= 3:
             raw[f[1]] = f[2]
     for k in [k for k in keys if k.endswith("-ref")]:
-        place(root, k, raw[AUDIO[k]["member"]].encode("utf-8"))
-    want = {AUDIO[k]["member"]: k for k in keys if not k.endswith("-ref")}
-    if not want:
+        member, sha = AUDIO[k]["member"], AUDIO[k]["sha256"]
+        if member is None:
+            member = next((m for m, text in raw.items() if sha256_bytes(text.encode("utf-8")) == sha), None)
+            if member is None:
+                raise RuntimeError(f"{k}: no line of {lang}'s test.tsv has this text")
+        place(root, k, raw[member].encode("utf-8"))
+    clips = [k for k in keys if not k.endswith("-ref")]
+    want = {AUDIO[k]["member"]: k for k in clips if AUDIO[k]["member"] is not None}
+    unnamed = [k for k in clips if AUDIO[k]["member"] is None]
+    if not clips:
         return
     req = urllib.request.Request(FLEURS_BASE.format(lang=lang, path="audio/test.tar.gz"), headers=UA)
     with urllib.request.urlopen(req, timeout=60) as r:
         announced = r.headers.get("Content-Length")
-        if announced is not None and int(announced) != tar_bytes:
+        if None not in (announced, tar_bytes) and int(announced) != tar_bytes:
             raise RuntimeError(f"{lang} test.tar.gz is {announced} bytes; the pin is {tar_bytes}")
         with tarfile.open(fileobj=r, mode="r|gz") as tf:
             for m in tf:
                 name = m.name.rsplit("/", 1)[-1]
                 if m.isfile() and name in want:
                     place(root, want.pop(name), tf.extractfile(m).read())
-                    if not want:
-                        break
-    if want:
-        raise RuntimeError(f"{lang}: {len(want)} clips weren't in the archive")
+                elif m.isfile():
+                    # converting takes time, so only a member of the right length is looked at
+                    like = [k for k in unnamed if m.size == FLOAT_HEADER + 2 * (AUDIO[k]["bytes"] - 44)]
+                    clip = as_16_bit(tf.extractfile(m).read()) if like else None
+                    for k in like:
+                        if clip is not None and sha256_bytes(clip) == AUDIO[k]["sha256"]:
+                            place(root, k, clip)
+                            unnamed.remove(k)
+                if not want and not unnamed:
+                    break
+    if want or unnamed:
+        raise RuntimeError(f"{lang}: {len(want) + len(unnamed)} clips weren't in the archive")
 
 
 def main(argv: list[str] | None = None) -> int:
