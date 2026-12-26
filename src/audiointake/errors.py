@@ -292,7 +292,7 @@ MESSAGES: dict[str, str] = {
                        "compare the voices again, run the same `audiointake transcribe` command with `--voices` and "
                        "that folder.",
     "no_speech": "No speech was found in {file}; its transcript is empty.",
-    "norwegian_none": "No Norwegian was found in {file}, so its transcript is the core models' own.",
+    "norwegian_none": "No Norwegian that could be read was found in {file}, so its transcript is the core models' own.",
     "recorded_at_from_file_date": "The recording date comes from the file's date, which may be when it was copied.",
     "voices_model_mismatch": "{count} voiceprint(s) were made with another speaker model and were left out.",
     "voices_skipped": "{count} file(s) in the voiceprint folder aren't voiceprints and were skipped.",
@@ -301,7 +301,8 @@ MESSAGES: dict[str, str] = {
 }
 
 # Codes whose words depend on params; ``variant_of`` picks one, and ``DEFAULT_VARIANT`` is used when it can't.
-# The ``no_download`` ones are for a pack with nothing left to fetch, set up since or not, so they hold for both.
+# The ``no_download`` ones are for a pack with nothing left to fetch, set up since or not, so they hold for both. The
+# ``unsure`` ones are for one with files that changed since they were checked, which may be a restored copy or damage.
 VARIANTS: dict[str, dict[str, str]] = {
     "pack_not_installed": {
         "detected_hu": "About {share} % of the words in this recording look Hungarian. It was transcribed with the "
@@ -313,6 +314,11 @@ VARIANTS: dict[str, dict[str, str]] = {
                                    "public test speech: {core_wer} % with core, {pack_wer} % with the pack). "
                                    "`audiointake apply {id} --lang hu` redoes this recording with it. There's nothing "
                                    "to download.",
+        "detected_hu_unsure": "About {share} % of the words in this recording look Hungarian. It was transcribed with "
+                              "the core models; the Hungarian pack reads Hungarian better (word errors on public test "
+                              "speech: {core_wer} % with core, {pack_wer} % with the pack). `audiointake apply {id} "
+                              "--lang hu` checks which of its files are here, downloads the rest (up to {size} GB) and "
+                              "redoes this recording.",
         "detected_th": "Part of this recording is Thai, which the core models can't transcribe: those turns are "
                        "missing or come out as English-sounding nonsense. `audiointake apply {id} --lang th` "
                        "downloads the Thai pack (+{size} GB) and redoes this recording.",
@@ -320,16 +326,26 @@ VARIANTS: dict[str, dict[str, str]] = {
                                    "turns are missing or come out as English-sounding nonsense. `audiointake apply "
                                    "{id} --lang th` redoes this recording with the Thai pack. There's nothing to "
                                    "download.",
+        "detected_th_unsure": "Part of this recording is Thai, which the core models can't transcribe: those turns are "
+                              "missing or come out as English-sounding nonsense. `audiointake apply {id} --lang th` "
+                              "checks which files of the Thai pack are here, downloads the rest (up to {size} GB) and "
+                              "redoes this recording.",
         "detected": "The {language} pack isn't installed, so the core models read this recording. `audiointake apply "
                     "{id} --lang {code}` downloads it (+{size} GB) and redoes this recording.",
         "detected_no_download": "The {language} pack wasn't set up, so the core models read this recording. "
                                 "`audiointake apply {id} --lang {code}` redoes it with the pack. There's nothing to "
                                 "download.",
+        "detected_unsure": "The {language} pack wasn't set up, so the core models read this recording. `audiointake "
+                           "apply {id} --lang {code}` checks which of its files are here, downloads the rest (up to "
+                           "{size} GB) and redoes this recording.",
         "asked": "You asked for {language}, but its pack isn't installed, so the core models read this recording. "
                  "`audiointake apply {id} --lang {code}` downloads it (+{size} GB) and redoes it.",
         "asked_no_download": "You asked for {language}, but its pack wasn't set up, so the core models read this "
                              "recording. `audiointake apply {id} --lang {code}` redoes it with the pack. There's "
                              "nothing to download.",
+        "asked_unsure": "You asked for {language}, but its pack wasn't set up, so the core models read this recording. "
+                        "`audiointake apply {id} --lang {code}` checks which of its files are here, downloads the rest "
+                        "(up to {size} GB) and redoes it.",
         "no_room": "{language} was detected, but its pack needs {need} GB and this Mac has {free} GB free, so the "
                    "core models read it.",
     },
@@ -366,6 +382,8 @@ VARIANTS: dict[str, dict[str, str]] = {
                   "(+{size} GB) and redoes this recording.",
         "no_download": "`audiointake apply {id} --lang {code}` redoes this recording with the {language} pack. There's "
                        "nothing to download.",
+        "unsure": "`audiointake apply {id} --lang {code}` checks which files of the {language} pack are here, "
+                  "downloads the rest (up to {size} GB) and redoes this recording.",
     },
 }
 DEFAULT_VARIANT = {"pack_not_installed": "detected", "too_little_speech": "clip", "pack_broken": "core",
@@ -438,8 +456,9 @@ def variant_of(code: str, params: Mapping[str, Any] | None = None) -> str | None
 
     pack_not_installed: reason "detected" with code (the language) hu or th -> detected_hu / detected_th, any other
     code -> detected; reason "asked" or "no_room" -> that; the language offer: a code the core models read -> better,
-    any other -> needed; both have a no_download form for a size of 0; too_little_speech: params["source"] "clip" or
-    "label" (a "label" param alone means label); pack_broken and pack_outdated: pack "core" -> core, any other pack
+    any other -> needed; both have a no_download form for a size of 0, and an unsure form for one
+    that is only the most it can be; too_little_speech: params["source"] "clip" or "label" (a "label" param alone means
+    label); pack_broken and pack_outdated: pack "core" -> core, any other pack
     -> pack (the warning form); no_speaker_labels: scope "mac" (doctor, about this Mac, with no record to name) ->
     mac, else record.
     """
@@ -450,10 +469,13 @@ def variant_of(code: str, params: Mapping[str, Any] | None = None) -> str | None
         reason = str(p.get("reason", ""))
         pick = f"detected_{p.get('code', '')}" if reason == "detected" else reason
         pick = pick if pick in VARIANTS[code] else DEFAULT_VARIANT[code]
-        if p.get("size") == 0 and f"{pick}_no_download" in VARIANTS[code]:
+        if p.get("unsure") and f"{pick}_unsure" in VARIANTS[code]:
+            pick += "_unsure"
+        elif p.get("size") == 0 and f"{pick}_no_download" in VARIANTS[code]:
             pick += "_no_download"
     elif code == "language":
-        pick = "no_download" if p.get("size") == 0 else "better" if p.get("code") in CORE_LANGS else "needed"
+        pick = ("unsure" if p.get("unsure") else "no_download" if p.get("size") == 0
+                else "better" if p.get("code") in CORE_LANGS else "needed")
     elif code == "too_little_speech":
         pick = str(p.get("source") or ("label" if "label" in p and "file" not in p else "clip"))
     elif code == "no_speaker_labels":

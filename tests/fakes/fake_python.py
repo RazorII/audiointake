@@ -125,7 +125,7 @@ def norwegian(args: list[str]) -> int:
     for a, b, outcome in say.get("lost") or []:          # clips that gave no text
         read.append({"start": a, "end": b, "outcome": outcome})
         stats[outcome] += 1
-        stats["unread"] += b - a if b - a >= 3.0 else 0.0           # as the worker counts: no short ones
+        # not in stats["unread"]: as the worker counts, that's only what the written clips leave out
         stats["norwegian"] += 1
     listed = {k: json.loads(Path(more[f"--{k}"]).read_text(encoding="utf-8")) for k in ("reread", "exclude")
               if f"--{k}" in more}

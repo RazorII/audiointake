@@ -137,6 +137,10 @@ def test_missing_params_stay_visible():
     ({"reason": "detected", "code": "th", "size": 0}, "detected_th_no_download"),
     ({"reason": "detected", "code": "nb", "size": 0}, "detected_no_download"),
     ({"reason": "no_room", "size": 0}, "no_room"),
+    ({"reason": "asked", "code": "nb", "size": 3.1, "unsure": True}, "asked_unsure"),
+    ({"reason": "detected", "code": "hu", "size": 3.1, "unsure": True}, "detected_hu_unsure"),
+    ({"reason": "detected", "code": "th", "size": 3.1, "unsure": True}, "detected_th_unsure"),
+    ({"reason": "detected", "code": "nb", "size": 3.1, "unsure": True}, "detected_unsure"),
 ])
 def test_pack_not_installed_variants(params, variant):
     assert errors.variant_of("pack_not_installed", params) == variant
@@ -203,7 +207,7 @@ def test_a_step_that_failed_says_how_to_try_again():
     ("norwegian_unread", {"minutes": 1, "seconds": 12},
      "1 min 12 s of the Norwegian in this recording couldn't be read. There, the transcript has what the core models "
      "heard, which looks like Swedish, or no words at all."),
-    ("norwegian_none", {"file": "x.m4a"}, "No Norwegian was found in x.m4a, so its transcript is the core models' own."),
+    ("norwegian_none", {"file": "x.m4a"}, "No Norwegian that could be read was found in x.m4a, so its transcript is the core models' own."),
     ("norwegian_skipped", {}, "This recording is mostly Hungarian and was transcribed as Hungarian, so its Norwegian "
                               "parts weren't read on their own."),
 ])

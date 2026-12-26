@@ -44,7 +44,7 @@ Every field is present; one with nothing to say is `null`, `{}` or `[]`.
 | `counts` | `{sentences, words, turns}` |
 | `timing` | `{seconds, rtf}` |
 | `warnings`, `notes` | `[{code, params, message}]` |
-| `offers` | `[{kind, options, apply_flag, params, summary, voices?}]`; `voices` (`{voices, voices_dir}`), on a `names` offer only, is the folder whose voiceprints changed: a repeat with `--voices DIR` compares that folder. Each option is worded with its own figure: a `language` offer's `params.sizes` gives each pack's download size (0 once it's there; worked out again each time the offer is passed on, or shown by `record show`), a `remember` offer's `params.speech_s` each label's seconds of clear speech |
+| `offers` | `[{kind, options, apply_flag, params, summary, voices?}]`; `voices` (`{voices, voices_dir}`), on a `names` offer only, is the folder whose voiceprints changed: a repeat with `--voices DIR` compares that folder. Each option is worded with its own figure: a `language` offer's `params.sizes` gives each pack's download size (0 once it's there; worked out again each time the offer is passed on, or shown by `record show`), and `params.unsure` lists the packs for which that's only the most it can be, because files changed since they were checked and `apply` checks them first; a `remember` offer's `params.speech_s` each label's seconds of clear speech |
 | `error` | `{code, params, message}` or `null` |
 | `log` | the run log's path, or `null` |
 
@@ -119,7 +119,7 @@ A warning is something the user should hear about. Relay every one. A repeat tha
 - `voices_changed`: as `already_done`, but the voiceprints changed since (with a `names` offer).
 - `names_unchanged`: `apply --choice names` changed nothing, because the voiceprint folder the offer came from is gone or isn't known any more (`why`); the offer stays open.
 - `no_speech`: no speech found; the transcript is empty but written.
-- `norwegian_none`: Norwegian was asked for and none was found; the transcript is the core models' own.
+- `norwegian_none`: Norwegian was asked for and none that could be read was found (a stray turn under 5 seconds doesn't count); the transcript is the core models' own.
 - `recorded_at_from_file_date`: the date comes from the file's date.
 - `voices_model_mismatch`: voiceprints made with another speaker model were left out.
 - `voices_skipped`: files in the voiceprint folder that aren't voiceprints were skipped.

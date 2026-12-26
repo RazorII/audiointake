@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from audiointake import lock, outputs, pipeline, platforms, record
+from audiointake import errors, lock, outputs, pipeline, platforms, record
 
 from fakes import STDOUT_MARK, audio, cli_json, stub_steps, use_fakes, voiceprint
 
@@ -229,14 +229,15 @@ def test_a_recording_without_norwegian_stays_as_it_is(fx, tmp_path, capsys, argv
     code, rec = run(capsys, audio(tmp_path / "x.m4a"), "--lang", "nb", "--format", "txt,json")
     assert code == 0 and len(workers(argvs)) == 1 and rec["warnings"] == []
     [n] = [n for n in rec["notes"] if n["code"] == "norwegian_none"]
-    assert n["message"] == "No Norwegian was found in x.m4a, so its transcript is the core models' own."
+    assert n["message"] == ("No Norwegian that could be read was found in x.m4a, so its transcript is the core "
+                            "models' own.")
     assert rec["engines"]["asr_tag"] == GAPFILL and not [k for k in rec["signals"] if k.startswith("norwegian")]
     _same_as_a_plain_run(tmp_path, capsys)
 
 
 @pytest.mark.parametrize("how", ["exit", "partial", "garbage", "nofile", "hang", "no copy", "given up"])
 def test_a_failed_norwegian_step_keeps_the_core_models_text(fx, tmp_path, capsys, monkeypatch, how):
-    a = audio(tmp_path / "x.m4a", norwegian={"given_up": 2} if how == "given up" else NB, fail={"norwegian": how})
+    a = audio(tmp_path / "x.m4a", norwegian={"lost": [[1.0, 6.0, "given_up"]]} if how == "given up" else NB, fail={"norwegian": how})
     if how == "hang":
         real = pipeline._timeout
         monkeypatch.setattr(pipeline, "_timeout", lambda kind, s: 1.0 if kind == "norwegian" else real(kind, s))
@@ -257,15 +258,30 @@ def test_a_failed_norwegian_step_keeps_the_core_models_text(fx, tmp_path, capsys
     assert list((platforms.cache_dir() / "work").iterdir()) == []
 
 
-@pytest.mark.parametrize("found", [{"lost": [[0.0, 3.0, "empty"], [4.0, 6.0, "made_up"]]}, {"norwegian": 1},
+@pytest.mark.parametrize("found", [{"lost": [[0.0, 3.0, "empty"], [4.0, 6.0, "made_up"]]},
+                                   {"norwegian": 1, "unread": 5.0},
                                    {"lost": [[0.0, 3.0, "given_up"], [4.0, 6.0, "empty"]]}])
 def test_norwegian_that_gave_no_text_at_all_is_never_none(fx, tmp_path, capsys, found):
-    """The worker called turns Norwegian and wrote none of them: the step failed, and "No Norwegian was found" would be
+    """The worker called turns Norwegian and wrote none of them: the step failed, and "none was found" would be
     wrong."""
     code, rec = run(capsys, audio(tmp_path / "x.m4a", norwegian=found), "--lang", "nb", "--format", "txt,json")
     assert code == 0 and codes(rec) == ["norwegian_failed"] and "norwegian_none" not in codes(rec, "notes")
     assert rec["engines"]["asr_tag"] == GAPFILL + "+nb-failed"
     _same_as_a_plain_run(tmp_path, capsys)
+
+
+@pytest.mark.parametrize("lost", [[[0.0, 1.2, "made_up"]], [[0.0, 1.2, "empty"]], [[0.0, 3.0, "given_up"],
+                                                                                  [4.0, 5.9, "empty"]]])
+def test_a_stray_turn_that_gave_no_text_is_no_failure(fx, tmp_path, capsys, lost):
+    """A second of an English recording heard as Norwegian, and nothing in it: there's nothing to redo, now or on the
+    next run of the command."""
+    a = audio(tmp_path / "x.m4a", norwegian={"lost": lost})
+    code, rec = run(capsys, a, "--lang", "nb", "--format", "txt,json")
+    assert code == 0 and rec["warnings"] == [] and "norwegian_none" in codes(rec, "notes")
+    assert rec["engines"]["asr_tag"] == GAPFILL and record.speed_median("norwegian_turns") is not None
+    _same_as_a_plain_run(tmp_path, capsys)
+    code, again = run(capsys, a, "--lang", "nb", "--format", "txt,json")
+    assert code == 0 and again["warnings"] == [] and "already_done" in codes(again, "notes")
 
 
 @pytest.mark.parametrize("more,said", [
@@ -295,8 +311,6 @@ def test_how_much_unread_norwegian_is_said():
 
     def much(written, unread):
         return pipeline.much_unread(NorwegianSummary(True, "asked", turns=1, seconds=written, unread=unread))
-    from audiointake.steps import norwegian
-    assert pipeline.WORKER_REST_S == norwegian.REST
     assert (pipeline.UNREAD_MIN_S, pipeline.UNREAD_SHARE, pipeline.UNREAD_LONG_S) == (5.0, 0.05, 60.0)
     assert not much(0.0, 4.9) and much(0.0, 5.0) and much(95.0, 5.0) and not much(96.0, 5.0)
     assert not much(3600.0, 59.9) and much(3600.0, 60.0) and not much(10.0, 0.0)
@@ -398,6 +412,53 @@ def test_an_offers_size_is_the_one_of_today(monkeypatch, tmp_path, capsys):
     assert ("install", {"pack_ids": ["nb"]}) in fs.calls and FOUND in text(tmp_path)
     [n] = [n for n in rec["notes"] if n["code"] == "pack_fetched"]
     assert n["params"]["size"] == 3.1
+
+
+def test_a_size_nobody_can_be_sure_of_is_the_most_it_can_be(monkeypatch, tmp_path, capsys):
+    """Files of a pack changed since they were checked, restored or damaged: what only shows or passes on an offer reads
+    none of them, so it neither promises a download nor rules one out. `apply` reads them, and finds them whole."""
+    fs = use_fakes(monkeypatch, tmp_path, packs=("core", "hu"), sizes=SIZES)
+    a = audio(tmp_path / "x.m4a", ensemble=SOUNDS, norwegian=NB)
+    first = run(capsys, a, "--lang", "nb")[1]
+    assert "nothing to download" in first["warnings"][0]["message"]
+    fs.unsure.update(("hu", "nb"))
+    fs.calls.clear()
+    most = "checks which files of the Norwegian pack are here, downloads the rest (up to 3.1 GB) and redoes"
+    shown = _show(capsys, first["id"])
+    assert "downloads the rest (up to 3.1 GB)" in shown["warnings"][0]["message"]
+    assert shown["warnings"][0]["params"]["unsure"] == 1
+    again = run(capsys, a, "--lang", "nb")[1]
+    for rec in (shown, again, _show(capsys, again["id"])):
+        [o] = [o for o in rec["offers"] if o["kind"] == "language"]
+        assert most in o["summary"][0] and o["params"]["unsure"] == ["nb"] and o["params"]["sizes"] == {"nb": 3.1}
+    assert cli_json(capsys, "packs", "list")[1]["packs"][1]["verified"] is None
+    assert [c for c in fs.calls if c[0] in ("plan", "status") and "read" not in c[1]] == []
+    fs.unsure.clear()                                                            # read since, and whole
+    for rec in (_show(capsys, again["id"]), run(capsys, a, "--lang", "nb")[1]):
+        [o] = [o for o in rec["offers"] if o["kind"] == "language"]
+        assert "nothing to download" in o["summary"][0] and "unsure" not in o["params"]
+
+
+def test_only_the_doubt_changed(monkeypatch, tmp_path, capsys):
+    """The same size, first certain and then only the most it can be, and back again; and a new transcript's list of
+    packs reads no model file either."""
+    fs = use_fakes(monkeypatch, tmp_path, sizes=SIZES)
+    said = []
+    first = run(capsys, audio(tmp_path / "x.m4a"), "--lang", "nb")[1]
+    for doubt in ((), ("nb",), ()):
+        fs.unsure.clear()
+        fs.unsure.update(doubt)
+        said.append(_show(capsys, first["id"])["warnings"][0]["message"])
+    assert "(+3.1 GB)" in said[0] and "(up to 3.1 GB)" in said[1] and said[2] == said[0]
+    assert [c for c in fs.calls if c[0] in ("plan", "status") and "read" not in c[1]] == []
+
+
+def test_each_option_is_unsure_by_itself():
+    rec = record.new("transcribe")
+    for code, more in (("hu", {}), ("nb", {"unsure": True}), ("th", {"unsure": True})):
+        record.add(rec, errors.problem("language", code=code, language=code, size=3.1, **more))
+    [o] = record.finalize(rec)["offers"]
+    assert o["params"]["unsure"] == ["nb", "th"] and [("up to" in s) for s in o["summary"]] == [False, True, True]
 
 
 @pytest.mark.parametrize("how", ["relabel", "notes", "transcribe"])
@@ -639,7 +700,7 @@ def test_its_speed_is_kept_on_its_own(fx, tmp_path, capsys):
     assert record.speed_median("core") is not None
 
 
-@pytest.mark.parametrize("why", [{"fail": {"norwegian": "exit"}}, {"norwegian": {"norwegian": 3}}])
+@pytest.mark.parametrize("why", [{"fail": {"norwegian": "exit"}}, {"norwegian": {"lost": [[0.0, 5.0, "empty"]]}}])
 def test_a_failed_step_isnt_timed(fx, tmp_path, capsys, why):
     """Neither as Norwegian, which it didn't finish, nor as a run without it, which it wasn't."""
     _, rec = run(capsys, audio(tmp_path / "x.m4a", **why), "--lang", "nb")

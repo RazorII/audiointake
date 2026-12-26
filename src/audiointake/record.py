@@ -130,6 +130,8 @@ def add_offer(rec: dict[str, Any], kind: str, options: list[str], *, params: Map
     ``names`` offer came from, kept on records only (it is a path)."""
     params = dict(params or {})
     params.update(_per_option(kind, [str(x) for x in options], params))
+    if params.get("unsure") and not isinstance(params["unsure"], list):    # one option's: kept as the codes it's for
+        params["unsure"] = [str(params["code"])]
     for o in rec["offers"]:
         if o["kind"] == kind:
             for opt in options:
@@ -139,6 +141,8 @@ def add_offer(rec: dict[str, Any], kind: str, options: list[str], *, params: Map
             for k, v in params.items():
                 if isinstance(v, Mapping) and isinstance(have.get(k), Mapping):
                     have[k] = {**v, **have[k]}
+                elif k == "unsure" and k in have:
+                    have[k] = list(dict.fromkeys([*have[k], *v]))
                 elif k not in have:
                     have[k] = v
             return
@@ -207,11 +211,13 @@ def language_summary(o: Mapping[str, Any], record_id: Any) -> list[str]:
 
 def _language_params(params: Mapping[str, Any], sizes: Mapping[str, Any], code: str) -> dict[str, Any]:
     """One language option's fields: its own code, name and size (never another option's size)."""
-    out = {k: v for k, v in params.items() if k not in ("size", "sizes", "code", "language")}
+    out = {k: v for k, v in params.items() if k not in ("size", "sizes", "unsure", "code", "language")}
     out.update(code=code, language=_lang_name(code, params if params.get("code") == code else {}))
     size = sizes.get(code, params.get("size") if params.get("code") == code else None)
     if isinstance(size, (int, float)):
         out["size"] = size
+        if code in (params.get("unsure") or ()):
+            out["unsure"] = True
     return out
 
 

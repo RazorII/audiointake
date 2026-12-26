@@ -20,6 +20,7 @@ import sys
 import sysconfig
 import time
 from pathlib import Path
+from typing import Any
 
 from .. import platforms
 from ..contracts import LANGUAGE_NAMES, PACK_OF_LANG, PACKS, ROUTE_OF_LANG, ROUTES, Model, Problem, Runtime, Tools
@@ -86,12 +87,16 @@ def _gb(n: int) -> float:
     return n / store.GB
 
 
-def _own_gb(pack: str) -> float:
-    """The gigabytes installing ``pack`` would fetch for itself, as its message and offer quote them: the plan's share
-    for this pack, never core's or the speaker program's, and 0 when its models are already here. A little that is left
-    to fetch stays a little, instead of being rounded to the 0 that means nothing."""
-    n = _gb(store.plan([pack])["packs"][pack])
-    return round(n, 1) or n
+def _own_size(pack: str) -> dict[str, Any]:
+    """``size``: the gigabytes installing ``pack`` would fetch for itself, as its message and offer quote them: the
+    plan's share for this pack, never core's or the speaker program's, and 0 when its models are already here. A little
+    that is left to fetch stays a little, instead of being rounded to the 0 that means nothing.
+    ``unsure`` when some of it may turn out not to be needed (``store.plan``): every run comes by here, and the packs in
+    use have been checked by then, so nothing is read for it."""
+    pl = store.plan([pack], read=False)
+    more = pl["unsure"].get(pack, 0)
+    n = _gb(pl["packs"][pack] + more)
+    return {"size": round(n, 1) or n, **({"unsure": True} if more else {})}
 
 
 def _model(m: manifest.ModelSpec, entry: dict) -> Model:
@@ -152,7 +157,7 @@ def resolve(*, need: frozenset[str] = frozenset(), voices_dir: Path | None = Non
         if lang is None:
             continue
         pack = PACK_OF_LANG.get(lang, lang)
-        params = {"code": lang, "language": LANGUAGE_NAMES.get(lang, lang), "size": _own_gb(pack)}
+        params = {"code": lang, "language": LANGUAGE_NAMES.get(lang, lang), **_own_size(pack)}
         if pack not in unfit:                            # pack_broken or pack_outdated has just said why
             problems.append(problem("pack_not_installed", reason="asked", **params))
         problems.append(problem("language", **params))

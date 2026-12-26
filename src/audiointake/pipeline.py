@@ -65,7 +65,6 @@ UNTRANSCRIBED_SHARE = 0.25           # ... and this share of the diarized speech
 UNREAD_MIN_S = 5.0                   # norwegian_unread: at least this long ...
 UNREAD_SHARE = 0.05                  # ... and this share of the Norwegian,
 UNREAD_LONG_S = 60.0                 # or this long, whatever its share is
-WORKER_REST_S = 3.0                  # norwegian.REST: its count of what's unread leaves out anything shorter
 SPEAKER_WORKER = "audiointake.steps.speaker_id"
 KEEP_STEPS = "AUDIOINTAKE_KEEP_STEPS"           # for measuring only: see the module docstring
 NORWEGIAN_S_PER_MIN = 7.3            # the Norwegian step's seconds per audio minute, for an estimate until this Mac
@@ -978,35 +977,40 @@ def norwegian_heard(th: ThaiSummary) -> float | None:
 
 
 def _pack_plan(code: str) -> dict[str, Any]:
-    """What ``apply --lang CODE`` would fetch and need; {} when setup can't say (sizes are a courtesy: no plan, no
-    size in the message)."""
+    """What ``apply --lang CODE`` would fetch and need, without reading a model file to find out; {} when setup can't
+    say (sizes are a courtesy: no plan, no size in the message)."""
     try:
         api = setup_api()
-        plan = api.plan([code], **_with_kw(api.plan, speakers=False, canary=False))
+        plan = api.plan([code], **_with_kw(api.plan, speakers=False, canary=False, read=False))
     except Exception:
         return {}
     plan = plan.get("plan", plan) if isinstance(plan, Mapping) else {}
     return dict(plan) if isinstance(plan, Mapping) else {}
 
 
-def _download_gb(code: str, plan: Mapping[str, Any]) -> float | None:
-    """The pack's own download by that plan, not what it requires; None when the plan doesn't say."""
+def _download_gb(code: str, plan: Mapping[str, Any]) -> tuple[float | None, bool]:
+    """The pack's own download by that plan, not what it requires, None when the plan doesn't say; and whether that's
+    only the most it can be, since some of the files have to be checked first."""
     per = plan.get("packs")
     size = per.get(code) if isinstance(per, Mapping) else None
     if not isinstance(size, (int, float)):
         size = plan.get("fetch_bytes")
-    return size / GB if isinstance(size, (int, float)) else None
+    if not isinstance(size, (int, float)):
+        return None, False
+    more = (plan.get("unsure") or {}).get(code, 0)
+    return (size + more) / GB, more > 0
 
 
-def _size_now(code: str, said: Any) -> Any:
+def _size_now(code: str, said: Any, unsure: bool) -> tuple[Any, bool]:
     """``said``, the download size an offer or a warning quotes for a pack, or today's when that reads differently:
-    packs come and go after a transcript is made. 0 once the pack is there."""
-    now = _download_gb(code, _pack_plan(code))
+    packs come and go after a transcript is made. 0 once the pack is there. With it, whether it's only the most it can
+    be (``unsure``: what was said)."""
+    now, at_most = _download_gb(code, _pack_plan(code))
     if now is None:
-        return said
+        return said, unsure
     if isinstance(said, (int, float)) and errors.format_number("size", said) == errors.format_number("size", now):
-        return said
-    return now
+        return said, at_most
+    return now, at_most
 
 
 def _language_sizes(offers: Iterable[dict[str, Any]]) -> None:
@@ -1016,9 +1020,12 @@ def _language_sizes(offers: Iterable[dict[str, Any]]) -> None:
             continue
         params = o["params"] = dict(o.get("params") or {})
         kept = params.get("sizes") if isinstance(params.get("sizes"), Mapping) else {}
-        sizes = {str(c): _size_now(str(c), kept.get(c, params.get("size") if params.get("code") == c else None))
-                 for c in o.get("options") or []}
-        params["sizes"] = {**kept, **{c: v for c, v in sizes.items() if v is not None}}
+        was = params.pop("unsure", None) or ()
+        sizes = {str(c): _size_now(str(c), kept.get(c, params.get("size") if params.get("code") == c else None),
+                                   c in was) for c in o.get("options") or []}
+        params["sizes"] = {**kept, **{c: v for c, (v, _) in sizes.items() if v is not None}}
+        if at_most := [c for c, (_, u) in sizes.items() if u]:
+            params["unsure"] = at_most
         if params["sizes"].get(params.get("code")) is not None:
             params["size"] = params["sizes"][params["code"]]
 
@@ -1037,10 +1044,10 @@ def shown(rec: Mapping[str, Any]) -> dict[str, Any]:
         for w in out.get("warnings") or []:
             p = w["params"]
             if w["code"] == "pack_not_installed" and "size" in p:
-                size = _size_now(str(p.get("code")), p["size"])
-                if size != p["size"]:
-                    p["size"] = size
-                    w["message"] = errors.render(w["code"], p)
+                size, at_most = _size_now(str(p.get("code")), p["size"], bool(p.get("unsure")))
+                if (size, at_most) != (p["size"], bool(p.pop("unsure", None))):
+                    w["message"] = errors.render(w["code"], {**p, "size": size, "unsure": at_most})
+                p.update(size=size, **({"unsure": 1} if at_most else {}))
         for i, o in enumerate(out.get("offers") or []):
             if o.get("kind") == "language":
                 now = [json.loads(json.dumps(o))]
@@ -1068,9 +1075,9 @@ def detected_pack(rec: dict[str, Any], code: str, *, share: float | None = None,
                                     need=need / GB, free=free / GB))
         return
     params: dict[str, Any] = {"reason": "detected", "code": code, "language": language}
-    size = _download_gb(code, plan)
+    size, at_most = _download_gb(code, plan)
     if size is not None:
-        params["size"] = size
+        params.update(size=size, **({"unsure": True} if at_most else {}))
     if share is not None:
         params["share"] = share
         params.update(errors.pack_wer_params(code))
@@ -1078,7 +1085,8 @@ def detected_pack(rec: dict[str, Any], code: str, *, share: float | None = None,
         record.add(rec, problem(said, share=params["share"]))
     elif not unfit:
         record.add(rec, problem(said, **params))
-    record.add(rec, problem("language", **{k: v for k, v in params.items() if k in ("code", "language", "size")}))
+    record.add(rec, problem("language", **{k: v for k, v in params.items()
+                                       if k in ("code", "language", "size", "unsure")}))
 
 
 def _allowed(rt: Runtime) -> frozenset[Path]:
@@ -1196,7 +1204,7 @@ def _norwegian(eng: SimpleNamespace, audio: Path, wav: Path | None, stem: str, b
         record.add(rec, problem("norwegian_failed"))
         return
     res.norwegian = done
-    if asr is res.asr and (done.given_up or n.get("norwegian")):       # there was some, and none of it could be read
+    if asr is res.asr and much_unread(done):                           # there was some, and none of it could be read
         res.norwegian = replace(done, failed=True)
         res.tag += "+nb-failed"
         record.add(rec, problem("norwegian_failed"))
@@ -1213,16 +1221,16 @@ def _norwegian(eng: SimpleNamespace, audio: Path, wav: Path | None, stem: str, b
 
 
 def _unread(got: Mapping[str, Any]) -> float:
-    """The seconds of Norwegian the worker found and wrote nothing for: its own count of voice without a word
-    (``unread``), and the short clips without a text that it leaves out of that, since many of them add up."""
+    """The seconds of Norwegian the worker found and wrote nothing for: the clips that gave no text, and what it counted
+    in the others as voice without a word (``unread``)."""
     clips = (got.get("debug") or {}).get("clips") or []
-    lost = [float(c["end"]) - float(c["start"]) for c in clips if c.get("outcome", "written") != "written"]
-    return round(sum(s for s in lost if s < WORKER_REST_S) + float(got["stats"].get("unread", 0)), 1)
+    lost = sum(float(c["end"]) - float(c["start"]) for c in clips if c.get("outcome", "written") != "written")
+    return round(lost + float(got["stats"].get("unread", 0)), 1)
 
 
 def much_unread(nb: NorwegianSummary) -> bool:
-    """Whether so much Norwegian stayed unread beside the turns that were written that the transcript has to say so.
-    A stray second or two never counts."""
+    """Whether so much Norwegian stayed unread, beside the turns that were written or without any, that the transcript
+    has to say so. A stray second or two never counts: in a recording in another language it's a turn misheard."""
     whole = nb.seconds + nb.unread
     return nb.unread >= UNREAD_LONG_S or (nb.unread >= UNREAD_MIN_S and nb.unread / whole >= UNREAD_SHARE)
 
@@ -1461,7 +1469,8 @@ def _fill_record(rec: dict[str, Any], res: Result, rt: Runtime | None) -> None:
 def installed_packs() -> list[dict[str, Any]]:
     """``[{id, version}]`` for each pack setup reports installed (``store.status()``)."""
     try:
-        rows = setup_api().status()
+        api = setup_api()
+        rows = api.status(**_with_kw(api.status, read=False))
     except Exception:                               # the record's pack list is provenance, never a reason to fail
         return []
     return [{"id": r.get("id"), "version": r.get("version")} for r in rows or []

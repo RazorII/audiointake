@@ -91,6 +91,22 @@ def test_a_moved_inode_with_the_same_content_rehashes_once_then_never(installed,
     assert len(calls) == 1
 
 
+def test_an_offer_reads_nothing_to_quote_a_size(installed, monkeypatch):
+    """An outdated pack isn't checked by a run, and its offer doesn't read it either: the most it can be."""
+    assert install(("hu",))["exit"] == 0
+    p = store.stamp_path("hu")
+    d = json.loads(p.read_text())
+    for e in d["models"]["whisper"]["files"]:
+        e["mtime_ns"] = 1
+    p.write_text(json.dumps({**d, "version": 0}))
+    monkeypatch.setattr(store, "_hash", lambda p, g: pytest.fail("read a model file"))
+    monkeypatch.setattr(store, "GB", 100)
+    _, probs = runtime.resolve(need=frozenset({"hu_vote"}))
+    assert [q.code for q in probs][:2] == ["pack_outdated", "language"]
+    assert probs[1].params["unsure"] == 1 and probs[1].params["size"] > 0
+    assert "downloads the rest (up to" in errors.render("language", probs[1].params)
+
+
 def test_without_the_lock_a_refresh_isnt_saved(installed, monkeypatch):
     install()
     e = _entry("core", "ultra", "model.safetensors")

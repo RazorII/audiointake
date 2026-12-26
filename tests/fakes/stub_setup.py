@@ -6,8 +6,9 @@ contracts docstring defines it: ``need`` never switches a route on, a needed rou
 warning (setup itself keeps it there, for the steps that make their own turns: ``fluidaudio_stays``), and a missing
 FluidAudio gives ``no_speaker_labels`` and a ``speakers`` offer. A pack that is only the
 shared Whisper model (``hu``, ``nb``) costs nothing once another language pack is there. A pack in ``broken`` is
-installed but fails its check: its routes are off and it gives ``pack_broken``, until ``install`` repairs it. Each ``resolve`` makes a
-fresh ``<cache>/work/<run-id>/``. Every call is kept in ``calls``.
+installed but fails its check: its routes are off and it gives ``pack_broken``, until ``install`` repairs it. ``unsure`` (packs)
+have files whose stat changed: ``plan`` and ``status`` with ``read=False`` say so, and anything that reads them finds
+them whole. Each ``resolve`` makes a fresh ``<cache>/work/<run-id>/``. Every call is kept in ``calls``.
 """
 from __future__ import annotations
 
@@ -36,11 +37,13 @@ class FakeSetup:
                  problems: Iterable[Problem] = (), install_result: dict[str, Any] | None = None,
                  sizes: dict[str, float] | None = None, free_bytes: float = 500e9,
                  doctor_result: dict[str, Any] | None = None, fluidaudio_tag: str = "v0.18.0",
-                 fluidaudio_stays: bool = False, broken: Iterable[str] = ()) -> None:
+                 fluidaudio_stays: bool = False, broken: Iterable[str] = (),
+                 unsure: Iterable[str] = ()) -> None:
         self.root = Path(root)
         self.bin = install_shims(self.root / "bin")
         self.packs = set(packs)
         self.broken = set(broken)
+        self.unsure = set(unsure)
         self.fluidaudio = fluidaudio
         self.campplus = campplus
         self.ffprobe = ffprobe
@@ -128,15 +131,19 @@ class FakeSetup:
         return rt, probs
 
     # ------------------------------------------------------------------ store, doctor, about
-    def plan(self, pack_ids: list[str], *, speakers: bool = True, canary: bool = True) -> dict[str, Any]:
-        self.calls.append(("plan", {"pack_ids": list(pack_ids)}))
+    def plan(self, pack_ids: list[str], *, speakers: bool = True, canary: bool = True,
+             read: bool = True) -> dict[str, Any]:
+        self.calls.append(("plan", {"pack_ids": list(pack_ids), **({} if read else {"read": False})}))
         packs = self._own(pack_ids)
+        if not read:
+            packs.update({p: 0 for p in packs if p in self.unsure})
         if speakers and not self.fluidaudio:          # the speaker program's source counts under core, as in setup
             packs["core"] = packs.get("core", 0) + FLUIDAUDIO_SOURCE
         fetch = sum(packs.values())
         return {"fetch_bytes": fetch, "disk_needed_bytes": fetch * 1.2, "disk_free_bytes": self.free_bytes,
                 "minutes_low": 4, "minutes_high": 40, "hosts": ["huggingface.co"], "packs": packs,
-                "terms": [PACK_TERMS[p] for p in pack_ids if p in PACK_TERMS]}
+                "terms": [PACK_TERMS[p] for p in pack_ids if p in PACK_TERMS],
+                **({} if read else {"unsure": {p: self.sizes[p] for p in pack_ids if p in self.unsure}})}
 
     def install(self, pack_ids: list[str], *, progress: Callable[[str], None], speakers: bool = True,
                 canary: bool = True) -> dict[str, Any]:
@@ -166,10 +173,10 @@ class FakeSetup:
         self.calls.append(("uninstall", {"keep_voices": keep_voices, "plan": plan}))
         return {"exit": 0, "plan": plan, "removed": [] if plan else ["models"], "keep_voices": keep_voices}
 
-    def status(self) -> list[dict[str, Any]]:
-        self.calls.append(("status", {}))
-        return [{"id": p, "installed": p in self.packs, "verified": p in self.packs - self.broken,
-                 "version": 1}
+    def status(self, *, read: bool = True) -> list[dict[str, Any]]:
+        self.calls.append(("status", {} if read else {"read": False}))
+        return [{"id": p, "installed": p in self.packs,
+                 "verified": None if p in self.unsure and not read else p in self.packs - self.broken, "version": 1}
                 for p in PACKS]
 
     def doctor(self, *, verify: bool, selftest: bool) -> dict[str, Any]:

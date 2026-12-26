@@ -524,7 +524,7 @@ def cmd_setup(ns: argparse.Namespace) -> int:
 def cmd_packs(ns: argparse.Namespace) -> int:
     api = pipeline.setup_api()
     if ns.packs_command == "list":
-        items = list(api.status())
+        items = list(api.status(read=False))
         return _one_out({"exit": 0, "packs": items}, ns.json,
                         lambda: [_out(f"{p.get('id')}: {'installed' if p.get('installed') else 'not installed'}")
                                  for p in items])

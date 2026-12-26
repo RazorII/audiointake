@@ -283,7 +283,7 @@ One closing line for all of them:
 - `voices_changed`: already transcribed, but the voiceprints changed since; the `names` offer updates the names without transcribing again.
 - `names_unchanged`: the names stayed as they were, because the voiceprint folder that offer came from is gone or no longer known. Run `audiointake transcribe` on the recording again with `--voices` and that folder, or put the folder back and repeat the `apply`.
 - `no_speech`: no speech was found; the transcript is empty.
-- `norwegian_none`: Norwegian was asked for, but none was found, so the transcript is the core models' own.
+- `norwegian_none`: Norwegian was asked for, but none that could be read was found (a stray turn under 5 seconds doesn't count), so the transcript is the core models' own.
 - `recorded_at_from_file_date`: the recording date comes from the file's date, which may be when it was copied.
 - `voices_model_mismatch`: some voiceprints were made with another speaker model and were left out.
 - `voices_skipped`: some files in the voiceprint folder aren't voiceprints and were skipped.
@@ -302,6 +302,9 @@ Each offer's `summary` in the record is one of these, filled in: relay it word f
 
   When the pack's models are already on the Mac:
   > `audiointake apply {id} --lang {code}` redoes this recording with the {language} pack. There's nothing to download.
+
+  When the pack's files changed since they were checked, as after a restore, so the size is the most it can be:
+  > `audiointake apply {id} --lang {code}` checks which files of the {language} pack are here, downloads the rest (up to {size} GB) and redoes this recording.
 - `speakers`:
   > Speaker labels can be added without transcribing again once the speaker program is set up: `audiointake apply {id} --choice speakers`.
 - `names`:
