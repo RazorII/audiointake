@@ -3,12 +3,12 @@ mean; this is the one implementation).
 
 It opens no connection and downloads nothing: models are local paths, and a pack a run asks for that
 isn't installed becomes the warning ``pack_not_installed`` and a ``language`` offer. A missing or broken core is
-``SetupError`` (exit 3) before any audio is read; a broken hu or th pack switches that pack's routes off with the
+``SetupError`` (exit 3) before any audio is read; a broken language pack switches that pack's routes off with the
 warning ``pack_broken``. Files are checked cheaply (size, inode, modification time and blob name against the
 ledger); a file whose stat changed is re-hashed once, and a match refreshes its ledger entry (saved while the run
 lock is held), so a restore that moves inodes costs one re-hash, not one per run. A stamp whose pins no longer
-match the shipped manifest is outdated (``store.pack_check``): core outdated is exit 3, an outdated hu or th pack
-is switched off with a warning, exactly as ``doctor`` reports them.
+match the shipped manifest is outdated (``store.pack_check``): core outdated is exit 3, an outdated language
+pack is switched off with a warning, exactly as ``doctor`` reports them.
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ import time
 from pathlib import Path
 
 from .. import platforms
-from ..contracts import LANGUAGE_NAMES, PACK_OF_LANG, ROUTE_OF_LANG, ROUTES, Model, Problem, Runtime, Tools
+from ..contracts import LANGUAGE_NAMES, PACK_OF_LANG, PACKS, ROUTE_OF_LANG, ROUTES, Model, Problem, Runtime, Tools
 from ..errors import SetupError, problem
 from . import manifest, store
 
@@ -86,6 +86,14 @@ def _gb(n: int) -> float:
     return n / store.GB
 
 
+def _own_gb(pack: str) -> float:
+    """The gigabytes installing ``pack`` would fetch for itself, as its message and offer quote them: the plan's share
+    for this pack, never core's or the speaker program's, and 0 when its models are already here. A little that is left
+    to fetch stays a little, instead of being rounded to the 0 that means nothing."""
+    n = _gb(store.plan([pack])["packs"][pack])
+    return round(n, 1) or n
+
+
 def _model(m: manifest.ModelSpec, entry: dict) -> Model:
     return Model(key=m.key, tag=m.tag, path=Path(entry["path"]), revision=entry.get("revision") or "")
 
@@ -122,7 +130,7 @@ def resolve(*, need: frozenset[str] = frozenset(), voices_dir: Path | None = Non
     for m in manifest.load("core").models:
         models[m.key] = _model(m, core["models"][m.key])
     valid: set[str] = {"core"}
-    for pid in ("hu", "th"):
+    for pid in (p for p in PACKS if p != "core"):
         st, bad = _check(pid)
         if st is None:
             continue
@@ -142,8 +150,7 @@ def resolve(*, need: frozenset[str] = frozenset(), voices_dir: Path | None = Non
         if lang is None:
             continue
         pack = PACK_OF_LANG.get(lang, lang)
-        size = round(_gb(store.plan([pack])["fetch_bytes"]), 1)
-        params = {"code": lang, "language": LANGUAGE_NAMES.get(lang, lang), "size": size}
+        params = {"code": lang, "language": LANGUAGE_NAMES.get(lang, lang), "size": _own_gb(pack)}
         problems.append(problem("pack_not_installed", reason="asked", **params))
         problems.append(problem("language", **params))
     fa_path: Path | None = None

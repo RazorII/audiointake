@@ -12,6 +12,7 @@ import conftest
 import pytest
 
 from audiointake import __version__, fsutil, outputs, pipeline, platforms, record, render, voices
+from audiointake.contracts import NorwegianSummary
 
 from fakes import CANARY, audio, cli, cli_json, stub_steps, use_fakes, voiceprint
 
@@ -1204,6 +1205,27 @@ def test_a_detected_pack_quotes_its_own_size(monkeypatch, tmp_path, capsys):
     rec = run(capsys, audio(tmp_path / "x.m4a", ensemble=HU))[1][0]
     w = next(w for w in rec["warnings"] if w["code"] == "pack_not_installed")
     assert w["params"]["size"] == pytest.approx(3.1) and "(+3.1 GB)" in w["message"]
+
+
+@pytest.mark.parametrize("there,want", [(("th",), "hu"), (("hu",), "nb"), (("th",), "nb"), (("nb",), "hu")])
+def test_a_pack_whose_model_is_there_is_offered_with_nothing_to_download(monkeypatch, tmp_path, capsys, there, want):
+    """Hungarian detected, Norwegian asked for: another pack already brought the model both read with."""
+    use_fakes(monkeypatch, tmp_path, packs=("core", *there))
+    a = audio(tmp_path / "x.m4a", ensemble=HU) if want == "hu" else audio(tmp_path / "x.m4a")
+    rec = run(capsys, a, *(("--lang", "nb") if want == "nb" else ()))[1][0]
+    [w] = [w for w in rec["warnings"] if w["code"] == "pack_not_installed"]
+    [o] = [o for o in rec["offers"] if o["kind"] == "language"]
+    assert w["params"]["reason"] == ("detected" if want == "hu" else "asked") and w["params"]["code"] == want
+    assert w["params"]["size"] == 0 and o["options"] == [want]
+    for words in (w["message"], *o["summary"]):
+        assert words.endswith("There's nothing to download.") and " GB" not in words, words
+
+
+def test_the_pretend_norwegian_step_says_what_the_description_gives():
+    assert stub_steps.norwegian_summary({}) == NorwegianSummary(False)
+    assert stub_steps.norwegian_summary({"norwegian": {}}) == NorwegianSummary(True)
+    got = stub_steps.norwegian_summary({"norwegian": {"state": "forced", "turns": 3, "failed": True}})
+    assert got == NorwegianSummary(True, state="forced", turns=3, failed=True)
 
 
 # --------------------------------------------------------------------------- a batch keeps going

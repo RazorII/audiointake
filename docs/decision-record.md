@@ -105,6 +105,9 @@ A warning is something the user should hear about. Relay every one.
 - `fill_failed`: the second speech model failed; the first alone wrote the transcript.
 - `hungarian_vote_failed`: the language vote's model failed; the core models' reading stands.
 - `thai_failed`: checking for, or transcribing, Thai failed.
+- `norwegian_heard`: part of the recording (`share`) sounds Norwegian, which the core models write as Swedish.
+- `norwegian_failed`: the Norwegian parts couldn't be read; the core models' reading stands.
+- `norwegian_skipped`: the recording is mostly Hungarian and was transcribed as Hungarian, so its Norwegian parts weren't read on their own.
 - `unsupported_language`: much of the recording sounds like a language audiointake doesn't read (`language`, its English name; `code`; `share`, the part of the screened windows that pointed to it), so the transcript there is probably wrong. It's checked only when the Hungarian or Thai pack is installed.
 - `memory_unmeasured`, `canary_unavailable`, `canary_failed`, `fluidaudio_tag_moved`: from `setup` and `doctor`, not from a transcription (`canary_failed`: the test recording ran but didn't find enough of its known words or two speakers).
 
@@ -115,6 +118,7 @@ A warning is something the user should hear about. Relay every one.
 - `voices_changed`: as `already_done`, but the voiceprints changed since (with a `names` offer).
 - `names_unchanged`: `apply --choice names` changed nothing, because the voiceprint folder the offer came from is gone or isn't known any more (`why`); the offer stays open.
 - `no_speech`: no speech found; the transcript is empty but written.
+- `norwegian_none`: Norwegian was asked for and none was found; the transcript is the core models' own.
 - `recorded_at_from_file_date`: the date comes from the file's date.
 - `voices_model_mismatch`: voiceprints made with another speaker model were left out.
 - `voices_skipped`: files in the voiceprint folder that aren't voiceprints were skipped.

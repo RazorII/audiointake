@@ -84,11 +84,20 @@ def test_wavs_refuses_missing_paths_empty_sets_and_clashing_names(tmp_path):
 
 
 def test_the_rule_needs_k_windows_and_a_share_f_at_p_min():
-    wins = [["no", 0.9, 0.0], ["no", 0.6, 0.0], ["sv", 0.9, 0.0], ["en", 0.9, 0.0]]
+    wins = [["cy", 0.9, 0.0], ["cy", 0.6, 0.0], ["sv", 0.9, 0.0], ["en", 0.9, 0.0]]
     assert ls.warns(wins, 2, 0.5, 0.5, thai.THAI_LIKE)
     assert not ls.warns(wins, 3, 0.5, 0.5, thai.THAI_LIKE)         # only two not-read windows
     assert not ls.warns(wins, 1, 0.5, 0.7, thai.THAI_LIKE)         # one at 0.7 or more: a share of 1/4
     assert not ls.warns([], 1, 0.1, 0.5, thai.THAI_LIKE)
+
+
+def test_whispers_norwegian_is_a_language_audiointake_reads():
+    for heard in ("no", "nn", "nb", "sv", "th"):
+        assert ls.is_read(heard) and not ls.warns([[heard, 0.99, 0.0]] * 9, 1, 0.1, 0.5, thai.THAI_LIKE), heard
+    assert not ls.is_read("cy") and not ls.is_read("is") and ls.is_read("cy", ["cy"])
+    tally = {"schema": 1, "label": "read", "files": {
+        "nb_no/1.wav": {"windows": [["no", 0.9, 0.0], ["nn", 0.9, 0.0], ["is", 0.9, 0.0]]}}}
+    assert ls.rule([tally], thai.THAI_LIKE)["per_language"] == {"read:nb_no": {"not_read_windows": 1, "windows": 3}}
 
 
 def test_thai_like_windows_dont_count_once_the_screen_found_thai():
@@ -100,11 +109,11 @@ def test_thai_like_windows_dont_count_once_the_screen_found_thai():
 
 def test_rule_finds_the_cut_offs_with_no_false_alarm_that_catch_the_most():
     read = {"schema": 1, "label": "read", "files": {
-        "da_dk/1.wav": {"windows": [["no", 0.7, 0.0], ["da", 0.9, 0.0], ["da", 0.9, 0.0]]},
+        "da_dk/1.wav": {"windows": [["is", 0.7, 0.0], ["da", 0.9, 0.0], ["da", 0.9, 0.0]]},
         "en/2.wav": {"windows": [["en", 0.99, 0.0]] * 5}}}
     unread = {"schema": 1, "label": "unread", "files": {
-        "nb_no/1.wav": {"windows": [["no", 0.95, 0.0]] * 4},
-        "nb_no/2.wav": {"windows": [["no", 0.65, 0.0], ["no", 0.9, 0.0], ["sv", 0.8, 0.0]]}}}
+        "is_is/1.wav": {"windows": [["is", 0.95, 0.0]] * 4},
+        "is_is/2.wav": {"windows": [["is", 0.65, 0.0], ["is", 0.9, 0.0], ["sv", 0.8, 0.0]]}}}
     r = ls.rule([read, unread], thai.THAI_LIKE)
     assert (r["read_files"], r["unread_files"]) == (2, 2)
     assert r["best"]["false_alarms"] == 0 and r["best"]["hits"] == 2
@@ -127,12 +136,13 @@ def _fleurs():
     return mod
 
 
-def test_fleurs_pins_a_test_set_for_every_language_audiointake_reads_and_eight_it_doesnt():
+def test_fleurs_pins_a_test_set_for_every_language_audiointake_reads_and_eight_the_core_models_and_thai_dont():
     from audiointake.contracts import LANGS
     fl = _fleurs()
     have = {k.split("_", 1)[0] for k in fl.PARQUETS}
     assert set(LANGS) <= have
-    assert len(fl.LID_UNREAD) == 8 and not {k.split("_", 1)[0] for k in fl.LID_UNREAD} & set(LANGS)
+    unread = {k.split("_", 1)[0] for k in fl.LID_UNREAD}
+    assert len(unread) == 8 and unread & set(LANGS) == {"nb"}      # only the Norwegian pack reads that one
     for lang, (size, sha) in fl.PARQUETS.items():
         assert size > 1_000_000 and len(sha) == 64 and int(sha, 16) >= 0, lang
 

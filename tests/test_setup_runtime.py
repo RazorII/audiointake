@@ -10,12 +10,12 @@ from pathlib import Path
 
 import pytest
 
-from audiointake import lock, platforms
-from audiointake.contracts import ROUTES, Runtime
+from audiointake import errors, lock, platforms
+from audiointake.contracts import ROUTE_OF_LANG, ROUTES, Runtime
 from audiointake.errors import SetupError
 from audiointake.setup import fluidaudio, runtime, store
 
-from test_setup_store import _children_offline, install, installed  # noqa: F401  (fixtures)
+from test_setup_store import COMBOS, _children_offline, install, installed  # noqa: F401  (fixtures)
 
 
 def _entry(pid: str, key: str, suffix: str) -> dict:
@@ -112,6 +112,60 @@ def test_a_needed_route_that_isnt_installed_is_a_warning_and_an_offer_never_a_do
     assert codes == [("pack_not_installed", "asked", "th"), ("language", None, "th")]
     assert probs[0].params["language"] == "Thai" and isinstance(probs[0].params["size"], float)
     assert not called and not network_attempts
+
+
+def _asked(need: str) -> tuple[dict, dict]:
+    """The params of the warning and of the offer a run that asks for one route gets."""
+    _, probs = runtime.resolve(need=frozenset({need}))
+    assert [p.code for p in probs if p.code not in ("no_speaker_labels", "speakers")] == ["pack_not_installed",
+                                                                                          "language"]
+    return dict(probs[0].params), dict(probs[1].params)
+
+
+@pytest.mark.parametrize("lang,route", [("hu", "hu_vote"), ("nb", "norwegian_turns"), ("th", "thai_turns")])
+def test_an_offer_quotes_the_packs_own_download(installed, monkeypatch, lang, route):
+    """Not what core or the speaker program would still fetch, and 0 only when nothing is left: a remainder too small
+    for one decimal stays a remainder."""
+    install(())
+    monkeypatch.setattr(store, "GB", 1000)                                       # the made-up weights are 333 bytes
+    monkeypatch.setattr(fluidaudio, "check", lambda: None)                       # its source is still to be fetched
+    asked, offer = _asked(route)
+    assert asked["size"] == 0 == offer["size"] and store.plan([lang])["fetch_bytes"] > 0
+    assert "nothing to download" in errors.render("pack_not_installed", asked)
+    assert "nothing to download" in errors.render("language", offer)
+    weights = store.blob_path("test/whisper", installed.specs["whisper"]["files"][1]["blob"])
+    weights.unlink()
+    asked, offer = _asked(route)
+    assert asked["size"] == 0.3 == offer["size"]
+    assert "(+0.3 GB)" in errors.render("pack_not_installed", asked) and "(+0.3 GB)" in errors.render("language", offer)
+    monkeypatch.setattr(store, "GB", 1_000_000)
+    asked, offer = _asked(route)
+    assert 0 < asked["size"] < 0.001 and "(+0.1 GB)" in errors.render("pack_not_installed", asked)
+
+
+@pytest.mark.parametrize("packs", COMBOS)
+def test_every_mix_of_packs_gives_its_own_routes_and_offers_the_rest(installed, packs):
+    """Each pack switches on its own routes, alone or beside the others, and a missing one is offered with nothing to
+    download as soon as another brought the shared model."""
+    routes = {"hu": {"hu_vote", "thai_screen"}, "th": {"thai_screen", "thai_turns"},
+              "nb": {"norwegian_turns", "thai_screen"}}
+    install(packs)
+    rt, probs = runtime.resolve(need=frozenset(ROUTE_OF_LANG.values()))
+    assert rt.routes == frozenset().union(*(routes[p] for p in packs))
+    assert ("whisper" in rt.models) == bool(packs) and ("typhoon" in rt.models) == ("th" in packs)
+    missing = sorted(set(routes) - set(packs))
+    assert sorted(p.params["code"] for p in probs if p.code == "pack_not_installed") == missing
+    assert sorted(p.params["code"] for p in probs if p.code == "language") == missing
+
+
+def test_a_broken_norwegian_pack_is_switched_off_with_a_warning(installed):
+    install(("nb",))
+    weights = store.blob_path("test/whisper", installed.specs["whisper"]["files"][1]["blob"])
+    weights.write_bytes(b"#" * weights.stat().st_size)
+    rt, probs = runtime.resolve()
+    assert rt.routes == frozenset() and "whisper" not in rt.models
+    [p] = probs
+    assert p.code == "pack_broken" and p.params["pack"] == "nb" and p.params["language"] == "Norwegian"
 
 
 def test_need_names_routes_only(installed):

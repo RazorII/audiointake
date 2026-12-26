@@ -8,7 +8,7 @@ import string
 import pytest
 
 from audiointake import errors
-from audiointake.contracts import Problem
+from audiointake.contracts import LANGUAGE_NAMES, PACK_OF_LANG, Problem
 
 ERRORS = {
     2: ["bad_arguments", "input_missing", "input_not_file", "input_not_downloaded", "input_not_readable",
@@ -24,8 +24,9 @@ ERRORS = {
 }
 WARNINGS = ["pack_not_installed", "speech_not_transcribed", "no_speaker_labels", "speakers_failed", "merge_failed",
             "speaker_cap", "speaker_count_differs", "fill_failed", "hungarian_vote_failed", "thai_failed",
+            "norwegian_heard", "norwegian_failed", "norwegian_skipped",
             "unsupported_language", "memory_unmeasured", "canary_unavailable", "canary_failed", "fluidaudio_tag_moved"]
-NOTES = ["already_done", "from_transcript", "voices_changed", "names_unchanged", "no_speech",
+NOTES = ["already_done", "from_transcript", "voices_changed", "names_unchanged", "no_speech", "norwegian_none",
          "recorded_at_from_file_date", "voices_model_mismatch", "voices_skipped", "pack_fetched", "already_enrolled"]
 OFFERS = ["language", "speakers", "names", "remember"]
 
@@ -53,7 +54,8 @@ FIELDS = {
     "speech_not_transcribed": {"minutes", "seconds"}, "no_speaker_labels": {"reason", "id"},
     "speakers_failed": {"step", "fallback", "log"}, "merge_failed": {"log"}, "speaker_cap": set(),
     "speaker_count_differs": {"expected", "found", "id"}, "fill_failed": set(), "hungarian_vote_failed": set(),
-    "thai_failed": set(), "unsupported_language": {"file", "language"},
+    "thai_failed": set(), "norwegian_heard": {"share", "id"}, "norwegian_failed": set(), "norwegian_skipped": set(),
+    "norwegian_none": {"file"}, "unsupported_language": {"file", "language"},
     "memory_unmeasured": {"gb"}, "canary_unavailable": {"host"},
     "canary_failed": {"found", "of", "speakers"},
     "fluidaudio_tag_moved": {"tag", "commit"}, "already_done": {"file"},
@@ -91,8 +93,8 @@ def test_registry_is_exactly_the_documented_codes():
 def test_every_code_has_words_and_nothing_else_does():
     worded = set(errors.MESSAGES) | set(errors.VARIANTS) | set(errors.OFFERS)
     assert worded == set(errors.CODES)
-    assert not (set(errors.MESSAGES) & set(errors.VARIANTS))
-    assert set(errors.OFFERS) == set(OFFERS)
+    assert not (set(errors.MESSAGES) | set(errors.OFFERS)) & set(errors.VARIANTS)
+    assert set(errors.OFFERS) == set(OFFERS) - {"language"} and set(errors.DEFAULT_VARIANT) == set(errors.VARIANTS)
 
 
 @pytest.mark.parametrize("code", sorted(FIELDS))
@@ -126,8 +128,14 @@ def test_missing_params_stay_visible():
 @pytest.mark.parametrize("params,variant", [
     ({"reason": "detected", "code": "hu"}, "detected_hu"), ({"reason": "detected", "code": "th"}, "detected_th"),
     ({"reason": "asked", "code": "hu"}, "asked"), ({"reason": "no_room"}, "no_room"),
-    ({"reason": "detected", "code": "zz"}, "asked"), ({}, "asked"),
-    ({"reason": "detected", "pack": "hu"}, "asked"),           # the language is `code`, never `pack`
+    ({"reason": "detected", "code": "zz"}, "detected"), ({}, "detected"),       # nobody asked
+    ({"reason": "detected", "code": "nb"}, "detected"),
+    ({"reason": "detected", "pack": "hu"}, "detected"),        # the language is `code`, never `pack`
+    ({"reason": "asked", "code": "nb", "size": 0}, "asked_no_download"),
+    ({"reason": "detected", "code": "hu", "size": 0.0}, "detected_hu_no_download"),
+    ({"reason": "detected", "code": "th", "size": 0}, "detected_th_no_download"),
+    ({"reason": "detected", "code": "nb", "size": 0}, "detected_no_download"),
+    ({"reason": "no_room", "size": 0}, "no_room"),
 ])
 def test_pack_not_installed_variants(params, variant):
     assert errors.variant_of("pack_not_installed", params) == variant
@@ -140,6 +148,62 @@ def test_pack_not_installed_detected_fills_both_figures():
     assert "About 42 % of the words" in out
     assert "20.1 % with core, 9.9 % with the pack" in out
     assert "(+3.1 GB)" in out and "{" not in out
+
+
+@pytest.mark.parametrize("params,words", [
+    ({"code": "hu", "language": "Hungarian", "size": 3.08},
+     "Hungarian is read better with the Hungarian pack: `audiointake apply R --lang hu` downloads it (+3.1 GB) and "
+     "redoes this recording."),
+    ({"code": "th", "language": "Thai", "size": 6.2},
+     "Thai needs the Thai pack: `audiointake apply R --lang th` downloads it (+6.2 GB) and redoes this recording."),
+    ({"code": "nb", "language": "Norwegian", "size": 3.08},
+     "Norwegian needs the Norwegian pack: `audiointake apply R --lang nb` downloads it (+3.1 GB) and redoes this "
+     "recording."),
+    *(({"code": c, "language": LANGUAGE_NAMES[c], "size": 0},
+       f"`audiointake apply R --lang {c}` redoes this recording with the {LANGUAGE_NAMES[c]} pack. There's nothing to "
+       "download.") for c in PACK_OF_LANG),
+])
+def test_the_language_offers_words(params, words):
+    assert errors.render("language", {"id": "R", **params}) == words
+
+
+def test_an_asked_for_pack_with_nothing_to_download():
+    assert errors.render("pack_not_installed", {"reason": "asked", "code": "nb", "language": "Norwegian", "size": 0,
+                                                "id": "R"}) == (
+        "You asked for Norwegian, but its pack isn't set up, so the core models read this recording. `audiointake apply "
+        "R --lang nb` sets it up and redoes it. There's nothing to download.")
+
+
+@pytest.mark.parametrize("code,params,words", [
+    ("norwegian_heard", {"share": 62.5, "id": "R"},
+     "63 % of this recording sounds Norwegian, which the core models write as Swedish. `audiointake apply R --lang nb` "
+     "transcribes it again with the Norwegian pack."),
+    ("norwegian_failed", {}, "The Norwegian parts couldn't be read, so they're written as the core models heard them, "
+                             "which looks like Swedish."),
+    ("norwegian_none", {"file": "x.m4a"}, "No Norwegian was found in x.m4a, so its transcript is the core models' own."),
+    ("norwegian_skipped", {}, "This recording is mostly Hungarian and was transcribed as Hungarian, so its Norwegian "
+                              "parts weren't read on their own."),
+])
+def test_the_norwegian_messages(code, params, words):
+    assert errors.render(code, params) == words
+
+
+@pytest.mark.parametrize("size", [0, 0.0, 1e-9, 0.04, 0.05, 0.3, 3.0835, 9.3])
+@pytest.mark.parametrize("lang", sorted(LANGUAGE_NAMES))
+def test_no_false_words_for_any_language_and_size(lang, size):
+    """Every language with every reason: "You asked for" only when somebody did, a download only with its size, never
+    "+0 GB", and no other language's name."""
+    params = {"code": lang, "language": LANGUAGE_NAMES[lang], "size": size, "id": "R", "share": 40,
+              **errors.pack_wer_params("hu")}
+    said = {r: errors.render("pack_not_installed", {"reason": r, **params}) for r in ("asked", "detected")}
+    said["offer"] = errors.render("language", params)
+    for reason, words in said.items():
+        assert ("You asked for" in words) == (reason == "asked"), words
+        assert ("nothing to download" in words) == (size == 0) and ("downloads" in words) == (size > 0), words
+        assert re.findall(r"\(\+(.*?) GB\)", words) == ([errors.format_number("size", size)] if size else []), words
+        assert "+0 GB" not in words and "{" not in words and f"`audiointake apply R --lang {lang}`" in words, words
+        named = {n for n in LANGUAGE_NAMES.values() if re.search(rf"\b{n}\b(?!-sounding)", words)}
+        assert named == {LANGUAGE_NAMES[lang]}, words
 
 
 def test_pack_wer_is_measured_and_the_pack_is_better():
@@ -186,7 +250,8 @@ def test_a_code_param_never_collides_with_the_problem_code(code, params):
 
 # --------------------------------------------------------------------------- numbers, lists, context
 @pytest.mark.parametrize("field,value,want", [
-    ("size", 4.25, "4.3"), ("size", 4, "4"), ("size", 0.38, "0.4"), ("need", 6.01, "6.1"), ("free", 6.09, "6"),
+    ("size", 4.25, "4.3"), ("size", 4, "4"), ("size", 0.38, "0.4"), ("size", 0.02, "0.1"),
+    ("size", 0, "0"), ("need", 0.0, "0"), ("need", 6.01, "6.1"), ("free", 6.09, "6"),
     ("score", 0.4399, "0.43"), ("score", 0.6129, "0.61"), ("seconds", 7.96, "7.9"), ("seconds", 41.0, "41"),
     ("seconds", 12, "12"), ("percent", 19.5, "20"), ("share", 8.4, "8"), ("minutes", 3.9, "3"), ("gb", 16, "16"),
     ("core_wer", 12.65, "12.7"), ("expected", 4, "4"), ("count", 2.0, "2"), ("seconds", -0.04, "0"),

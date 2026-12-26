@@ -9,6 +9,7 @@ loopback proxy for anything that isn't loopback, and an attempt to reach the int
 from __future__ import annotations
 
 import hashlib
+import itertools
 import json
 import os
 import stat
@@ -18,6 +19,7 @@ from pathlib import Path
 import pytest
 
 from audiointake import lock, platforms
+from audiointake.contracts import LANGUAGE_NAMES, PACK_OF_LANG
 from audiointake.errors import SetupError, UsageError
 from audiointake.setup import fluidaudio, manifest, smoke, store
 from audiointake.setup import ffmpeg as ffm
@@ -102,7 +104,7 @@ def _fake_ffmpeg(folder: Path) -> Path:
 
 @pytest.fixture
 def installed(tmp_path, monkeypatch):
-    """A world with core, hu and th described and their files already on disk (nothing installed yet)."""
+    """A world with core, hu, th and nb described and their files already on disk (nothing installed yet)."""
     for name, sub in (("AUDIOINTAKE_HOME", "data"), ("AUDIOINTAKE_CACHE", "cache"), ("HF_HUB_CACHE", "hf/hub")):
         (tmp_path / sub).mkdir(parents=True)
         monkeypatch.setenv(name, str(tmp_path / sub))
@@ -146,7 +148,9 @@ def installed(tmp_path, monkeypatch):
                    {"path": "weights.safetensors", "size": len(out_w), "sha256": _sha(out_w)},
                    {"path": "config.json", "size": len(out_c), "sha256": _sha(out_c)}]},
                "layout": {"dir_name": "ty-5555555"}, "smoke": {"kind": "typhoon", "seconds": 3}}]}
-    packs = {p["id"]: manifest.parse(json.dumps(p).encode()) for p in (core, hu, th)}
+    nb = {"schema": 1, "id": "nb", "version": 1, "title": "Norwegian", "language": "nb", "requires": ["core"],
+          "routes": ["norwegian_turns", "thai_screen"], "models": [whisper]}
+    packs = {p["id"]: manifest.parse(json.dumps(p).encode()) for p in (core, hu, th, nb)}
     monkeypatch.setattr(manifest, "_CACHE", dict(packs))
     for key in ("ultra", "v3", "nemotron", "whisper", "typhoon_source"):
         w.place_hf(key)
@@ -184,6 +188,10 @@ def installed(tmp_path, monkeypatch):
     monkeypatch.setattr(fluidaudio, "check", lambda: {"path": str(w.fa), "built_at": "t", "build_seconds": 1.0})
     monkeypatch.setattr(store, "run_canary", fake_canary)
     return w
+
+
+LANGUAGE_PACKS = tuple(p for p in store.PACKS if p != "core")
+COMBOS = [c for n in range(len(LANGUAGE_PACKS) + 1) for c in itertools.combinations(LANGUAGE_PACKS, n)]
 
 
 def install(packs=("hu", "th"), **kw):
@@ -397,7 +405,8 @@ def test_status_and_plan(installed):
     assert not rows["core"]["installed"]
     install()
     rows = {r["id"]: r for r in store.status()}
-    assert all(r["installed"] and r["verified"] for r in rows.values())
+    assert {i: (r["installed"], r["verified"]) for i, r in rows.items()} == {
+        "core": (True, True), "hu": (True, True), "th": (True, True), "nb": (False, False)}
     p = store.plan(["hu", "th"])
     assert p["fetch_bytes"] >= 0 and p["packs"]["hu"] == 0 and p["packs"]["th"] == 0
     assert set(p) >= {"fetch_bytes", "disk_needed_bytes", "disk_free_bytes", "minutes_low", "minutes_high", "hosts"}
@@ -477,6 +486,72 @@ def test_remove_keeps_shared_and_foreign_models(installed):
         store.remove("hu")
     assert not store.blob_path("test/whisper", w.specs["whisper"]["files"][1]["blob"]).exists()
     assert store.blob_path("test/ultra", w.specs["ultra"]["files"][1]["blob"]).exists()   # never downloaded by us
+
+
+def _whisper_is_there(w: World) -> bool:
+    d = w.specs["whisper"]
+    here = {store.blob_path(d["repo"], f["blob"]).exists() for f in d["files"]}
+    assert len(here) == 1                                                       # all of its files, or none
+    return here.pop()
+
+
+def test_every_pack_has_its_languages_name():
+    assert store.PACK_NAMES == {"core": "core", **{p: LANGUAGE_NAMES[lang] for lang, p in PACK_OF_LANG.items()}}
+
+
+def test_there_are_eight_mixes_of_three_packs():
+    assert LANGUAGE_PACKS == ("hu", "th", "nb") and len(set(COMBOS)) == len(COMBOS) == 8
+
+
+@pytest.mark.parametrize("packs", COMBOS)
+def test_every_mix_of_packs_is_planned_and_stamped_on_its_own(installed, packs):
+    """The shared model counts once, for the first pack that brings it; only the packs asked for get a stamp, and
+    another pack is then planned at nothing for the model they share."""
+    w = installed
+    weights = store.blob_path("test/whisper", w.specs["whisper"]["files"][1]["blob"])
+    data = weights.read_bytes()
+    weights.unlink()
+    plan = store.plan(packs)
+    assert list(plan["packs"]) == ["core", *packs]
+    assert [plan["packs"][p] for p in packs] == [len(data), 0, 0][:len(packs)]
+    assert plan["fetch_bytes"] - plan["packs"]["core"] == (len(data) if packs else 0)
+    for p in LANGUAGE_PACKS:                                                    # alone, each pack has to bring it
+        assert store.plan([p])["packs"][p] == len(data)
+    weights.write_bytes(data)
+    res = install(packs)
+    assert res["exit"] == 0 and [p["id"] for p in res["packs"]] == ["core", *packs]
+    assert [p for p in LANGUAGE_PACKS if store.read_stamp(p) is not None] == list(packs)
+    assert [r["id"] for r in store.status() if r["installed"] and r["verified"]] == ["core", *packs]
+    assert all("whisper" in store.read_stamp(p)["models"] for p in packs) and store.verify(full=True) == []
+    if packs:
+        assert [store.plan([p])["packs"][p] for p in LANGUAGE_PACKS] == [0, 0, 0]
+
+
+@pytest.mark.parametrize("order", [o for c in COMBOS if c for o in itertools.permutations(c)],
+                         ids=lambda o: "-".join(o))
+def test_the_shared_model_goes_with_the_last_pack_that_needs_it(installed, order):
+    w = installed
+    install(order)
+    _downloaded(w, "whisper")
+    for i, pid in enumerate(order):
+        assert _whisper_is_there(w)
+        with lock.run_lock():
+            out = store.remove(pid)
+        left = [p for p in LANGUAGE_PACKS if p in order[i + 1:]]
+        assert [p for p in LANGUAGE_PACKS if store.read_stamp(p) is not None] == left
+        assert ("whisper" in out["kept_shared"]) == _whisper_is_there(w) == bool(left)
+        assert store.verify(full=True) == []                                    # core and the packs left still pass
+
+
+@pytest.mark.parametrize("packs", COMBOS)
+def test_uninstall_takes_every_mix_of_packs(installed, packs):
+    w = installed
+    install(packs)
+    _downloaded(w, "whisper")
+    with lock.run_lock():
+        store.uninstall(keep_voices=False, plan=False)
+    assert not _whisper_is_there(w) and not store.stamp_path("core").parent.exists()
+    assert store.blob_path("test/ultra", w.specs["ultra"]["files"][1]["blob"]).exists()      # never downloaded by us
 
 
 def _old_revision(repo: str, rev: str = "9" * 40) -> dict:

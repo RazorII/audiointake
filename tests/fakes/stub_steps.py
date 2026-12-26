@@ -3,7 +3,8 @@
 ``transcribe`` runs the fake recogniser twice as children through ``proc.run`` (primary, then fill), as the real
 ensemble runs parakeet-mlx, and writes ``<outdir>/<template>.json`` and ``.txt``. What the description's
 ``ensemble`` says (``hu_route``, ``hu_share``, ``thai``) comes back on the ``EnsembleResult``, with the tag the
-real ensemble would print. ``merge`` is a sentence-level merge with the engine's numbering rule; ``count_speakers``,
+real ensemble would print. ``norwegian_summary`` gives what the description's ``norwegian`` says as the Norwegian
+step's own summary. ``merge`` is a sentence-level merge with the engine's numbering rule; ``count_speakers``,
 ``slim``, ``enroll_clips`` and ``enroll_label`` behave as the engine's do, on made-up data: the same return shapes,
 ``results`` on an exception from a multi-clip enroll, and ``SpeakerIdError`` for the engine's own failures. Finding
 and filling holes is the engine's own (``steps.holes``, plain Python there); the fake tool Python stands in for its child.
@@ -17,7 +18,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from audiointake import errors, proc
-from audiointake.contracts import EnsembleResult, Log, Merged, Problem, Runtime, ThaiSummary, Turn
+from audiointake.contracts import EnsembleResult, Log, Merged, NorwegianSummary, Problem, Runtime, ThaiSummary, Turn
 
 from fakes import MODEL_SHA, read_desc, undecodable
 
@@ -109,6 +110,12 @@ def transcribe(audio: Path, outdir: Path, template: str, fmt: str, rt: Runtime, 
     return EnsembleResult(tag=tag, json_path=final, txt_path=txt, hu_share=float(e.get("hu_share", 0.01)),
                           hu_detected=hu_route in ("vote", "vote_failed", "no_pack"), hu_route=hu_route,
                           fill_ok=fill_ok, thai=thai)
+
+
+def norwegian_summary(d: Mapping[str, Any]) -> NorwegianSummary:
+    """What the Norwegian step says about a fake recording: the fields its description gives as ``norwegian``; the
+    summary of a step that didn't run without it."""
+    return NorwegianSummary(**{"ran": "norwegian" in d, **(d.get("norwegian") or {})})
 
 
 def _segments(text: str | None) -> list[dict[str, Any]]:

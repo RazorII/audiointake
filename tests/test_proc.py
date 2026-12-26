@@ -219,6 +219,7 @@ def test_how_a_child_ended():
 def test_child_timeouts():
     assert proc.child_timeout("parakeet", 100) == 600 and proc.child_timeout("parakeet", 1000) == 3000
     assert proc.child_timeout("whisper", 100) == 900 and proc.child_timeout("thai", 600) == 1800
+    assert proc.child_timeout("norwegian", 100) == 900 and proc.child_timeout("norwegian", 600) == 1800
     assert proc.child_timeout("fluidaudio", 100) == 300 and proc.child_timeout("fluidaudio", 4000) == 4000
     assert proc.child_timeout("speaker_id", 100) == 600 and proc.child_timeout("speaker_id", 14400) == 3600
     assert proc.child_timeout("ffmpeg", 100) == 600 and proc.child_timeout("ffmpeg", 4000) == 4000

@@ -32,7 +32,7 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, os.fspath(ROOT / "src"))
 
-from audiointake.contracts import LANGS  # noqa: E402
+from audiointake.contracts import LANGS, WHISPER_LANG  # noqa: E402
 
 SCHEMA = 1
 SCREEN_TH = 0.5                                    # steps/thai.py SCREEN: the screen found Thai at this P(th)
@@ -118,10 +118,15 @@ def counted(wins: list[list[Any]], thai_like: Sequence[str]) -> list[list[Any]]:
     return list(wins)
 
 
+def is_read(heard: str, read: Sequence[str] = LANGS) -> bool:
+    """Whether audiointake reads the language Whisper heard; Whisper's codes for Norwegian aren't ours."""
+    return WHISPER_LANG.get(heard, heard) in read
+
+
 def warns(wins: list[list[Any]], k: int, f: float, p_min: float, thai_like: Sequence[str],
           read: Sequence[str] = LANGS) -> bool:
     c = counted(wins, thai_like)
-    n = sum(1 for w in c if w[0] not in read and w[1] >= p_min)
+    n = sum(1 for w in c if not is_read(w[0], read) and w[1] >= p_min)
     return bool(c) and n >= k and n / len(c) >= f
 
 
@@ -141,7 +146,7 @@ def rule(tallies: list[dict[str, Any]], thai_like: Sequence[str]) -> dict[str, A
         for name, v in t["files"].items():
             lang = name.split("/", 1)[0] if "/" in name else "(top level)"
             acc = per_lang.setdefault(f"{t['label']}:{lang}", [0, 0])
-            acc[0] += sum(1 for w in v["windows"] if w[0] not in LANGS)
+            acc[0] += sum(1 for w in v["windows"] if not is_read(w[0]))
             acc[1] += len(v["windows"])
     return {"read_files": n_read, "unread_files": n_unread, "best": best, "grid": grid,
             "per_language": {k: {"not_read_windows": a, "windows": b} for k, (a, b) in sorted(per_lang.items())}}

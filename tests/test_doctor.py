@@ -57,7 +57,7 @@ def test_a_set_up_mac_is_ready(installed, toolchain_ok, network_attempts):
     rep = doctor.report(verify=True, selftest=True)
     assert rep["exit"] == 0 and rep["problems"] == [] and rep["warnings"] == []
     assert rep["routes"] == ["hu_vote", "thai_screen", "thai_turns"]
-    assert all(p["verified"] for p in rep["packs"])
+    assert {p["id"]: p["verified"] for p in rep["packs"]} == {"core": True, "hu": True, "th": True, "nb": False}
     assert rep["speakers"]["built"] and rep["speakers"]["tag"] == fluidaudio.TAG
     assert rep["selftest"]["ok"] is True and installed.calls["canary"] == 2       # setup's, then the self-test's
     assert all(not p["outdated"] for p in rep["packs"])
@@ -135,7 +135,7 @@ def test_about_lists_models_licences_hosts_and_folders(installed, network_attemp
     keys = {m["key"] for m in a["models"]}
     assert keys == {"ultra", "v3", "nemotron", "campplus", "whisper", "typhoon"}
     whisper = next(m for m in a["models"] if m["key"] == "whisper")
-    assert whisper["packs"] == ["hu", "th"] and whisper["licence"] == "MIT"
+    assert whisper["packs"] == ["hu", "th", "nb"] and whisper["licence"] == "MIT"
     typhoon = next(m for m in a["models"] if m["key"] == "typhoon")
     assert typhoon["converted"] and typhoon["revision"] == "5" * 40
     assert a["fluidaudio"]["licence"]["spdx"] == "Apache-2.0" and a["fluidaudio"]["commit"] == fluidaudio.COMMIT

@@ -3,7 +3,8 @@
 ``FakeSetup(root, ...)`` installs the fake programs under ``root/bin`` and answers ``resolve`` the way the
 contracts docstring defines it: ``need`` never switches a route on, a needed route that's missing gives
 ``pack_not_installed`` (reason ``asked``) and a ``language`` offer, ``speakers=False`` means no FluidAudio and no
-warning, and a missing FluidAudio gives ``no_speaker_labels`` and a ``speakers`` offer. Each ``resolve`` makes a
+warning, and a missing FluidAudio gives ``no_speaker_labels`` and a ``speakers`` offer. A pack that is only the
+shared Whisper model (``hu``, ``nb``) costs nothing once another language pack is there. Each ``resolve`` makes a
 fresh ``<cache>/work/<run-id>/``. Every call is kept in ``calls``.
 """
 from __future__ import annotations
@@ -16,11 +17,13 @@ from types import SimpleNamespace
 from typing import Any
 
 from audiointake import __version__, errors, fsutil, platforms, voices
-from audiointake.contracts import LANGUAGE_NAMES, PACK_TERMS, ROUTE_OF_LANG, Model, Problem, Runtime, Tools
+from audiointake.contracts import LANGUAGE_NAMES, PACK_TERMS, PACKS, ROUTE_OF_LANG, Model, Problem, Runtime, Tools
 
 from fakes import install_shims
 
-PACK_ROUTES = {"hu": ("hu_vote", "thai_screen"), "th": ("thai_screen", "thai_turns")}
+PACK_ROUTES = {"hu": ("hu_vote", "thai_screen"), "th": ("thai_screen", "thai_turns"),
+               "nb": ("norwegian_turns", "thai_screen")}
+SHARED_ONLY = ("hu", "nb")                # packs that are nothing but the Whisper model every language pack shares
 LANG_OF_ROUTE = {v: k for k, v in ROUTE_OF_LANG.items()}
 FLUIDAUDIO_SOURCE = 0.25e9
 
@@ -40,7 +43,7 @@ class FakeSetup:
         self.setup_error = setup_error
         self.problems = list(problems)
         self.install_result = install_result
-        self.sizes = sizes or {"core": 4.3e9, "hu": 3.1e9, "th": 9.3e9}
+        self.sizes = sizes or {"core": 4.3e9, "hu": 3.1e9, "th": 9.3e9, "nb": 3.1e9}
         self.free_bytes = free_bytes
         self.doctor_result = doctor_result
         self.fluidaudio_tag = fluidaudio_tag
@@ -53,6 +56,17 @@ class FakeSetup:
         d.mkdir(parents=True, exist_ok=True)
         for pid in self.packs:
             (d / f"{pid}.json").write_text(json.dumps({"id": pid, "version": 1}), encoding="utf-8")
+
+    def _own(self, pack_ids: Iterable[str]) -> dict[str, float]:
+        """What each of these packs would download itself, as setup's plan counts it: 0 for one that's installed, and
+        the shared model once, with the first pack that brings it."""
+        shared = any(p in self.packs for p in PACK_ROUTES)
+        out: dict[str, float] = {}
+        for p in pack_ids:
+            here = p in self.packs or (shared and p in SHARED_ONLY)
+            out[p] = 0 if here else self.sizes.get(p, 0)
+            shared = shared or p in PACK_ROUTES
+        return out
 
     # ------------------------------------------------------------------ runtime.resolve
     @property
@@ -96,7 +110,7 @@ class FakeSetup:
             if route not in self.routes:
                 code = LANG_OF_ROUTE[route]
                 params = {"reason": "asked", "code": code, "language": LANGUAGE_NAMES[code],
-                          "size": round(self.sizes[code] / 1e9, 1)}
+                          "size": round(self._own([code])[code] / 1e9, 1)}
                 probs.append(errors.problem("pack_not_installed", **params))
                 probs.append(errors.problem("language", code=code, language=LANGUAGE_NAMES[code],
                                             size=params["size"]))
@@ -108,7 +122,7 @@ class FakeSetup:
     # ------------------------------------------------------------------ store, doctor, about
     def plan(self, pack_ids: list[str]) -> dict[str, Any]:
         self.calls.append(("plan", {"pack_ids": list(pack_ids)}))
-        packs = {p: (0 if p in self.packs else self.sizes.get(p, 0)) for p in pack_ids}
+        packs = self._own(pack_ids)
         if not self.fluidaudio:                       # the speaker program's source counts under core, as in setup
             packs["core"] = packs.get("core", 0) + FLUIDAUDIO_SOURCE
         fetch = sum(packs.values())
@@ -128,10 +142,9 @@ class FakeSetup:
             return dict(self.install_result)
         progress("installing")
         packs = []
-        for p in pack_ids:
-            fetched = 0 if p in self.packs else int(self.sizes.get(p, 0))
+        for p, fetched in self._own(pack_ids).items():
             self.packs.add(p)
-            packs.append({"id": p, "installed": True, "verified": True, "fetched_bytes": fetched})
+            packs.append({"id": p, "installed": True, "verified": True, "fetched_bytes": int(fetched)})
         self._stamp()
         return {"exit": 0, "packs": packs, "warnings": [], "errors": []}
 
@@ -147,7 +160,7 @@ class FakeSetup:
     def status(self) -> list[dict[str, Any]]:
         self.calls.append(("status", {}))
         return [{"id": p, "installed": p in self.packs, "verified": p in self.packs, "version": 1}
-                for p in ("core", "hu", "th")]
+                for p in PACKS]
 
     def doctor(self, *, verify: bool, selftest: bool) -> dict[str, Any]:
         self.calls.append(("doctor", {"verify": verify, "selftest": selftest}))

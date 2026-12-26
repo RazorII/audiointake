@@ -88,7 +88,7 @@ def test_setup_failure_passes_its_exit_through(monkeypatch, tmp_path, capsys):
 
 def test_packs(fx, capsys):
     code, obj, _ = cli_json(capsys, "packs", "list")
-    assert code == 0 and [p["id"] for p in obj["packs"]] == ["core", "hu", "th"]
+    assert code == 0 and [p["id"] for p in obj["packs"]] == ["core", "hu", "th", "nb"]
     code, obj, _ = cli_json(capsys, "packs", "remove", "core")
     assert code == 2 and obj["error"]["code"] == "core_required"
     code, obj, _ = cli_json(capsys, "packs", "remove", "hu")
@@ -123,7 +123,7 @@ def test_uninstall(fx, capsys):
 def test_a_thai_language_offer_prints_the_models_terms_under_its_line_only(fx, tmp_path, capsys):
     code, out, _ = cli(capsys, "transcribe", audio(tmp_path / "x.m4a"), "--lang", "hu,th")
     lines = out.splitlines()
-    th = next(i for i, line in enumerate(lines) if line.startswith("  - Thai is read better with the Thai pack"))
+    th = next(i for i, line in enumerate(lines) if line.startswith("  - Thai needs the Thai pack"))
     assert code == 0 and lines[th + 1] == f"    {PACK_TERMS['th']}"
     assert [line for line in lines if "opentyphoon" in line.lower()] == [lines[th + 1]]    # not under Hungarian
     code, obj, _ = cli_json(capsys, "transcribe", audio(tmp_path / "y.m4a"), "--lang", "hu,th")
@@ -234,6 +234,8 @@ COVERED = {
     "fill_failed": "test_pipeline::test_fill_failed",
     "hungarian_vote_failed": "test_pipeline::test_hungarian_vote_failed_and_thai_failed",
     "thai_failed": "test_pipeline::test_hungarian_vote_failed_and_thai_failed",
+    **{c: "test_errors::test_the_norwegian_messages" for c in ("norwegian_heard", "norwegian_failed",
+                                                               "norwegian_skipped", "norwegian_none")},
     "unsupported_language": "test_pipeline::test_unsupported_language",
     "memory_unmeasured": "test_platforms::test_memory_warning",
     "canary_unavailable": "test_doctor::test_a_self_test_without_its_clip_says_so",

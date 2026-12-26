@@ -17,7 +17,7 @@ Where things go:
   delete; a model that was in the cache before audiointake stays.
 * A stamp also pins what it was made from: the pack's version and, per model, its revision and its files'
   hashes. A stamp that no longer matches the shipped manifest (a release that changed a pin) is *outdated*: core
-  outdated stops a run (exit 3) and ``doctor`` says so the same way; an outdated hu or th pack is switched off
+  outdated stops a run (exit 3) and ``doctor`` says so the same way; an outdated language pack is switched off
   with a warning, as a broken one is (``pack_check``, the one check ``resolve``, ``verify`` and ``status`` share).
 * ``uninstall`` deletes only the names audiointake creates (``OWNED_DATA`` in ``<data>``, ``OWNED_CACHE`` in
   ``<cache>``), so pointing ``AUDIOINTAKE_HOME`` or ``AUDIOINTAKE_CACHE`` at a shared folder loses nothing else.
@@ -52,7 +52,7 @@ ATTEMPTS = 3
 SLOW_BPS = 256 * 1024          # an attempt's cap: 600 s plus the file's size at this rate
 FAST_BPS, SLOWEST_BPS = 20 * MB, 2 * MB          # setup --plan's time range
 STALE_PARTIAL_S = 24 * 3600
-PACK_NAMES = {"core": "core", "hu": "Hungarian", "th": "Thai"}
+PACK_NAMES = {"core": "core", "hu": "Hungarian", "th": "Thai", "nb": "Norwegian"}
 # PACK_TERMS (contracts): terms a pack's models come with beyond their licence, which setup --plan states before
 # anything is downloaded (THIRD-PARTY.md has them in full).
 Progress = Callable[[str], None]
@@ -1057,7 +1057,7 @@ def _snapshots_in_use() -> set[tuple[str, str]]:
 def prune(verified_keys: Iterable[str]) -> dict:
     """After a pin bump: delete what downloads.json lists for an older revision of a model whose current pin was
     just installed and verified (``verified_keys``), unless a pack stamp on this Mac still points at it. Nothing
-    of a model this setup didn't verify is touched, so a core-only setup never prunes the hu or th models."""
+    of a model this setup didn't verify is touched, so a core-only setup never prunes a language pack's models."""
     keys = set(verified_keys)
     current = {m.repo: m.revision for pk in manifest.all_packs() for m in pk.models
                if m.kind == "hf" and m.key in keys}

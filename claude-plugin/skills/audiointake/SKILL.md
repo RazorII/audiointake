@@ -261,6 +261,9 @@ Every warning goes into the summary, in plain words.
 - `fill_failed`: the second speech model failed, so a few words may be missing.
 - `hungarian_vote_failed`: the recording is Hungarian, but the Hungarian model failed, so the core models read it.
 - `thai_failed`: checking the recording for Thai failed, so any Thai in it may come out as nonsense.
+- `norwegian_heard`: part of the recording sounds Norwegian, which the core models write as Swedish; the `language` offer redoes it with the Norwegian pack.
+- `norwegian_failed`: the Norwegian parts couldn't be read, so they're written as the core models heard them, which looks like Swedish.
+- `norwegian_skipped`: the recording is mostly Hungarian and was transcribed as Hungarian, so its Norwegian parts weren't read on their own.
 - `unsupported_language`: much of the recording sounds like a language audiointake doesn't read, so the transcript there is probably wrong; no pack reads it. It's checked only when the Hungarian or Thai pack is installed.
 - `memory_unmeasured`: audiointake hasn't been measured on a Mac with this little memory; long recordings may be slow.
 - `canary_unavailable`: setup couldn't fetch its test recording, so it checked the models by their fingerprints and a short test only.
@@ -277,6 +280,7 @@ One closing line for all of them:
 - `voices_changed`: already transcribed, but the voiceprints changed since; the `names` offer updates the names without transcribing again.
 - `names_unchanged`: the names stayed as they were, because the voiceprint folder that offer came from is gone or no longer known. Run `audiointake transcribe` on the recording again with `--voices` and that folder, or put the folder back and repeat the `apply`.
 - `no_speech`: no speech was found; the transcript is empty.
+- `norwegian_none`: Norwegian was asked for, but none was found, so the transcript is the core models' own.
 - `recorded_at_from_file_date`: the recording date comes from the file's date, which may be when it was copied.
 - `voices_model_mismatch`: some voiceprints were made with another speaker model and were left out.
 - `voices_skipped`: some files in the voiceprint folder aren't voiceprints and were skipped.
@@ -287,8 +291,14 @@ One closing line for all of them:
 
 Each offer's `summary` in the record is one of these, filled in: relay it word for word, one line per option. (For a `language` offer, `{code}` is its option and `{language}` and `{size}` come from the `pack_not_installed` warning on the same record; for a `remember` offer, `{label}` is its option and `{seconds}` that label's `speech_s`.) After the line for a `language` offer's `th` option, add one more: the Thai model comes with OpenTyphoon's terms (opentyphoon.ai/tac).
 
-- `language`:
+- `language`, for a language the core models read too:
   > {language} is read better with the {language} pack: `audiointake apply {id} --lang {code}` downloads it (+{size} GB) and redoes this recording.
+
+  For one they can't write:
+  > {language} needs the {language} pack: `audiointake apply {id} --lang {code}` downloads it (+{size} GB) and redoes this recording.
+
+  When the pack's models are already on the Mac:
+  > `audiointake apply {id} --lang {code}` redoes this recording with the {language} pack. There's nothing to download.
 - `speakers`:
   > Speaker labels can be added without transcribing again once the speaker program is set up: `audiointake apply {id} --choice speakers`.
 - `names`:

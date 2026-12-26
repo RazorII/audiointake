@@ -32,7 +32,7 @@ def test_import_turns_telemetry_off_first():
 
 
 def test_routes_and_patterns():
-    assert c.ROUTES == ("hu_vote", "thai_screen", "thai_turns", "es_vote")
+    assert c.ROUTES == ("hu_vote", "thai_screen", "thai_turns", "norwegian_turns", "es_vote")
     label = re.compile(c.LABEL_RE)
     assert all(label.match(f"speaker_{k}") for k in range(8))
     assert not any(label.match(x) for x in ("speaker_8", "speaker_10", "Speaker_1", "speaker_1 ", "spk_1"))
@@ -51,7 +51,9 @@ def test_dataclass_fields_in_order():
     assert names(c.ThaiSummary) == ["screened", "windows", "thai_windows", "turns", "seconds", "screen_only",
                                     "failed", "window_langs", "lang_names"]
     assert names(c.EnsembleResult) == ["tag", "json_path", "txt_path", "hu_share", "hu_detected", "hu_route",
-                                       "fill_ok", "thai"]
+                                       "fill_ok", "thai", "raw_ultra", "raw_v3"]
+    assert names(c.NorwegianSummary) == ["ran", "state", "turns", "seconds", "checked", "looped", "repaired",
+                                         "given_up", "failed"]
     assert names(c.Turn) == ["label", "display", "start", "end", "text"]
     assert names(c.Merged) == ["lines", "text", "turns"]
     assert names(c.Problem) == ["code", "params"]
@@ -68,6 +70,11 @@ def test_frozen_and_defaults():
                                                                              True).thai
     assert c.Problem("fill_failed").params == {}
     assert c.ThaiSummary(True).failed is False
+    assert e.raw_ultra is None and e.raw_v3 is None                 # kept only for a step that asks for them
+    n = c.NorwegianSummary(False)
+    assert dataclasses.astuple(n) == (False, None, 0, 0.0, 0, 0, 0, 0, False)
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        n.failed = True                                         # type: ignore[misc]
 
 
 def test_problems_hash_by_value():
@@ -84,10 +91,18 @@ def test_resolve_protocol_signature():
 
 
 def test_languages():
-    assert len(c.CORE_LANGS) == 25 and c.LANGS == c.CORE_LANGS + ("th",)
+    assert len(c.CORE_LANGS) == 25 and c.LANGS == c.CORE_LANGS + ("th", "nb")
     assert set(c.LANGUAGE_NAMES) == set(c.LANGS)
-    assert c.PACKS == ("core", "hu", "th") and set(c.PACK_OF_LANG.values()) <= set(c.PACKS)
+    assert c.LANGUAGE_NAMES["nb"] == "Norwegian"
+    assert c.PACKS == ("core", "hu", "th", "nb") and set(c.PACK_OF_LANG.values()) <= set(c.PACKS)
     assert set(c.ROUTE_OF_LANG) == set(c.PACK_OF_LANG) and set(c.ROUTE_OF_LANG.values()) <= set(c.ROUTES)
+    assert {p: p for p in c.PACKS if p != "core"} == c.PACK_OF_LANG           # a pack is called by its language's code
+    assert c.ROUTE_OF_LANG["nb"] == "norwegian_turns"
+
+
+def test_whispers_codes_for_norwegian_are_ours_and_never_a_lang_code():
+    assert c.WHISPER_LANG == {"no": "nb", "nn": "nb"}
+    assert not set(c.WHISPER_LANG) & set(c.LANGS) and set(c.WHISPER_LANG.values()) <= set(c.LANGS)
 
 
 def test_the_resolve_contract_is_written_down():

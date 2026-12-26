@@ -10,8 +10,9 @@ What ``resolve`` does with its arguments (the one meaning every caller and the i
   switches a route on or off: ``routes`` is always every route whose pack verifies. A needed route that isn't
   available is never an error and never downloads anything: the route stays off, and resolve adds the warning
   ``pack_not_installed`` (``reason="asked"``, ``code`` the language, ``language`` its English name, ``size`` the
-  gigabytes ``store.plan`` would fetch) and a ``language`` offer with the same params. A name outside ``ROUTES``
-  is a ValueError (a caller's bug, not a user's).
+  gigabytes of the pack's own download, ``store.plan``'s share for it: 0 when another pack already brought its
+  models) and a ``language`` offer with the same params. A name outside ``ROUTES`` is a ValueError (a caller's bug,
+  not a user's).
 * ``speakers=False`` (``--no-speakers``): ``voices_dir`` is None, and neither ``no_speaker_labels`` nor a
   ``speakers`` offer is added (nobody asked for labels). ``tools.fluidaudiocli`` is still filled when the built
   speaker program passes its check, because the Thai worker takes its turns from it: dropping the labels must not
@@ -30,7 +31,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Mapping, Protocol, Sequence
 
-ROUTES = ("hu_vote", "thai_screen", "thai_turns", "es_vote")          # es_vote: only once Spanish is measured to need it
+ROUTES = ("hu_vote", "thai_screen", "thai_turns", "norwegian_turns",
+          "es_vote")                                                    # es_vote: only once Spanish is measured to need it
 LABEL_RE = r"^speaker_[0-7]$"                                          # FluidAudio's labels; Nemotron caps at 8
 RECORD_ID_RE = r"^r-[0-9]{8}-[0-9a-f]{8}$"
 
@@ -77,6 +79,18 @@ class ThaiSummary:
     window_langs: list[tuple[str, float]] = field(default_factory=list)  # each screened window's top language and its p
     lang_names: dict[str, str] = field(default_factory=dict)            # Whisper's English name for each of those codes
 
+@dataclass(frozen=True)
+class NorwegianSummary:
+    ran: bool                            # the Norwegian step ran
+    state: str | None = None             # "asked" (nb among several codes) | "forced" (nb alone); None when it didn't run
+    turns: int = 0                       # turns written from the Norwegian reading
+    seconds: float = 0.0                 # their length together
+    checked: int = 0                     # turns whose language was checked
+    looped: int = 0                      # turns whose reading repeated itself
+    repaired: int = 0                    # of those, the ones a second reading put right
+    given_up: int = 0                    # and the ones that kept the core models' words
+    failed: bool = False                 # the step failed; the core models' words stand
+
 @dataclass
 class EnsembleResult:
     tag: str                             # exactly what ensemble.py printed
@@ -87,6 +101,8 @@ class EnsembleResult:
     hu_route: str                        # "vote" | "gapfill" | "vote_failed" | "no_pack" | "none"
     fill_ok: bool
     thai: ThaiSummary = field(default_factory=lambda: ThaiSummary(False))
+    raw_ultra: Path | None = None        # what Ultra and v3 each heard, before the two were put together: files in
+    raw_v3: Path | None = None           # the run's work folder, kept only for a later step that compares them
 
 @dataclass(frozen=True)
 class Turn:
@@ -114,30 +130,33 @@ Log = Callable[[str], None]              # the run log; never receives transcrip
 
 
 # --------------------------------------------------------------------------- shared constants (Step 0 additions)
-# The languages `--lang` accepts: the 25 the core models read, plus Thai (the th pack). Anything else is
-# `unknown_language`. LANGUAGE_NAMES gives the English name messages use for {language}.
+# The languages `--lang` accepts: the 25 the core models read, plus Thai and Norwegian (the th and nb packs).
+# Anything else is `unknown_language`. LANGUAGE_NAMES gives the English name messages use for {language}.
 CORE_LANGS: tuple[str, ...] = ("bg", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "hr", "hu", "it",
                                "lt", "lv", "mt", "nl", "pl", "pt", "ro", "ru", "sk", "sl", "sv", "uk")
-LANGS: tuple[str, ...] = CORE_LANGS + ("th",)
+LANGS: tuple[str, ...] = CORE_LANGS + ("th", "nb")
 LANGUAGE_NAMES: Mapping[str, str] = {
     "bg": "Bulgarian", "cs": "Czech", "da": "Danish", "de": "German", "el": "Greek", "en": "English",
     "es": "Spanish", "et": "Estonian", "fi": "Finnish", "fr": "French", "hr": "Croatian", "hu": "Hungarian",
     "it": "Italian", "lt": "Lithuanian", "lv": "Latvian", "mt": "Maltese", "nl": "Dutch", "pl": "Polish",
     "pt": "Portuguese", "ro": "Romanian", "ru": "Russian", "sk": "Slovak", "sl": "Slovenian", "sv": "Swedish",
-    "uk": "Ukrainian", "th": "Thai",
+    "uk": "Ukrainian", "th": "Thai", "nb": "Norwegian",
 }
+# Whisper's language check has its own codes for Norwegian: "no" for Bokmål and "nn" for Nynorsk. Whatever compares
+# what Whisper heard with LANGS looks its code up here first; every other code is the same in both.
+WHISPER_LANG: Mapping[str, str] = {"no": "nb", "nn": "nb"}
 # Language packs beyond core, by the language code `--lang` takes; `core` is always installed.
-PACKS: tuple[str, ...] = ("core", "hu", "th")
-PACK_OF_LANG: Mapping[str, str] = {"hu": "hu", "th": "th"}
+PACKS: tuple[str, ...] = ("core", "hu", "th", "nb")
+PACK_OF_LANG: Mapping[str, str] = {"hu": "hu", "th": "th", "nb": "nb"}
 # Terms a pack's models come with beyond their licence: setup's plan lists them, and the terminal prints them
 # under a language offer for that pack (never in a record or the JSON).
 PACK_TERMS: Mapping[str, str] = {"th": "The Thai model comes with OpenTyphoon's terms (opentyphoon.ai/tac)."}
 # The route a `--lang` code asks for when its pack isn't core (what a caller passes to resolve as `need`).
-ROUTE_OF_LANG: Mapping[str, str] = {"hu": "hu_vote", "th": "thai_turns"}
+ROUTE_OF_LANG: Mapping[str, str] = {"hu": "hu_vote", "th": "thai_turns", "nb": "norwegian_turns"}
 SPEAKER_CAP = 8                          # Nemotron's offline profile tells apart at most this many speakers
 
 __all__: Sequence[str] = (
-    "ROUTES", "LABEL_RE", "RECORD_ID_RE", "Model", "Tools", "Runtime", "Resolve", "ThaiSummary", "EnsembleResult",
-    "Turn", "Merged", "Problem", "Log", "CORE_LANGS", "LANGS", "LANGUAGE_NAMES", "PACKS", "PACK_OF_LANG",
-    "ROUTE_OF_LANG", "SPEAKER_CAP",
+    "ROUTES", "LABEL_RE", "RECORD_ID_RE", "Model", "Tools", "Runtime", "Resolve", "ThaiSummary", "NorwegianSummary",
+    "EnsembleResult", "Turn", "Merged", "Problem", "Log", "CORE_LANGS", "LANGS", "LANGUAGE_NAMES", "WHISPER_LANG",
+    "PACKS", "PACK_OF_LANG", "ROUTE_OF_LANG", "SPEAKER_CAP",
 )

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 
 import pytest
 
@@ -29,15 +30,18 @@ def test_the_shipped_packs_load():
     assert core.canary is not None and core.canary.end - core.canary.start == 30 * 32000
     assert manifest.load("hu").routes == ("hu_vote", "thai_screen")
     assert manifest.load("th").routes == ("thai_screen", "thai_turns")
+    nb = manifest.load("nb")
+    assert nb.routes == ("norwegian_turns", "thai_screen") and [m.key for m in nb.models] == ["whisper"]
+    assert (nb.title, nb.language, nb.requires) == ("Norwegian", "nb", ("core",))
     assert manifest.load("th").sources == frozenset({"typhoon_source"})
     for p in packs:
         assert set(p.routes) <= set(ROUTES)
 
 
 def test_pins_are_exact_and_shared_models_agree():
-    core, hu, th = (manifest.load(p) for p in PACKS)
-    assert hu.model("whisper") == th.model("whisper")
-    for p in (core, hu, th):
+    core, hu, th, nb = (manifest.load(p) for p in PACKS)
+    assert hu.model("whisper") == th.model("whisper") == nb.model("whisper")
+    for p in (core, hu, th, nb):
         for m in p.models:
             if m.kind == "hf":
                 assert re.fullmatch(r"[0-9a-f]{40}", m.revision)
@@ -52,6 +56,16 @@ def test_pins_are_exact_and_shared_models_agree():
     assert ty.convert.from_key == "typhoon_source" and {o.path for o in ty.convert.output} == {
         "weights.safetensors", "config.json"}
     assert core.model("campplus").files[0].sha256.startswith("aa3cfc16")
+
+
+def test_the_norwegian_pack_is_the_hungarian_packs_whisper_byte_for_byte():
+    """Both packs are the same one model, so the file says it the same way: a pin that moves in one has to move in the
+    other."""
+    folder = Path(manifest.__file__).parent / "packs"
+    hu, nb = ((folder / f"{p}.json").read_text(encoding="utf-8") for p in ("hu", "nb"))
+    start = '"models": ['
+    assert hu.count(start) == nb.count(start) == 1
+    assert hu[hu.index(start):] == nb[nb.index(start):]
 
 
 def test_the_thai_models_credit_names_opentyphoons_terms():
@@ -114,6 +128,9 @@ def test_expand_and_models_of():
     assert manifest.expand(["th"]) == ["core", "th"]
     assert manifest.expand(["th", "hu"]) == ["core", "hu", "th"]
     keys = [m.key for m in manifest.models_of(manifest.expand(["hu", "th"]))]
+    assert keys.count("whisper") == 1
+    assert manifest.expand(["nb", "th", "hu"]) == ["core", "hu", "th", "nb"]
+    keys = [m.key for m in manifest.models_of(manifest.expand(["hu", "th", "nb"]))]
     assert keys.count("whisper") == 1
     with pytest.raises(KeyError):
         manifest.expand(["xx"])

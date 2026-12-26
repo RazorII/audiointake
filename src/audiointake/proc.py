@@ -305,6 +305,8 @@ _TIMEOUTS: dict[str, Callable[[float], float]] = {
     "parakeet": lambda d: max(600.0, 3 * d),
     "whisper": lambda d: max(900.0, 3 * d),
     "thai": lambda d: max(900.0, 3 * d),
+    # Thai's value to start with, as both read the recording turn by turn; settled by measurement
+    "norwegian": lambda d: max(900.0, 3 * d),
     "fluidaudio": lambda d: max(300.0, d),
     "speaker_id": lambda d: max(600.0, d / 4),
     # evening out the loudness of 11 minutes took 9 s, and 73 s on a very busy Mac: a limit of a quarter of the length

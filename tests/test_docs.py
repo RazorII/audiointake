@@ -10,7 +10,7 @@
   ``errors.EXIT_PRIORITY``.
 * **Every code is explained** in SKILL.md and docs/decision-record.md, each in backticks; in SKILL.md each error
   under the heading of its exit, and the warnings, notes and offers under theirs. SKILL.md relays every offer in
-  core's words: ``errors.OFFERS``' templates appear in it verbatim, and so do the messages it gives before
+  core's words: every offer's templates (``errors.OFFERS``, ``VARIANTS``) appear in it verbatim, and so do the messages it gives before
   anything else (``platform_not_apple_silicon``, ``macos_too_old``).
 * **Consent, word for word**: the skill's line before an enroll and its line after one, and the
   README's first-screen paragraph on voiceprints. The README's first screen, before its first ``##`` heading,
@@ -387,9 +387,10 @@ def test_the_skill_explains_warnings_notes_and_offers_in_their_sections(heading:
     assert missing == [], f"SKILL.md → {heading} doesn't explain {missing}"
 
 
-@pytest.mark.parametrize("kind", sorted(errors.OFFERS))
-def test_the_skill_relays_each_offer_in_cores_words(kind: str):
-    assert _flat(errors.OFFERS[kind]) in _flat(titled_section(_read(SKILL), "Offers")), kind
+@pytest.mark.parametrize("kind,words", [*sorted(errors.OFFERS.items()),
+                                        *(("language", w) for w in errors.VARIANTS["language"].values())])
+def test_the_skill_relays_each_offer_in_cores_words(kind: str, words: str):
+    assert _flat(words) in _flat(titled_section(_read(SKILL), "Offers")), kind
 
 
 @pytest.mark.parametrize("code", ["platform_not_apple_silicon", "macos_too_old"])
@@ -535,7 +536,7 @@ def test_the_skill_names_the_thai_models_terms_when_it_offers_the_pack():
     assert f"After the line for a `language` offer's `th` option, add one more: {terms}." in _flat(offers)
     assert [ln for ln in offers.splitlines() if terms in ln and not ln.lstrip().startswith(">")], \
         "the terms line is inside a quoted offer template"
-    assert terms not in errors.OFFERS["language"]
+    assert not [w for w in errors.VARIANTS["language"].values() if terms in w]
     for doc in (THIRD_PARTY, README):
         assert "https://opentyphoon.ai/tac" in _read(doc), doc.name
 
