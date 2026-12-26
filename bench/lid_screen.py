@@ -24,6 +24,7 @@ import argparse
 import itertools
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Any, Callable, Iterable, Sequence
@@ -39,6 +40,8 @@ SCREEN_TH = 0.5                                    # steps/thai.py SCREEN: the s
 KS = (1, 2, 3, 4, 5, 6, 8, 10)
 FS = (0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8)
 P_MINS = (0.5, 0.6, 0.7, 0.8, 0.9, 0.95)
+SAMPLE, EVERY = re.compile(r"\d+"), re.compile(r"\d+-\d{4,}")    # bench/fleurs.py's names: the sample's clips, and
+                                                                 # every recording of the same sentences
 
 
 class BenchError(Exception):
@@ -46,11 +49,18 @@ class BenchError(Exception):
 
 
 def wavs(paths: Iterable[str]) -> list[tuple[Path, str]]:
-    """Each WAV with the name the tally keeps: relative to the folder it was found in, or its own name."""
+    """Each WAV with the name the tally keeps: relative to the folder it was found in, or its own name. A folder that
+    holds both FLEURS's fixed sample and every recording (``fleurs.py fetch --every-recording``) gives the sample only,
+    as every other language's does: the rest are the same sentences again."""
     out: list[tuple[Path, str]] = []
     for p in map(Path, paths):
         if p.is_dir():
-            out += [(f, f.relative_to(p).as_posix()) for f in sorted(p.rglob("*.wav"))]
+            found = sorted(p.rglob("*.wav"))
+            sampled = {f.parent for f in found if SAMPLE.fullmatch(f.stem)}
+            again = {f for f in found if f.parent in sampled and EVERY.fullmatch(f.stem)}
+            if again:
+                print(f"{p}: left out {len(again)} recordings of sentences the sample has", file=sys.stderr)
+            out += [(f, f.relative_to(p).as_posix()) for f in found if f not in again]
         elif p.is_file() and p.suffix.lower() == ".wav":
             out.append((p, p.name))
         else:

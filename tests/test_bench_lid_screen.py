@@ -83,6 +83,19 @@ def test_wavs_refuses_missing_paths_empty_sets_and_clashing_names(tmp_path):
         ls.wavs([str(tmp_path / "a" / "x.wav"), str(tmp_path / "b" / "x.wav")])
 
 
+def test_wavs_counts_a_language_once_when_its_folder_has_the_sample_and_every_recording(tmp_path, capsys):
+    """bench/fleurs.py writes both into the same folder."""
+    for f in ("nb_no/7.wav", "nb_no/12.wav", "nb_no/7-0003.wav", "nb_no/7-0151.wav", "nb_no/31-12345.wav",
+              "sv_se/7.wav", "da_dk/7-0003.wav", "da_dk/8-0004.wav", "talks/2026-1226.wav"):
+        (tmp_path / f).parent.mkdir(exist_ok=True)
+        (tmp_path / f).write_bytes(b"")
+    names = {n for _, n in ls.wavs([str(tmp_path)])}
+    assert names == {"nb_no/7.wav", "nb_no/12.wav", "sv_se/7.wav", "da_dk/7-0003.wav", "da_dk/8-0004.wav",
+                     "talks/2026-1226.wav"}
+    assert "left out 3 recordings" in capsys.readouterr().err
+    assert len(ls.wavs([str(tmp_path / "da_dk")])) == 2 and capsys.readouterr().err == ""
+
+
 def test_the_rule_needs_k_windows_and_a_share_f_at_p_min():
     wins = [["cy", 0.9, 0.0], ["cy", 0.6, 0.0], ["sv", 0.9, 0.0], ["en", 0.9, 0.0]]
     assert ls.warns(wins, 2, 0.5, 0.5, thai.THAI_LIKE)
