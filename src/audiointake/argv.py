@@ -25,6 +25,7 @@ DIAR_WAV_SUFFIX = ".16k.wav"     # the diarizer names each RTTM line after the w
 PARAKEET_GUARD = "audiointake.steps.parakeet_guard"   # parakeet-mlx's command line with its stft fixed
 WHISPER_GUARD = "audiointake.steps.whisper_guard"     # mlx_whisper's, with its memory held down
 HOLES = "audiointake.steps.holes"                     # reads again what Parakeet left out of a speaker's turn
+NORWEGIAN = "audiointake.steps.norwegian"             # finds and reads the Norwegian turns
 
 
 def _abs(p: PathLike, what: str) -> str:
@@ -130,6 +131,24 @@ def holes(python: PathLike, wav: PathLike, model: PathLike, listed: PathLike, ou
     The same Python and the same mode as ``parakeet``."""
     return [_abs(python, "python"), "-I", "-B", "-X", "utf8", "-m", HOLES, _abs(wav, "wav"),
             "--model", _abs(model, "model"), "--holes", _abs(listed, "holes"), "--out", _abs(out, "out")]
+
+
+def norwegian(python: PathLike, wav: PathLike, ultra: PathLike, v3: PathLike | None, out: PathLike, *, model: PathLike,
+              state: str, reread: PathLike | None = None, exclude: PathLike | None = None, rttm: PathLike | None = None,
+              fluidaudiocli: PathLike | None = None, diar_models: PathLike | None = None) -> list[str]:
+    """``steps/norwegian.py``: find and read the Norwegian turns, into ``out``. ``state`` is ``asked`` (Norwegian among
+    other languages) or ``forced`` (nothing else). ``fluidaudiocli`` and ``diar_models`` go together; they are for a
+    run that has no speaker turns (``rttm``) yet. The same Python and the same mode as ``parakeet``."""
+    if state not in ("asked", "forced"):
+        raise ValueError(f"state must be 'asked' or 'forced', not {state!r}")
+    if (fluidaudiocli is None) != (diar_models is None):
+        raise ValueError("fluidaudiocli and diar_models go together")
+    more = [("--reread", reread, "reread"), ("--exclude", exclude, "exclude"), ("--rttm", rttm, "rttm"),
+            ("--fluidaudio", fluidaudiocli, "fluidaudiocli"), ("--nemotron", diar_models, "models")]
+    return [_abs(python, "python"), "-I", "-B", "-X", "utf8", "-m", NORWEGIAN, "run", _abs(wav, "wav"),
+            _abs(ultra, "ultra"), "" if v3 is None else _abs(v3, "v3"), _abs(out, "out"),
+            "--model", _abs(model, "model"), "--state", state,
+            *(x for flag, p, what in more if p is not None for x in (flag, _abs(p, what)))]
 
 
 def whisper_command(python: PathLike) -> list[str]:

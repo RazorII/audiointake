@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 SRC = Path(__file__).resolve().parents[1] / "src"
-MODULES = ("ensemble", "thai", "speaker_id", "merge_speakers", "slim_asr", "rttm")
+MODULES = ("ensemble", "thai", "norwegian", "speaker_id", "merge_speakers", "slim_asr", "rttm")
 
 
 @pytest.fixture
@@ -48,6 +48,7 @@ def test_every_steps_module_imports_without_mlx(no_mlx):
 
 # Each command line, run with no arguments, says how it is used and exits non-zero (rttm.py has no command line).
 USAGE = {"ensemble": "ensemble transcribe <audio> --output-dir D", "thai": "usage: python -I -B -m audiointake.steps.thai",
+         "norwegian": "usage: python -I -B -m audiointake.steps.norwegian",
          "speaker_id": "speaker_id: usage: speaker_id match|enroll-label|enroll|list|check",
          "merge_speakers": "usage: merge_speakers <asr.json>", "slim_asr": "usage: slim_asr <parakeet.json>"}
 
