@@ -60,9 +60,9 @@ PARQUETS = {  # lang -> (bytes, sha256) of test/0000.parquet at DATASET_COMMIT (
     "hu_hu": (695869203, "6917a16373dcddd900aebe82e93a49ad3d4548b170d9c714f6f6914fcad34723"),
     "th_th": (784707801, "9a7223b0678bf9ce9bf0a716a0e703cceecb0bbb7fe6093c84a1a046b723a802"),
 }
-# For the language screen's measurement (bench/lid_screen.py): the other 22 languages audiointake reads, and eight
-# it doesn't. Same commit; sizes and SHA-256 read from the dataset's file listing (2026-12-17). Their clips are
-# SAMPLE_N ids drawn at prep time, as th_th's list was made: random.Random(42).sample(sorted(test ids), SAMPLE_N).
+# For the language screen's measurement (bench/lid_screen.py): the other 22 languages the core models read, and eight
+# they don't. nb_no is one of the eight, and bench/norwegian_routes.py's test set too, whole: the nb pack reads it.
+# Same commit; sizes and SHA-256 read from the dataset's file listing (2026-12-17). Their clips are SAMPLE_N ids drawn at prep time, as th_th's list was made: random.Random(42).sample(sorted(test ids), SAMPLE_N).
 LID_PARQUETS = {
     "bg_bg": (427060720, "add62dde8f667a27f31043d2cae4930e2ea70784783cf61dc271c6b18444c78d"),
     "cs_cz": (560328277, "c1ee814b2a5461cd5f87e0a68c522968447b0a5f358ee87d4d149f0434311456"),

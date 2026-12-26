@@ -65,6 +65,10 @@ PAGE = ("# Benchmarks\n\n<!-- bench-history:start -->\n<!-- bench-history:end --
 FLEURS_CLIP_S = 1.5
 # A conditions block as scripts/bench_conditions.py writes one (its check() passes it); the fake recorder fills in
 # the work and whether it's clean.
+# The clips every committed run read: their hash in the run files.
+COMMITTED_CLIPS = "aad25447929de18c314be352951a1d9f369b2347e8706e02cc67ac150ca8e2f4"
+# FLEURS Norwegian, for a release set up with that pack: 2 edits in 5 words.
+NORWEGIAN = {"7-0000": ("hei på deg", "hei på deg"), "9-0001": ("ha det", "hadde")}
 BLOCK = {"schema": 1, "recorder": "bench_conditions.py",
          "machine": {"model": "Mac17,8", "name": "MacBook Pro", "chip": "Apple M5 Pro",
                      "cpu_cores": {"Super": 6, "Performance": 12}, "gpu_cores": 20, "memory_gb": 64,
@@ -149,6 +153,8 @@ class FakeRunner(br.Runner):
             return 0, json.dumps({"exit": 0, "packs": list(self.packs.values())}), "", 0.1
         if Path(argv[3]).name == "fleurs_routes.py":
             return self._fleurs(argv)
+        if Path(argv[3]).name == "norwegian_routes.py":
+            return self._norwegian(argv)
         if argv[1] == "transcribe":
             return self._transcribe(argv)
         if Path(argv[3]).name == "ami_attrib.py":
@@ -170,6 +176,18 @@ class FakeRunner(br.Runner):
                 tags[lang][i] = self.trouble.get("tag", {}).get((lang, i), "core")
         (work / "tags.json").write_text(json.dumps(tags), encoding="utf-8")
         return self.trouble.get("fleurs_rc", 0), "", "", 3600.5
+
+    def _norwegian(self, argv):
+        out = Path(argv[5]) / "fo" / "norwegian" / "nb_no"
+        out.mkdir(parents=True)
+        tag = "core+whisper-large-v3-norwegian"
+        for i, (_, hyp) in NORWEGIAN.items():
+            if self.trouble.get("missing_nb") != i:
+                (out / f"{i}.txt").write_text(hyp, encoding="utf-8")
+        (out / "clips.json").write_text(json.dumps({"clips": {
+            "7-0000": {"tag": tag, "warnings": [], "notes": []},
+            "9-0001": {"tag": "core", "warnings": [], "notes": ["norwegian_none"]}}}), encoding="utf-8")
+        return self.trouble.get("norwegian_rc", 0), "", "", 900.25
 
     def _transcribe(self, argv):
         wav, out = Path(argv[2]), Path(argv[argv.index("--outdir") + 1])
@@ -281,7 +299,8 @@ def test_a_run_writes_the_run_file_and_two_entries_and_redraws(world):
     for e in entries:
         assert (e["version"], e["date"], e["run"], e["mac"]) == (VERSION, DATE, rel, run["mac"])
     names = [n for e in entries for n in e["metrics"]]
-    assert names == list(br.METRICS)
+    assert names == [n for n in br.METRICS if n != "fleurs_nb_wer"]
+    assert "fleurs_nb" not in run and "Norwegian" not in (world.root / "docs" / "benchmarks.md").read_text(encoding="utf-8")
     for e in entries:
         for name, m in e["metrics"].items():
             label, unit, better, _ = br.METRICS[name]
@@ -467,6 +486,122 @@ def test_uncommitted_bench_changes_are_refused(tmp_path: Path):
     (repo / "bench" / "x.py").write_text("x = 2\n", encoding="utf-8")
     with pytest.raises(br.BenchError, match="uncommitted changes"):
         br.bench_commit(repo)
+
+
+# --------------------------------------------------------------------------- Norwegian, with its pack
+
+@pytest.fixture
+def norwegian(world, monkeypatch):
+    """The same world with the Norwegian pack in the release's folder and its clips beside the four languages'."""
+    monkeypatch.setattr(br._sibling("norwegian_routes"), "FLEURS_CLIPS", len(NORWEGIAN))
+    world.runner.packs["nb"] = {"id": "nb", "installed": True, "verified": True, "outdated": False, "version": 1}
+    d = world.fleurs / "fl" / "nb_no"
+    d.mkdir()
+    for i, (ref, _) in NORWEGIAN.items():
+        _wav(d / f"{i}.wav", FLEURS_CLIP_S)
+        (d / f"{i}.ref").write_text(ref, encoding="utf-8")
+    return world
+
+
+def test_norwegian_is_a_part_and_an_entry_of_its_own(norwegian):
+    world = norwegian
+    assert world.run() == 0
+    run = _run_file(world.root)
+    assert run["metrics"] == {**EXPECTED, "fleurs_nb_wer": 40.0}
+    assert run["install"]["packs"] == {"core": 1, "hu": 1, "th": 1, "nb": 1}
+    part = run["fleurs_nb"]
+    assert part["langs"]["nb_no"]["routes"] == {"core": 1, "core+whisper-large-v3-norwegian": 1}
+    assert part["langs"]["nb_no"]["left_to_core"] == 1 and part["seconds"] == 900.25
+    assert set(run["fleurs"]["langs"]) == set(br.LANGS)
+    assert part["clips_sha256"] != run["fleurs"]["clips_sha256"]
+    entries = _history(world.root)["entries"]
+    assert [(e["dataset"], e.get("variant"), list(e["metrics"])) for e in entries] == [
+        (br.fleurs_dataset(), None, list(br.FLEURS_METRIC.values())),
+        (br.ami_dataset(), None, ["ami_wer", "ami_right_speaker", "ami_rtf"]),
+        (br.fleurs_dataset(), "norwegian", ["fleurs_nb_wer"])]
+    assert bh.cmd_render(str(world.root), True) == 0
+    assert "Word error rate, FLEURS Norwegian" in (world.root / "docs" / "benchmarks.md").read_text(encoding="utf-8")
+
+
+def test_norwegian_runs_the_whole_command_after_the_recorded_part(norwegian):
+    world = norwegian
+    assert world.run() == 0
+    argv, env = world.runner.calls[-1]
+    assert argv[1:] == ["-I", "-B", str(BENCH / "norwegian_routes.py"), "fleurs", str(world.scratch / "fleurs"),
+                        "--cli", str(world.tmp / "bin" / "audiointake")]
+    assert env["AUDIOINTAKE_HOME"] == str(world.home)
+    # the recorder had stopped, and the energy is divided by the same hours as without Norwegian
+    hours = round((sum(len(c) for c in FLEURS.values()) * FLEURS_CLIP_S + sum(a[0] for a in AMI.values())) / 3600, 4)
+    assert ("stop", len(world.runner.calls) - 1) in world.recorder.events
+    assert ("result", {"audio_hour": hours}) in world.recorder.events
+
+
+def test_the_four_languages_come_out_the_same_with_and_without_norwegian(norwegian):
+    world = norwegian
+    assert world.run() == 0
+    with_nb = _run_file(world.root), _history(world.root)["entries"]
+    shutil.rmtree(world.scratch)
+    shutil.rmtree(world.root / "docs" / "benchmarks")
+    world.runner.packs["nb"]["installed"] = False                        # its clips are still in the folder
+    assert world.run() == 0
+    without, entries = _run_file(world.root), _history(world.root)["entries"]
+    assert entries == [e for e in with_nb[1] if "variant" not in e]
+    for key in ("fleurs", "ami", "conditions"):
+        assert without[key] == with_nb[0][key], key
+
+
+@pytest.mark.parametrize("trouble,needle", [
+    ({"norwegian_rc": 1}, "the Norwegian route failed"), ({"missing_nb": "9-0001"}, "without a transcript"),
+], ids=["exit", "missing-transcript"])
+def test_a_failed_norwegian_route_is_refused(norwegian, capsys, trouble, needle):
+    norwegian.runner.trouble = trouble
+    _refused(norwegian, capsys, needle)
+
+
+@pytest.mark.parametrize("state", [{"verified": False}, {"outdated": True}])
+def test_a_norwegian_pack_that_isnt_ready_is_refused_not_left_out(norwegian, capsys, state):
+    norwegian.runner.packs["nb"].update(state)
+    _refused(norwegian, capsys, "the pack(s) nb aren't installed, verified and current")
+
+
+def test_the_norwegian_pack_without_its_clips_is_refused_before_any_model_runs(norwegian, capsys):
+    (norwegian.fleurs / "fl" / "nb_no" / "9-0001.ref").unlink()
+    _refused(norwegian, capsys, "the nb pack is installed", "--every-recording")
+    assert not any(Path(argv[3]).name == "fleurs_routes.py" for argv, _ in norwegian.runner.calls if len(argv) > 3)
+
+
+def test_a_release_without_the_pack_says_it_has_no_norwegian_figure(world, capsys):
+    assert world.run() == 0
+    err = capsys.readouterr().err
+    assert "no Norwegian figure" in err and "and 2 entries in" in err
+
+
+def test_a_later_run_reads_the_same_norwegian_clips_or_is_refused(norwegian, capsys):
+    world = norwegian
+    assert world.run() == 0
+    shutil.rmtree(world.scratch)
+    world.runner.version = "0.1.5"
+    assert world.run(version="0.1.5", date="2026-12-19") == 0
+    assert [e["version"] for e in _history(world.root)["entries"] if e.get("variant")] == [VERSION, "0.1.5"]
+    shutil.rmtree(world.scratch)
+    (world.fleurs / "fl" / "nb_no" / "7-0000.ref").write_text("hei på dere", encoding="utf-8")
+    world.runner.version = "0.1.6"
+    _refused(world, capsys, "holds other clips than the 0.1.4 run read", version="0.1.6", date="2026-12-20")
+
+
+def test_the_clip_hash_of_the_four_languages_is_the_one_every_committed_run_has(world, norwegian):
+    """The hash is spelled out here a second time: if its make-up changed, no release could be compared again."""
+    lines = [f"{lang}/{i}{ext} {_sha(world.fleurs / 'fl' / lang / (i + ext))}\n"
+             for lang in ("de_de", "es_419", "hu_hu", "th_th") for i in FLEURS[lang] for ext in (".wav", ".ref")]
+    assert br.fleurs_clips(world.fleurs) == hashlib.sha256("".join(lines).encode()).hexdigest()
+
+    runs = [e for e in br._load_history(ROOT / br.HISTORY)["entries"]
+            if e.get("dataset") == br.fleurs_dataset() and "variant" not in e]
+    digests = {json.loads((ROOT / e["run"]).read_text(encoding="utf-8"))["fleurs"]["clips_sha256"] for e in runs}
+    assert len(runs) >= 5 and digests == {COMMITTED_CLIPS}
+    br.check_same_clips(ROOT, COMMITTED_CLIPS)
+    with pytest.raises(br.BenchError, match="holds other clips"):
+        br.check_same_clips(ROOT, "0" * 64)
 
 
 # --------------------------------------------------------------------------- no runs

@@ -11,13 +11,15 @@
     python bench/bench_release.py datasets
 
 **run** measures one release as a user installs it: its wheel installed with ``uv tool install`` into a folder of
-its own (PY is that install's Python, CLI its ``audiointake`` command) and set up with every pack
-(``audiointake setup --pack hu --pack th``) in a data folder and cache of its own, --home and --cache.
+its own (PY is that install's Python, CLI its ``audiointake`` command) and set up with the packs
+(``audiointake setup --pack hu --pack th --pack nb``) in a data folder and cache of its own, --home and --cache.
+The nb pack may be left out: the run then has no Norwegian figure and is otherwise the same.
 
 1. Checks, before any model runs: CLI's ``--version`` and the version PY imports are both X.Y.Z, and PY imports an
    installed audiointake, not a source folder; --home and --cache aren't audiointake's default folders; ``packs
-   list`` shows core, hu and th installed, verified and current; WORKDIR (``fleurs.py prep``) holds every clip
-   and reference, the same bytes as any earlier run on this FLEURS revision; DIR (``ami.py fetch DIR
+   list`` shows core, hu and th installed, verified and current, and nb too if it's there at all; WORKDIR
+   (``fleurs.py prep``) holds every clip and reference, the same bytes as any earlier run on this FLEURS revision,
+   the 357 Norwegian ones included when nb is installed; DIR (``ami.py fetch DIR
    --annotations``) holds the four meetings, their reference speakers and the AMI manual transcripts, each
    matching ami.py's pins; this Python can score Thai (pythainlp, ``audiointake[bench]``); bench/ has no
    uncommitted change. ``--preflight`` stops here.
@@ -29,15 +31,19 @@ its own (PY is that install's Python, CLI its ``audiointake`` command) and set u
    Speaker attribution: ami_attrib.py run by PY, so the word rule measured is that release's own. Word error
    rate: ami_wer.py on the transcript's turns against the AMI manual transcripts. Real-time factor: the four
    transcribe calls' seconds over the meetings' audio seconds, model loading included.
-4. The conditions it ran under (``scripts/bench_conditions.py``, vendored byte for byte): before FLEURS it waits
+4. Norwegian, with the nb pack: norwegian_routes.py runs CLI's ``transcribe --lang nb`` on all 357 clips of nb_no's
+   test set, since e2e never reaches the Norwegian step. It comes after the recorded part, so its Whisper calls
+   change neither the conditions nor the energy per hour, and earlier releases stay comparable.
+5. The conditions it ran under (``scripts/bench_conditions.py``, vendored byte for byte): before FLEURS it waits
    until the Mac is cool and idle (``--gate`` seconds at most), then samples it every 2 s through FLEURS and AMI and
    writes a ``conditions`` block into the run file: the Mac, its power and energy settings and scheduling priority,
    whether it started cool and idle, temperatures, fans and power from ``--sensors`` (a
    command; "not recorded" without one), energy per hour of audio, the tool's peak memory, and every reason the
    run isn't clean. A run that isn't clean, or that recorded no conditions (``--no-conditions``), keeps its seconds
    in the run file but has no real-time factor in history.json.
-5. Writes docs/benchmarks/run-X.Y.Z-DATE.json (figures rounded; no paths, no transcript text), adds two entries to
-   docs/benchmarks/history.json (one series for FLEURS, one for AMI), and redraws the chart and the table
+6. Writes docs/benchmarks/run-X.Y.Z-DATE.json (figures rounded; no paths, no transcript text), adds two entries to
+   docs/benchmarks/history.json (one series for FLEURS, one for AMI) and with Norwegian a third (FLEURS again, its
+   variant ``norwegian``), and redraws the chart and the table
    (scripts/bench_history.py render) and the page's *Test conditions* section. Nothing is written to docs/ before
    every step has passed.
 
@@ -83,6 +89,7 @@ CONDITIONS_END = "<!-- bench-conditions:end -->"
 GATE_S = 5400.0
 LANGS = ("de_de", "es_419", "hu_hu", "th_th")
 PACKS = ("core", "hu", "th")
+OPTIONAL_PACK = "nb"                   # measured when --home has it; without it there's no Norwegian figure
 FLEURS_ID = "google/fleurs"
 AMI_ID = "ami"
 VERSION_RE = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
@@ -102,9 +109,14 @@ METRICS: Mapping[str, tuple[str, str, str, int]] = {
     "ami_wer": ("Word error rate, AMI meetings", "%", "lower", 2),
     "ami_right_speaker": ("Words with the right speaker, AMI meetings", "%", "higher", 2),
     "ami_rtf": ("Real-time factor, AMI meetings", "", "lower", 4),
+    "fleurs_nb_wer": ("Word error rate, FLEURS Norwegian", "%", "lower", 2),
 }
 FLEURS_METRIC = {"de_de": "fleurs_de_wer", "es_419": "fleurs_es_wer", "hu_hu": "fleurs_hu_wer", "th_th": "fleurs_th_cer"}
-PART_METRICS = {"fleurs": tuple(FLEURS_METRIC.values()), "ami": ("ami_wer", "ami_right_speaker", "ami_rtf")}
+PART_METRICS = {"fleurs": tuple(FLEURS_METRIC.values()), "ami": ("ami_wer", "ami_right_speaker", "ami_rtf"),
+                "fleurs_nb": ("fleurs_nb_wer",)}
+# A part whose dataset another part has too is a series of its own by its variant. These clips aren't among the
+# four languages' and have their own hash, so the figures and the clip check of every earlier run stay as they were.
+PART_VARIANT = {"fleurs_nb": "norwegian"}
 # Figures in the run file, rounded so a rerun of the same numbers writes the same bytes.
 RUN_PLACES = {"rate": 4, "no_digit_rate": 4, "folded_rate": 4, "wer": 4, "right_speaker": 4, "sentence_rule": 4,
               "seconds": 3, "audio_s": 3, "rtf": 6}
@@ -279,7 +291,8 @@ def check_arguments(cfg: Config) -> None:
 
 
 def check_install(cfg: Config, r: Runner, env: Mapping[str, str]) -> dict[str, Any]:
-    """The release's own command and Python both say X.Y.Z, and every pack is installed, verified and current."""
+    """The release's own command and Python both say X.Y.Z, and every pack is installed, verified and current. The
+    Norwegian one may be missing, but not half there: that would leave its figure out without anybody asking."""
     want = f"{TOOL} {cfg.version}"
     rc, out, err, _ = r.call([cfg.cli, "--version"], env, PROBE_TIMEOUT_S)
     said = (out.strip() or err.strip()).splitlines()
@@ -300,13 +313,14 @@ def check_install(cfg: Config, r: Runner, env: Mapping[str, str]) -> dict[str, A
         packs = {p["id"]: p for p in json.loads(out)["packs"]}
     except (ValueError, KeyError, TypeError):
         raise BenchError(f"`packs list --json` printed no pack list (exit {rc}): {_tail(err)}") from None
-    bad = [pid for pid in PACKS
+    wanted = PACKS + ((OPTIONAL_PACK,) if packs.get(OPTIONAL_PACK, {}).get("installed") else ())
+    bad = [pid for pid in wanted
            if not (packs.get(pid, {}).get("installed") and packs[pid].get("verified") and not packs[pid].get("outdated"))]
     if bad:
         raise BenchError(f"in --home, the pack(s) {', '.join(bad)} aren't installed, verified and current: run that "
-                         f"version's `audiointake setup --pack hu --pack th` with AUDIOINTAKE_HOME and "
-                         f"AUDIOINTAKE_CACHE set to --home and --cache")
-    return {"cli": want, "python": info.get("python"), "packs": {pid: packs[pid].get("version") for pid in PACKS}}
+                         f"version's `audiointake setup --pack hu --pack th` (with `--pack nb` to measure Norwegian "
+                         f"too) with AUDIOINTAKE_HOME and AUDIOINTAKE_CACHE set to --home and --cache")
+    return {"cli": want, "python": info.get("python"), "packs": {pid: packs[pid].get("version") for pid in wanted}}
 
 
 def fleurs_clips(folder: Path) -> str:
@@ -328,7 +342,21 @@ def fleurs_clips(folder: Path) -> str:
     return h.hexdigest()
 
 
-def check_same_clips(root: Path, digest: str) -> None:
+def norwegian_clips(folder: Path) -> str:
+    """The SHA-256 of every Norwegian clip and reference, made as fleurs_clips makes the four languages'."""
+    nr = _sibling("norwegian_routes")
+    try:
+        clips = nr.fleurs_clips(folder)
+    except SystemExit as exc:
+        raise BenchError(f"the nb pack is installed in --home, so Norwegian is measured: {exc}") from None
+    h = hashlib.sha256()
+    for i, wav in clips.items():
+        for p in (wav, wav.with_suffix(".ref")):
+            h.update(f"{nr.FLEURS_LANG}/{p.name} {fleurs().sha256_file(p)}\n".encode("utf-8"))
+    return h.hexdigest()
+
+
+def check_same_clips(root: Path, digest: str, part: str = "fleurs") -> None:
     """Every run on this FLEURS revision read the same clips: ``fleurs.py prep`` is deterministic, so a
     difference means a different preparation, and the figures wouldn't compare."""
     ds = fleurs_dataset()
@@ -336,7 +364,7 @@ def check_same_clips(root: Path, digest: str) -> None:
         if e.get("dataset") != ds or "run" not in e:
             continue
         try:
-            prev = json.loads((root / e["run"]).read_text(encoding="utf-8"))["fleurs"]["clips_sha256"]
+            prev = json.loads((root / e["run"]).read_text(encoding="utf-8"))[part]["clips_sha256"]
         except (OSError, ValueError, KeyError, TypeError):
             continue
         if prev != digest:
@@ -467,6 +495,40 @@ def run_fleurs(cfg: Config, r: Runner, env: Mapping[str, str], digest: str) -> d
     return {"dataset": fleurs_dataset(), "route": "e2e", "clips_sha256": digest, "seconds": seconds, "langs": langs}
 
 
+def run_norwegian(cfg: Config, r: Runner, env: Mapping[str, str], digest: str) -> dict[str, Any]:
+    """The whole command with ``--lang nb`` on FLEURS nb_no; norwegian_routes.py refuses a clip whose record doesn't
+    show that the Norwegian step ran. Scored by fleurs.py, as the four languages are. Uses run_fleurs' folder."""
+    nr = _sibling("norwegian_routes")
+    lang, system, work = nr.FLEURS_LANG, "norwegian", cfg.scratch / "fleurs"
+    log(f"FLEURS Norwegian: transcribe --lang nb ({nr.FLEURS_CLIPS} clips)")
+    rc, _, _, seconds = r.call([sys.executable, "-I", "-B", BENCH / "norwegian_routes.py", "fleurs", work,
+                                "--cli", cfg.cli], env, FLEURS_TIMEOUT_S, capture=False)
+    if rc:
+        raise BenchError(f"the Norwegian route failed (norwegian_routes.py exited {rc})")
+    out = work / "fo" / system / lang
+    try:
+        clips = json.loads((out / "clips.json").read_text(encoding="utf-8"))["clips"]
+    except (OSError, ValueError, KeyError, TypeError):
+        raise BenchError("norwegian_routes.py wrote no clips.json") from None
+    missing = [i for i in fleurs().every_ids(work / "fl" / lang) if i not in clips or not (out / f"{i}.txt").is_file()]
+    if missing:
+        raise BenchError(f"the Norwegian route left {len(missing)} clip(s) without a transcript")
+    scored = cfg.scratch / "fleurs-nb-score.json"
+    fleurs().score(work, [system], scored, every=True)
+    s = json.loads(scored.read_text(encoding="utf-8"))[lang][system]
+    units, edits = (sum(c[k] for c in s["clips"].values()) for k in (0, 1))
+    if units == 0:
+        raise BenchError(f"the {lang} references have no words")
+    routes: dict[str, int] = {}
+    for x in clips.values():
+        routes[x["tag"]] = routes.get(x["tag"], 0) + 1
+    return {"dataset": fleurs_dataset(), "route": "transcribe --lang nb", "clips_sha256": digest, "seconds": seconds,
+            "langs": {lang: {"kind": s["kind"], "rate": 100.0 * edits / units, "units": units, "edits": edits,
+                             "no_digit_rate": s["no_digit_rate"], "folded_rate": s["folded_rate"],
+                             "routes": dict(sorted(routes.items())), "left_to_core": len(nr.left_alone(clips)),
+                             "clips": s["clips"], "no_digit_ids": s["no_digit_ids"]}}}
+
+
 def check_record(meeting: str, rc: int, out: str, err: str) -> dict[str, list[str]]:
     """The one record of a transcribe call: done, no error, no warning that a step failed."""
     try:
@@ -552,11 +614,14 @@ def rounded(obj: Any) -> Any:
     return obj
 
 
-def metrics_of(fleurs_part: Mapping[str, Any], ami_part: Mapping[str, Any]) -> dict[str, float]:
+def metrics_of(fleurs_part: Mapping[str, Any], ami_part: Mapping[str, Any],
+               norwegian_part: Mapping[str, Any] | None = None) -> dict[str, float]:
     raw = {FLEURS_METRIC[lang]: fleurs_part["langs"][lang]["rate"] for lang in LANGS}
     p = ami_part["pooled"]
     raw.update(ami_wer=p["wer"], ami_right_speaker=p["right_speaker"], ami_rtf=p["rtf"])
-    return {name: round(raw[name], METRICS[name][3]) for name in METRICS}
+    if norwegian_part is not None:
+        raw["fleurs_nb_wer"] = norwegian_part["langs"][_sibling("norwegian_routes").FLEURS_LANG]["rate"]
+    return {name: round(raw[name], METRICS[name][3]) for name in METRICS if name in raw}
 
 
 def measure(cfg: Config, runner: Runner | None = None, *, preflight: bool = False,
@@ -576,6 +641,12 @@ def measure(cfg: Config, runner: Runner | None = None, *, preflight: bool = Fals
     cfg.scratch.mkdir(parents=True, exist_ok=True)
     env = tool_env(cfg.home, cfg.cache, cfg.hf_cache)
     install = check_install(cfg, r, env)
+    nb_digest = None
+    if OPTIONAL_PACK in install["packs"]:
+        nb_digest = norwegian_clips(cfg.fleurs)
+        check_same_clips(cfg.root, nb_digest, "fleurs_nb")
+    else:
+        log("the nb pack isn't installed in --home, so this run has no Norwegian figure")
     if preflight:
         log(f"preflight: {install['cli']} on Python {install['python']}, packs {install['packs']}; every check passed")
         return None
@@ -585,9 +656,11 @@ def measure(cfg: Config, runner: Runner | None = None, *, preflight: bool = Fals
     with recorder if recorder is not None else contextlib.nullcontext():
         f = run_fleurs(cfg, r, env, digest)
         a = run_ami(cfg, r, env)
+    n = run_norwegian(cfg, r, env, nb_digest) if nb_digest is not None else None
     run = {"tool": TOOL, "version": cfg.version, "date": cfg.date,
            "mac": {"id": cfg.mac_id, "description": cfg.mac_description},
-           "bench": {"commit": commit}, "install": install, "fleurs": f, "ami": a, "metrics": metrics_of(f, a)}
+           "bench": {"commit": commit}, "install": install, "fleurs": f, "ami": a,
+           **({"fleurs_nb": n} if n is not None else {}), "metrics": metrics_of(f, a, n)}
     out = rounded(run)
     out["conditions"] = conditions_of(recorder, lambda: fleurs_audio_s(cfg.fleurs, LANGS) + a["pooled"]["audio_s"])
     return out
@@ -740,7 +813,7 @@ def _write_json(path: Path, data: Any, indent: int) -> None:
 
 def _save_history(root: Path, data: dict[str, Any]) -> None:
     bh = _bench_history()
-    order = {FLEURS_ID: 0, AMI_ID: 1}
+    order = {FLEURS_ID: 0, AMI_ID: 1}           # an entry with a variant comes after them
     data["entries"].sort(key=lambda e: (bh.version_key(e["version"]), e.get("variant", ""),
                                         e.get("mac", {}).get("id", ""), order.get(e.get("dataset", {}).get("id"), 9)))
     try:
@@ -766,7 +839,7 @@ def history_entry(run: Mapping[str, Any], rel: str, part: str) -> dict[str, Any]
         label, unit, better, places = METRICS[name]
         metrics[name] = {"label": label, "value": round(run["metrics"][name], places), "unit": unit, "better": better}
     return {"version": run["version"], "date": run["date"], "mac": dict(run["mac"]), "dataset": dict(run[part]["dataset"]),
-            "run": rel, "metrics": metrics}
+            "run": rel, "metrics": metrics, **({"variant": PART_VARIANT[part]} if part in PART_VARIANT else {})}
 
 
 def _same_series(a: Mapping[str, Any], b: Mapping[str, Any]) -> bool:
@@ -775,11 +848,12 @@ def _same_series(a: Mapping[str, Any], b: Mapping[str, Any]) -> bool:
 
 
 def record(root: Path, run: Mapping[str, Any]) -> str:
-    """Write the run file and its two history entries, then redraw. A no-run entry for the version gives way."""
+    """Write the run file and its history entries, one for each part it has, then redraw. A no-run entry for
+    the version gives way."""
     need_markers(root, run)
     rel = run_path(run["version"], run["date"])
     data = _load_history(root / HISTORY)
-    new = [history_entry(run, rel, part) for part in ("fleurs", "ami")]
+    new = [history_entry(run, rel, part) for part in PART_METRICS if part in run]
     gone = [e for e in data["entries"] if e["version"] == run["version"]
             and ("metrics" not in e or any(_same_series(e, n) for n in new))]
     data["entries"] = [e for e in data["entries"] if not any(e is g for g in gone)] + new
@@ -832,8 +906,8 @@ def cmd_run(args: argparse.Namespace, runner: Runner | None = None) -> int:
         return 0
     rel = record(cfg.root, run)
     m = run["metrics"]
-    log(f"wrote {rel} and two entries in {HISTORY.as_posix()}: "
-        + ", ".join(f"{k} {m[k]}{METRICS[k][1]}" for k in METRICS))
+    log(f"wrote {rel} and {sum(p in run for p in PART_METRICS)} entries in {HISTORY.as_posix()}: "
+        + ", ".join(f"{k} {v}{METRICS[k][1]}" for k, v in m.items()))
     if not clean(run):
         c = run["conditions"]
         why = "; ".join(c["not_clean"]) if isinstance(c, Mapping) else "no conditions recorded"

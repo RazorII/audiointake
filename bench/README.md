@@ -41,6 +41,44 @@ Most sentences have several recordings there, and clips of one sentence, speaker
 `--groups` takes a JSON object, clip id to group, and draws whole groups. With one clip per group the interval is
 the same as without the file. A system's transcripts go in `WORK/fo/<system>/<language>/<clip id>.txt`.
 
+## Norwegian: the whole command
+
+Norwegian is read after the speech ensemble, so `fleurs_routes.py e2e` never reaches it. `norwegian_routes.py` runs the
+installed command, `audiointake transcribe --lang nb`, which needs the Norwegian pack (`audiointake setup --pack nb`).
+
+Read sentences, all 357 clips of FLEURS Norwegian:
+
+```
+python bench/fleurs.py prep WORK nb_no --every-recording
+python bench/norwegian_routes.py fleurs WORK --cli CLI
+python bench/norwegian_routes.py fleurs WORK --cli CLI --plain
+python bench/fleurs.py score WORK norwegian plain --every-recording --json WORK/nb.json --groups WORK/nb-groups.json
+python bench/stats.py diff WORK/nb.json nb_no:norwegian nb_no:plain --groups WORK/nb-groups.json
+```
+
+Everyday conversation, 516 clips from the test part of NB Samtale. Get `data/test_metadata.jsonl` and
+`data/test_bm_1.tar.gz` (about 175 MB) from the Hugging Face dataset `Sprakbanken/nb_samtale` at revision
+`1c7028101858b854d3d568761778d8f63bb7e33f`, unpack the archive into a folder CLIPS, then:
+
+```
+python bench/norwegian_routes.py refs test_metadata.jsonl REFS.jsonl
+python bench/norwegian_routes.py samtale CLIPS REFS.jsonl OUT --cli CLI
+python bench/norwegian_routes.py samtale CLIPS REFS.jsonl OUT --cli CLI --plain
+python bench/norwegian_routes.py score REFS.jsonl OUT norwegian plain --json OUT/score.json --groups OUT/groups.json
+python bench/stats.py diff OUT/score.json nb_samtale:norwegian nb_samtale:plain --groups OUT/groups.json
+```
+
+`--plain` runs the same clips without `--lang nb`. A clip is refused, and the command fails, when its record doesn't
+show that the Norwegian step ran, so the core models' text is never scored as Norwegian by mistake. Where the step ran
+and found no Norwegian, the transcript stays the core models' own; that is the result somebody using `--lang nb` gets,
+so the clip counts, and each summary says how many there were. `--resume` goes on with a run that stopped.
+
+The two sets are scored differently, so their numbers don't compare. FLEURS is scored like every other FLEURS
+language: "21" and "tjueen" are different words. NB Samtale's references write numbers as digits, so there both sides
+have their numbers turned into words first, and the transcribers' marks (hesitations, broken-off words, dialect
+spellings) are taken out of the reference. `refs` picks Bokmål segments of 1 second or more that overlap no other
+speech, at most 40 a speaker; the clips of one speaker aren't independent, so give `stats.py` the groups.
+
 ## AMI: speakers in room audio
 
 ```
@@ -66,7 +104,10 @@ python bench/bench_release.py datasets
 
 `bench_release.py` measures one installed release the same way every time (the FLEURS whole-transcription route on
 German, Spanish, Hungarian and Thai, and the four AMI meetings above) and records it in `docs/benchmarks/`: the run
-file, its two entries in `history.json`, the chart and the table. What it measures, and how to install and set up a
+file, its two entries in `history.json`, the chart and the table. A release set up with the Norwegian pack too
+(`audiointake setup --pack hu --pack th --pack nb`) is also measured on the 357 Norwegian clips, which WORK must then
+hold (`fleurs.py prep WORK nb_no --every-recording`). They have a part of their own in the run file, with their own
+clip hash, and an entry of their own; the other figures are the same with or without the pack. What it measures, and how to install and set up a
 release for it: [docs/benchmarks.md](../docs/benchmarks.md).
 
 ## Other tools on the same test
@@ -99,6 +140,9 @@ the `speech_not_transcribed` warning.
 
 - **FLEURS** (google/fleurs), CC BY 4.0. Conneau et al., "FLEURS: Few-shot Learning Evaluation of Universal
   Representations of Speech", 2022. Fetched at a fixed dataset commit, each file checked against its SHA-256.
+- **NB Samtale** (Sprakbanken/nb_samtale), CC0 1.0. Podcasts and live events, by the Language Bank at the National
+  Library of Norway, https://www.nb.no/sprakbanken/en/resource-catalogue/oai-nb-no-sbr-85/. Not fetched by these
+  scripts.
 - **AMI Meeting Corpus**, CC BY 4.0, https://groups.inf.ed.ac.uk/ami/corpus/. Carletta et al., "The AMI Meeting
   Corpus", 2005. Audio from the AMI mirror, checked against its SHA-256.
 - **AMI reference RTTMs** from BUTSpeechFIT/AMI-diarization-setup (`only_words`), Apache-2.0, at a fixed commit.
