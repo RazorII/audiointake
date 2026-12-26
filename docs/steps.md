@@ -233,18 +233,22 @@ stretch that was somebody else's English. Without a Norwegian turn `merge` retur
 Output, with exit 0: `norwegian` (false when no turn was written), `state`, `model`, `turns_from` (`"nemotron"` or
 `"energy"`), `turns` (start, end, speaker, text and words), `clips` (the sound they were written for), `stats` (counts
 only) and `debug` (every turn's check and what decided it). It lies in the run's work folder and goes with it. For
-measuring, `AUDIOINTAKE_KEEP_STEPS=DIR` in the environment keeps a copy in `DIR` as `<stem>.norwegian.json`; it holds
-transcript text, and audiointake never deletes it. Every failure exits with another code and writes no output.
+measuring, `AUDIOINTAKE_KEEP_STEPS=DIR` in the environment keeps a copy in `DIR` as `<stem>.norwegian.json`, or as
+`<stem>.<record id>.norwegian.json` for a second recording of that name in the same command. It holds transcript text,
+and audiointake never deletes it. Every failure exits with another code and writes no output.
 
 In `stats`, a clip whose first reading repeated itself (`looped`) is then `repaired` (it reads well in halves),
 `shortened` (written without the repeat, so something may be missing) or `given_up` (Parakeet's words stay), or its
 second reading was `empty` or a credit (`made_up`). `holes` and `filled` count the stretches that were read once more
-and those that gave words. `unread` is the seconds of voice in Norwegian turns that have no Norwegian text, in
-stretches of 3 seconds or more, without those that turned out to be English.
+and those that gave words. `unread` is the seconds of voice in the written clips that still have no word, in stretches
+of a second or more, without those that turned out to be English. The clips that gave no text at all aren't in it:
+audiointake adds them from `debug` before it says how much Norwegian stayed unread.
 
 So a run that asks for Norwegian ends in one of three ways: Norwegian turns put in (`+whisper-large-v3-norwegian` in
-the tag); none found (the note `norwegian_none`); or the step failed, or could read none of the turns it found
-(the warning `norwegian_failed`, `+nb-failed` in the tag). In the last two the transcript stays the core models' own.
+the tag); none worth the name (the note `norwegian_none`): no turn was written, and what it took for Norwegian and
+couldn't read comes to less than 5 seconds, as when a turn in another language is misheard; or the step failed, or
+wrote nothing and left 5 seconds or more unread (the warning `norwegian_failed`, `+nb-failed` in the tag). In the last
+two the transcript stays the core models' own.
 
 **Known limits.**
 

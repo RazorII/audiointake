@@ -469,9 +469,44 @@ def test_a_hole_whose_reading_is_no_use_ends_the_sentence(again):
     assert [[w["text"] for w in t["words"]] for t in got["turns"]] == [["hei"], ["deg"]]
     assert got["unread"] == 5.0 and got["holes"][0]["text"] == ""
     assert got["clips"] == [[9.6, 30.4]]                                         # what Parakeet made of it still goes
-    assert _put([("hei", 10, 14), ("deg", 17, 30)], again)[0]["unread"] == 3.0
+    got, _ = _put([("hei", 10, 14), ("deg", 17, 30)], again)
+    assert len(got["turns"]) == 2 and got["unread"] == 3.0
     got, _ = _put([("hei", 10, 14), ("deg", 16.9, 30)], again)
-    assert len(got["turns"]) == 1 and got["unread"] == 0 and got["holes"]        # under REST the sentence goes on
+    assert len(got["turns"]) == 1 and got["unread"] == 2.9 and got["holes"]      # under REST the sentence goes on
+
+
+def test_every_hole_that_stays_without_words_is_unread():
+    said = [("hei", 10, 12), ("deg", 14, 20), ("og", 24, 28.5)]                  # two, four and one and a half seconds
+    got, _ = _put(said, "")
+    assert [h["seconds"] for h in got["holes"]] == [2.0, 4.0, 1.5] and got["unread"] == 7.5
+    assert len(got["turns"]) == 2                                                # only the long one divides them
+    got, r = _put(said)
+    assert got["unread"] == 0.0
+    whole, r.times = r.times, lambda c, text: whole(c, text) if text != "så går vi" else [(" noe", 0.0, 0.5)]
+    c = dict(start=10.0, end=30.0, spk="s0", clip=[9.6, 30.4])                   # a reading its word times don't fit
+    got = norwegian.put_down(r, Sound(), c, [(9.6, 30.4, "hei deg og")], [], [])
+    assert [h["text"] for h in got["holes"]] == [""] * 3 and got["unread"] == 7.5
+    got, _ = _put([("hei", 10, 29.5)], parts=[(9.6, 28.0, "hei"), (28.0, 30.4, "")])
+    assert got["unread"] == 2.0                                                  # a half without text
+
+
+def test_dots_by_themselves_never_make_a_turn():
+    got, _ = _put([("hei", 10, 14), ("...", 30, 30)], "")
+    assert [(t["start"], t["end"], t["text"]) for t in got["turns"]] == [(10.0, 14, "hei")] and got["unread"] == 16.0
+    got, r = _put([("hei", 10, 14), ("...", 13.8, 25), ("deg", 25, 30)], "")
+    assert [(t["end"], t["text"]) for t in got["turns"]] == [(14, "hei ..."), (30.0, "deg")]
+    assert [w["end"] for w in got["turns"][0]["words"]] == [14, 14]              # its end isn't past the turn's
+    r.times = lambda c, text: [(" så", 0.0, 1.0), (" –", 5.0, 5.0)] if text == "så –" else [
+        (" hei", 0.4, 4.4), (" deg", 15.4, 20.4)]
+    r.says = lambda s, e, t: "så –"
+    c = dict(start=10.0, end=30.0, spk="s0", clip=[9.6, 30.4])
+    got = norwegian.put_down(r, Sound(), c, [(9.6, 30.4, "hei deg")], [], [])
+    assert [(t["start"], t["end"], t["text"]) for t in got["turns"]] == [(10.0, 15.0, "hei så"), (25.0, 30.0, "deg")]
+
+
+def test_words_stay_inside_a_turn_that_isnt_on_a_millisecond():
+    ws = norwegian.timed(Reader(), Sound(), [(0.0, 5.0, "hei")], 0.1234, 4.5678)
+    assert [(w["start"], w["end"]) for w in ws] == [(0.1234, 4.5678)]
 
 
 def test_a_hole_after_the_last_word_ends_the_turn_there():
@@ -662,7 +697,7 @@ def test_a_turn_that_is_given_up_keeps_parakeets_words(job):
     c = d["debug"]["clips"][0]
     assert c["outcome"] == "given_up" and c["text"] == ""
     assert [x["temperature"] for x in c["calls"]] == [0.0] + [0.0, 0.2, 0.4] * 2
-    assert d["stats"]["unread"] == 5.0
+    assert d["stats"]["unread"] == 0.0                                           # that's for the clips that were written
     assert [w["surface"] for w in d["debug"]["dropped"]] == ["ha", "det", "bra"]
     assert [s["text"] for s in norwegian.merge(doc, d)[0]["sentences"]] == [" hej på dig", " ha det"]
 
@@ -676,10 +711,9 @@ def test_parakeets_words_stay_where_whisper_wrote_nothing(job, text, outcome):
     d = job([(0, 5, "s0"), (5, 5.8, "s1"), (6, 9, "s0")], Reader(says), doc)[1]
     assert [t["text"] for t in d["turns"]] == ["ha det"] * 2 and d["stats"][outcome] == 1
     assert d["debug"]["clips"][1]["outcome"] == outcome and d["clips"] == [[0.0, 5.0], [5.8, 9.4]]
-    assert d["stats"]["unread"] == 0.0                                           # not a second of voice
     assert [s["text"] for s in norwegian.merge(doc, d)[0]["sentences"]] == [" ha det", " sure", " ha det"]
     d = job([(0, 5, "s0")], Reader(text), _doc((1.0, "så var")))[1]
-    assert d["norwegian"] is False and d["clips"] == d["debug"]["dropped"] == [] and d["stats"]["unread"] == 5.0
+    assert d["norwegian"] is False and d["clips"] == d["debug"]["dropped"] == [] and d["stats"]["unread"] == 0.0
 
 
 def test_a_reading_with_a_runaway_repeat_is_written_without_it(job):
@@ -713,7 +747,7 @@ def test_a_run_counts_its_holes(job):
     assert [(t["start"], t["end"], t["text"]) for t in d["turns"]] == [
         (0.0, 9.0, "en to tre fire fem seks sju"), (20.4, 25.0, "en to tre fire fem")]
     assert {k: d["stats"][k] for k in ("turns", "clips", "holes", "filled", "unread")} == dict(
-        turns=2, clips=2, holes=2, filled=1, unread=4.0)
+        turns=2, clips=2, holes=2, filled=1, unread=6.0)
     assert d["debug"]["clips"][0]["text"] == "en to tre fire fem seks sju"
     assert [h["text"] for c in d["debug"]["clips"] for h in c["holes"]] == ["seks sju", ""]
     assert [w["surface"] for w in d["debug"]["dropped"]] == ["ett", "två", "sätters", "sätters"]

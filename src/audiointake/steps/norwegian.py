@@ -79,8 +79,8 @@ the ones called that; and of the ``clips`` read
 - ``empty``, ``made_up``: no text, or a credit. Parakeet's words stay
 - ``untimed``: written without word times, so nothing is known of its holes
 - ``holes``, ``filled``: the stretches read once more, and how many of them gave words
-- ``unread``: seconds of voice in Norwegian turns that have no text of Whisper's, in stretches of REST or more;
-  without those that were found to be English
+- ``unread``: seconds of voice in the written clips that still have no word of Whisper's, in stretches of HOLE or more;
+  without those that were found to be English. The clips that weren't written at all aren't in it: ``debug`` has them
 
 ``debug`` is for measuring, never for a user's file::
 
@@ -138,7 +138,7 @@ MAX_RATIO = 2.4      # Whisper's own limit: text that compresses better than thi
 RETRY, SEED = (0.2, 0.4), 42                   # the temperatures a repeating half is read at again, and their seed
 COPIES = 4           # a repeat of so many copies is speech; the known texts have no word more often in a row
 HOLE = 1.0           # seconds of voice without a word from which a stretch of a turn is read once more
-REST = 3.0           # seconds of it that end the sentence and count as unread when there's still no word
+REST = 3.0           # seconds of it that end the sentence when there's still no word
 MAX_TOKENS = 440     # Whisper's default of 224 cuts a dense clip off; its window takes 448 with the start marks
 SLIVER = 0.05        # seconds: what cutting out another step's stretch may leave of a turn (thai.py's own limit)
 LANGS = ("no", "nn", "sv", "da", "en")         # the probabilities debug keeps of each check
@@ -400,7 +400,7 @@ def timed(whisper, au, parts: Sequence[tuple[float, float, str]], start: float, 
     """The words of a reading, each with its times held inside the turn ``start``-``end``, so a word in the margin
     keeps the turn's speaker. [] when the pieces don't join up to exactly the text."""
     out: list[list[dict[str, Any]]] = []
-    held = lambda t: round(min(max(t, start), end), 3)
+    held = lambda t: min(max(round(t, 3), start), end)
     for a, b, text in parts:
         if not text:
             continue
@@ -452,16 +452,16 @@ def ask_again(whisper, au, s: float, e: float, u: list[dict], v: list[dict] | No
 def put_down(whisper, au, c: Mapping[str, Any], parts: Sequence[tuple[float, float, str]],
              u: list[dict], v: list[dict] | None) -> dict[str, Any]:
     """What becomes of a clip's reading: ``turns``, ``clips`` (the sound they stand for), ``holes`` (what was asked
-    again) and ``unread`` (seconds of voice).
+    again) and ``unread`` (seconds of voice, in every hole that still has no word and isn't English).
 
     Each hole is read once more and its words go in where they belong. One of REST seconds that still has none divides
     the turn: the text ends with the last word before it, so whatever looks for speech without a transcript finds it.
     Parakeet's words stay in a hole that is English and in a half without text. In any other hole they go: they're
-    Norwegian or noise heard as Swedish."""
+    Norwegian or noise heard as Swedish. Dots by themselves never make a turn."""
     said = [p for p in parts if has_words(p[2])]
     lo = c["start"] if said[0] is parts[0] else max(said[0][0], c["start"])
     hi = c["end"] if said[-1] is parts[-1] else min(said[-1][1], c["end"])
-    unread = sum(x for a, b in ((c["start"], lo), (hi, c["end"])) for _, _, x in holes(au, (), a, b, REST))
+    unread = sum(x for a, b in ((c["start"], lo), (hi, c["end"])) for _, _, x in holes(au, (), a, b, HOLE))
     asked: list[dict] = []
     still: list[tuple[float, float, float]] = []
     ws = timed(whisper, au, said, lo, hi)
@@ -473,19 +473,22 @@ def put_down(whisper, au, c: Mapping[str, Any], parts: Sequence[tuple[float, flo
             i = bisect.bisect_left(ws, b, key=lambda w: w["start"])
             ws[i:i] = new
             asked.append(dict(start=a, end=b, seconds=x, english=english, text=" ".join(w["text"] for w in new)))
-        still = holes(au, ws, lo, hi, REST)
+        still = holes(au, ws, lo, hi, HOLE)
     foreign = {h["start"] for h in asked if h["english"]}
     unread += sum(x for a, _, x in still if a not in foreign)            # English has Parakeet's words
+    rests = [(a, b) for a, b, x in still if x >= REST]
     left = ws or [dict(text=" ".join(" ".join(t for _, _, t in said).split()), start=lo, end=hi)]
     turns, at = [], lo
-    for a, b in (*((a, b) for a, b, _ in still), (hi, None)):
+    for a, b in (*rests, (hi, None)):
         n = len(left) if b is None else bisect.bisect_left(left, b, key=lambda w: w["start"])
-        if n:
+        ours = [dict(w, end=min(w["end"], a)) for w in left[:n]          # not the dots of a rest, nor what runs into it
+                if b is None or has_words(w["text"]) or w["start"] < a]
+        if any(has_words(w["text"]) for w in ours):
             s, e = at, a
-            if still and e - s < SLIVER:                                 # one word without a length, held at an edge
+            if rests and e - s < SLIVER:                                 # one word without a length, held at an edge
                 s, e = (s, s + SLIVER) if b is not None else (e - SLIVER, e)
             turns.append(dict(start=round(s, 4), end=round(e, 4), spk=c["spk"],
-                              text=" ".join(w["text"] for w in left[:n]), words=left[:n] if ws else []))
+                              text=" ".join(w["text"] for w in ours), words=ours if ws else []))
         left, at = left[n:], b
     # the margins go with the turn's own ends
     whole = [c["clip"][0] if said[0] is parts[0] else lo, c["clip"][1] if said[-1] is parts[-1] else hi]
@@ -557,7 +560,6 @@ def run(wav, ultra, v3, out, *, model, state, reread=None, exclude=None, rttm_pa
             r["holes"] = x["holes"]
         if outcome != "written":
             st[outcome] += 1
-            st["unread"] += sum(x for _, _, x in holes(au, (), c["start"], c["end"], REST))
         read.append(dict(c, text=text, outcome=outcome, **r))
     st["turns"] = len(written)
     st["seconds"], st["unread"] = round(sum(t["end"] - t["start"] for t in written), 3), round(st["unread"], 3)
