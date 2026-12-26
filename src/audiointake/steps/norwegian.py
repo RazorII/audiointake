@@ -46,8 +46,13 @@ either, or when the diarizer fails or finds nobody, the turns come from pauses i
 3. One speaker's Norwegian turns less than JOIN_TURN seconds apart are joined, up to MAX_CLIP seconds, and read as one
    clip, with up to MARGIN seconds of sound on each side but never any of a neighbouring turn or an excluded stretch.
 4. A reading that repeats itself is read again in halves, and a half that still does at RETRY's temperatures, with a
-   fixed seed, so two runs give the same text. If nothing helps, the turn is given up: Parakeet's words stay.
-5. Whisper's made-up subtitle credits are dropped (``made_up``).
+   fixed seed, so two runs give the same text. A half that never stops keeps what is left without the runaway repeat
+   (``settled``); a few copies are speech ("ja, ja, ja") and stay. A half can also be a credit (6).
+5. Whisper sometimes stops before the speech does, or skips some. HOLE seconds of voice without a word, inside a turn
+   or at its ends, are read once more by themselves, and the words go in where they belong. REST seconds that still
+   have none end the sentence.
+6. A clip that gives no text, or one of Whisper's made-up subtitle credits (``made_up``), is left alone: Parakeet's
+   words stay there.
 
 "No Norwegian here" is exit 0 with ``"norwegian": false``; every failure is a non-zero exit without an OUT. Stopped by
 SIGTERM, SIGHUP or SIGINT, it stops the diarizer it started (``ensemble.run_program``). OUT::
@@ -57,31 +62,43 @@ SIGTERM, SIGHUP or SIGINT, it stops the diarizer it started (``ensemble.run_prog
      "model": "whisper-large-v3",   # the name for tags and sidecars, never the folder's
      "turns_from": "nemotron",      # or "energy": from pauses, so no turn has a speaker
      "turns": [{"start", "end", "spk", "text", "words": [{"text", "start", "end"}, ...]}, ...],
-     "clips": [[start, end], ...],  # the sound that was read; Parakeet's words with their middle in here go
+     "clips": [[start, end], ...],  # the sound they stand for; Parakeet's words with their middle in here go
      "stats": {...}, "debug": {...}}
 
-``turns`` holds what was written, in time order. ``words`` rejoin to ``text`` with single spaces and lie inside the
-turn; it is ``[]`` when Whisper's own word times don't fit its text. ``clips`` leaves out what was given up, and
-keeps what was heard but gave no text: Whisper found nothing to write there, and Parakeet has no Norwegian.
-``stats``: ``turns``, ``seconds``, ``checked``, ``looped``, ``repaired`` and ``given_up`` as in
-``contracts.NorwegianSummary``, and ``all_turns`` (the recording's), ``norwegian`` (the ones called Norwegian),
-``clips`` (read), ``empty`` and ``made_up`` (clips that gave no text) and ``untimed`` (written without word times).
+``turns`` holds what was written, in time order; a clip with a rest that has no words gives two. ``words`` rejoin to
+``text`` with single spaces and lie inside the turn; it is ``[]`` when Whisper's own word times don't fit its text.
+``clips`` has only sound that a turn was written for, without what somebody said in English meanwhile. A rest without
+words stays in it, so that what Parakeet made of it goes, and the gap shows.
+
+``stats`` counts: ``turns`` and ``seconds`` written; ``checked`` turns; ``all_turns``, the recording's; ``norwegian``,
+the ones called that; and of the ``clips`` read
+
+- ``looped``: the first reading repeated itself. Such a clip is then ``repaired`` (the halves read well, or repeat only
+  as people do), ``shortened`` (written without a runaway repeat; what else was said there may be missing),
+  ``given_up`` (nothing else was left, so Parakeet's words stay), or ``empty`` or ``made_up`` like any other
+- ``empty``, ``made_up``: no text, or a credit. Parakeet's words stay
+- ``untimed``: written without word times, so nothing is known of its holes
+- ``holes``, ``filled``: the stretches read once more, and how many of them gave words
+- ``unread``: seconds of voice in Norwegian turns that have no text of Whisper's, in stretches of REST or more;
+  without those that were found to be English
+
 ``debug`` is for measuring, never for a user's file::
 
     {"turns": [{"start", "end", "spk", "p": {no, nn, sv, da, en}, "top", "p_top", "other", "p_other",  # its check
                 "kind": "no|en|sure|other|", "verdict": "no|en|stays", "why": <a name from the tables>}, ...],
      "clips": [{"start", "end", "spk", "clip": [start, end], "turns": [index, ...], "text", "ratio", "outcome":
-                "written|empty|made_up|given_up", "loops": ["ratio"|"collapse", ...], "calls": [...]}, ...],
+                "written|empty|made_up|given_up", "loops": ["ratio"|"collapse", ...], "calls": [...],
+                "holes": [{"start", "end", "seconds", "english", "text"}, ...]}, ...],
      "dropped": [{"surface", "start", "end", "conf"}, ...]}   # the words of Ultra and the gap repair that go
 
 A turn too short to check has no ``p`` to ``p_other``; ``other`` is the likeliest language that isn't Norwegian;
 ``kind`` is what the check alone says, ``sure`` being English by Whisper alone and "" undecided. ``calls`` lists every
-reading of a clip that repeated itself.
+reading of a clip that repeated itself; ``holes`` is there for a written clip.
 
 The numbers were set and judged on public recordings; measure them again when Whisper or Parakeet changes. A known
-limit: a turn under FLOOR seconds can't be checked, so a short English answer between Norwegian turns comes out in
-Norwegian. The mlx and numpy imports are inside the functions that use them, so the module imports on a machine
-without a Metal device.
+limit: a turn under FLOOR seconds can't be checked, so a short English answer between Norwegian turns is read as
+Norwegian, and stays only when Whisper finds none in it. The mlx and numpy imports are inside the functions that use
+them, so the module imports on a machine without a Metal device.
 """
 from __future__ import annotations
 
@@ -93,6 +110,7 @@ import re
 import sys
 import tempfile
 import time
+import zlib
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
@@ -118,6 +136,9 @@ MAX_CLIP = 28.0      # seconds: joined turns at most; with both margins still in
 MARGIN = 0.4         # seconds of sound past a turn's edges, where Parakeet's words for the turn can lie
 MAX_RATIO = 2.4      # Whisper's own limit: text that compresses better than this repeats itself
 RETRY, SEED = (0.2, 0.4), 42                   # the temperatures a repeating half is read at again, and their seed
+COPIES = 4           # a repeat of so many copies is speech; the known texts have no word more often in a row
+HOLE = 1.0           # seconds of voice without a word from which a stretch of a turn is read once more
+REST = 3.0           # seconds of it that end the sentence and count as unread when there's still no word
 MAX_TOKENS = 440     # Whisper's default of 224 cuts a dense clip off; its window takes 448 with the start marks
 SLIVER = 0.05        # seconds: what cutting out another step's stretch may leave of a turn (thai.py's own limit)
 LANGS = ("no", "nn", "sv", "da", "en")         # the probabilities debug keeps of each check
@@ -132,6 +153,9 @@ CREDIT = re.compile(r"\W*(?i:norske tekster|teksting|tekstet|undertekst(?:er|ing
 # These two people do say. In the same readings all 18 that were a whole turn were made up, and neither Parakeet had
 # heard any thanks there; where a guest really was thanked, inside a longer turn, Parakeet wrote "tack".
 THANKS = re.compile(r"\W*takk for at (?:du|dere) (?:så på|var med)\W*", re.I)
+# A text that is nothing but one phrase again and again, the last copy perhaps cut off; and collapse()'s mark for one.
+ONLY_REPEATS = re.compile(r"((\S.{0,79}?).{0,79}?)(?:\s*\1)+\s*\2?", re.I | re.S)
+FOLDED = re.compile(r"\s*\[×(\d+)\]")
 
 
 class NoModel(Exception):
@@ -180,6 +204,28 @@ class Whisper(T.LID):
         mel = pad_or_trim(log_mel_spectrogram(clip, n_mels=self.m.dims.n_mels), N_FRAMES, axis=-2).astype(mx.float16)
         ws = find_alignment(self.m, self.tok, toks, mel, min(N_FRAMES, len(clip) // HOP_LENGTH))
         return [(w.word, float(w.start), float(w.end)) for w in ws]
+
+
+# --- words and sound ---------------------------------------------------------------------
+
+def has_words(text: str) -> bool:
+    return any(ch.isalnum() for ch in text)
+
+
+def lies(toks: Sequence[Mapping[str, Any]]) -> tuple[float, float]:
+    """Where a word is, by those of its tokens that carry a letter or a digit. A full stop can be timed seconds behind
+    its word: the middle of the two together may be in somebody else's turn, and what was said between them unheard."""
+    own = [t for t in toks if has_words(t["text"])] or toks
+    return own[0]["start"], own[-1]["end"]
+
+
+def heard_words(doc: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """``ensemble.words``, each with the time ``lies`` gives it."""
+    out = words(doc)
+    for w in out:
+        toks = doc["sentences"][w["sent"]]["tokens"]
+        w["start"], w["end"] = lies([toks[i] for i in w["toks"]])
+    return out
 
 
 # --- the turns ---------------------------------------------------------------------------
@@ -300,53 +346,71 @@ def loops(text: str, ratio: float) -> list[str]:
     return ["ratio"] * (ratio > MAX_RATIO) + ["collapse"] * (T.collapse(text) != text.strip())
 
 
+def settled(text: str, ratio: float) -> tuple[str, bool]:
+    """``(what is kept of a reading that repeats itself, whether anything was cut)``.
+
+    A few copies are kept as they were read: people do say "ja, ja, ja". A run of more (Whisper's own go on for dozens
+    until its tokens are used up) is folded to one copy by ``thai.collapse``, without its count, which says how often
+    the model wrote it and not how often it was said. Nothing is kept when the repeat was all there was, or when
+    folding leaves text that still repeats itself in a way ``collapse`` doesn't see ("hahahaha...", inside a word)."""
+    folded = T.collapse(text)
+    if ratio <= MAX_RATIO and all(int(n) <= COPIES for n in FOLDED.findall(folded)):
+        return text, False
+    left = " ".join(FOLDED.sub(" ", folded).split())
+    raw = left.encode()
+    if ONLY_REPEATS.fullmatch(text) or len(raw) / len(zlib.compress(raw)) > MAX_RATIO:
+        return "", True
+    return left, True
+
+
 def read_clip(whisper, au, s: float, e: float) -> dict[str, Any]:
-    """Read ``s``-``e``. ``parts`` is ``[(start, end, text), ...]``: one, or two when it had to be read in halves; it
-    is None when nothing stopped the repeating. The halves meet at the quietest moment of the clip's middle half."""
+    """Read ``s``-``e``. ``parts`` is ``[(start, end, text), ...]``: one, or two when it had to be read in halves,
+    which meet at the quietest moment of the clip's middle half. ``cut`` says that a repeat was cut out of the text;
+    a half that was nothing else has "" for its text."""
     import numpy as np
     calls: list[dict[str, Any]] = []
 
-    def call(a: float, b: float, temperature: float) -> tuple[str, bool]:
+    def call(a: float, b: float, temperature: float) -> tuple[str, float, bool]:
         text, ratio = whisper.read(au.clip(a, b), temperature)
         calls.append(dict(start=round(a, 2), end=round(b, 2), temperature=temperature, text=text,
                           ratio=round(ratio, 3), loops=loops(text, ratio)))
-        return text, bool(calls[-1]["loops"])
+        return text, ratio, bool(calls[-1]["loops"])
 
-    def half(a: float, b: float) -> tuple[float, float, str] | None:
+    def half(a: float, b: float) -> tuple[str, bool]:
+        tried = []
         for temperature in (0.0, *RETRY):
-            text, bad = call(a, b, temperature)
+            text, ratio, bad = call(a, b, temperature)
             if not bad:
-                return a, b, text
-        return None
+                return text, False
+            tried.append(settled(text, ratio))
+        return min(tried, key=lambda x: (x[1], not x[0]))                # a whole text first, then one with words left
 
-    text, looped = call(s, e, 0.0)
-    parts: list | None = [(s, e, text)]
-    if looped:
-        parts = None
-        lo, hi = round((s + (e - s) / 4) * 50), min(round((e - (e - s) / 4) * 50), len(au.db))
-        mid = (lo + int(np.argmin(au.db[lo:hi]))) / 50 if hi > lo else s
-        if s < mid < e:                                                  # else there are no two halves to read
-            one = half(s, mid)
-            two = half(mid, e) if one else None                          # one half is no use: both or neither
-            parts = [one, two] if one and two else None
-    return dict(parts=parts, ratio=calls[0]["ratio"], loops=calls[0]["loops"], calls=calls if looped else [])
+    text, _, looped = call(s, e, 0.0)
+    if not looped:
+        return dict(parts=[(s, e, text)], cut=False, ratio=calls[0]["ratio"], loops=[], calls=[])
+    lo, hi = round((s + (e - s) / 4) * 50), min(round((e - (e - s) / 4) * 50), len(au.db))
+    mid = (lo + int(np.argmin(au.db[lo:hi]))) / 50 if hi > lo else s
+    spans = [(s, mid), (mid, e)] if s < mid < e else [(s, e)]            # too short to have two halves
+    got = [half(a, b) for a, b in spans]
+    return dict(parts=[(a, b, t) for (a, b), (t, _) in zip(spans, got)], cut=any(c for _, c in got),
+                ratio=calls[0]["ratio"], loops=calls[0]["loops"], calls=calls)
 
 
 def timed(whisper, au, parts: Sequence[tuple[float, float, str]], start: float, end: float) -> list[dict[str, Any]]:
     """The words of a reading, each with its times held inside the turn ``start``-``end``, so a word in the margin
     keeps the turn's speaker. [] when the pieces don't join up to exactly the text."""
-    out: list[dict[str, Any]] = []
+    out: list[list[dict[str, Any]]] = []
     held = lambda t: round(min(max(t, start), end), 3)
     for a, b, text in parts:
         if not text:
             continue
         for n, (p, s, e) in enumerate(whisper.times(au.clip(a, b), text)):
-            if n and not p.startswith(" "):                              # a comma, or the rest of a hyphenated word
-                out[-1].update(text=out[-1]["text"] + p, end=max(out[-1]["end"], held(a + e)))
-            else:
-                out.append(dict(text=p, start=held(a + s), end=held(a + e)))
-    out = [dict(w, text=t) for w in out if (t := w["text"].strip())]
-    return out if [w["text"] for w in out] == " ".join(t for _, _, t in parts).split() else []
+            if not n or p.startswith(" "):                              # else a comma, or the rest of a hyphenated word
+                out.append([])
+            out[-1].append(dict(text=p, start=held(a + s), end=held(a + e)))
+    ws = [dict(text=t, start=x[0], end=x[1]) for w in out if (t := "".join(p["text"] for p in w).strip())
+          for x in [lies(w)]]
+    return ws if [w["text"] for w in ws] == " ".join(t for _, _, t in parts).split() else []
 
 
 def made_up(text: str, heard: Iterable[Mapping[str, Any]]) -> bool:
@@ -356,6 +420,78 @@ def made_up(text: str, heard: Iterable[Mapping[str, Any]]) -> bool:
         return True
     return bool(THANKS.fullmatch(text)) and not any(
         w["norm"] == "tak" or w["norm"].startswith(("tack", "takk", "thank")) for w in heard)
+
+
+def holes(au, said: Iterable[Mapping[str, Any]], start: float, end: float,
+          least: float) -> list[tuple[float, float, float]]:
+    """Where between ``start`` and ``end`` there are ``least`` seconds of voice or more and no word of ``said``, which
+    are in order: ``[(from, to, seconds of voice), ...]``."""
+    out, at = [], start
+    for s, e in (*((w["start"], w["end"]) for w in said if has_words(w["text"])), (end, end)):
+        voice = round(au.voiced(at, s) * (s - at), 2) if s > at else 0.0
+        if voice >= least:
+            out.append((at, s, voice))
+        at = max(at, e)
+    return out
+
+
+def ask_again(whisper, au, s: float, e: float, u: list[dict], v: list[dict] | None) -> tuple[str, bool]:
+    """``(what Whisper reads in a hole by itself, whether the hole is English)``; "" when the reading is no use. The
+    hole is checked as a turn is, because the sound in it can be somebody else's English, which the turns don't show
+    when two people speak at once. The check for another language doesn't count here: the turn was Norwegian, and on
+    a few words of it Whisper has been sure of Estonian."""
+    t = dict(start=s, end=e, **checked(whisper(au, [(s, e)])[0]))
+    if kind(t, u, v)[0] in ("en", "sure"):
+        return "", True
+    text, ratio = whisper.read(au.clip(s, e), 0.0)
+    if loops(text, ratio) or not has_words(text) or made_up(text, T.in_turn(u + (v or []), s, e)):
+        return "", False
+    return text, False
+
+
+def put_down(whisper, au, c: Mapping[str, Any], parts: Sequence[tuple[float, float, str]],
+             u: list[dict], v: list[dict] | None) -> dict[str, Any]:
+    """What becomes of a clip's reading: ``turns``, ``clips`` (the sound they stand for), ``holes`` (what was asked
+    again) and ``unread`` (seconds of voice).
+
+    Each hole is read once more and its words go in where they belong. One of REST seconds that still has none divides
+    the turn: the text ends with the last word before it, so whatever looks for speech without a transcript finds it.
+    Parakeet's words stay in a hole that is English and in a half without text. In any other hole they go: they're
+    Norwegian or noise heard as Swedish."""
+    said = [p for p in parts if has_words(p[2])]
+    lo = c["start"] if said[0] is parts[0] else max(said[0][0], c["start"])
+    hi = c["end"] if said[-1] is parts[-1] else min(said[-1][1], c["end"])
+    unread = sum(x for a, b in ((c["start"], lo), (hi, c["end"])) for _, _, x in holes(au, (), a, b, REST))
+    asked: list[dict] = []
+    still: list[tuple[float, float, float]] = []
+    ws = timed(whisper, au, said, lo, hi)
+    if ws:
+        for a, b, x in holes(au, ws, lo, hi, HOLE):
+            text, english = ask_again(whisper, au, a, b, u, v)
+            new = timed(whisper, au, [(a, b, text)], a, b) if text else []
+            ws = [w for w in ws if has_words(w["text"]) or not a <= w["start"] < b]            # dots by themselves
+            i = bisect.bisect_left(ws, b, key=lambda w: w["start"])
+            ws[i:i] = new
+            asked.append(dict(start=a, end=b, seconds=x, english=english, text=" ".join(w["text"] for w in new)))
+        still = holes(au, ws, lo, hi, REST)
+    foreign = {h["start"] for h in asked if h["english"]}
+    unread += sum(x for a, _, x in still if a not in foreign)            # English has Parakeet's words
+    left = ws or [dict(text=" ".join(" ".join(t for _, _, t in said).split()), start=lo, end=hi)]
+    turns, at = [], lo
+    for a, b in (*((a, b) for a, b, _ in still), (hi, None)):
+        n = len(left) if b is None else bisect.bisect_left(left, b, key=lambda w: w["start"])
+        if n:
+            s, e = at, a
+            if still and e - s < SLIVER:                                 # one word without a length, held at an edge
+                s, e = (s, s + SLIVER) if b is not None else (e - SLIVER, e)
+            turns.append(dict(start=round(s, 4), end=round(e, 4), spk=c["spk"],
+                              text=" ".join(w["text"] for w in left[:n]), words=left[:n] if ws else []))
+        left, at = left[n:], b
+    # the margins go with the turn's own ends
+    whole = [c["clip"][0] if said[0] is parts[0] else lo, c["clip"][1] if said[-1] is parts[-1] else hi]
+    theirs = [[whole[0] if h["start"] == c["start"] else h["start"], whole[1] if h["end"] == c["end"] else h["end"]]
+              for h in asked if h["english"]]
+    return dict(turns=turns, clips=[x[:2] for x in cut_out([[*whole, None]], theirs)], holes=asked, unread=unread)
 
 
 def inside(m: float, spans: Iterable[Sequence[float]]) -> bool:
@@ -375,9 +511,9 @@ def run(wav, ultra, v3, out, *, model, state, reread=None, exclude=None, rttm_pa
         raise NoModel(f"norwegian: no Whisper model in {os.path.basename(os.path.normpath(model))!r} (--model)")
     log = log or (lambda line: print(line, file=sys.stderr))
     t0 = time.time()
-    U = words(_load(ultra)) + [dict(w, again=True) for w in (_load(reread) if reread else [])]
+    U = heard_words(_load(ultra)) + [dict(w, again=True) for w in (_load(reread) if reread else [])]
     U.sort(key=lambda w: (w["start"], w["end"]))
-    V = words(_load(v3)) if v3 and os.path.exists(v3) else None
+    V = heard_words(_load(v3)) if v3 and os.path.exists(v3) else None
     walls = sorted((float(a), float(b)) for a, b in (_load(exclude) if exclude else []) if b > a)
     au = T.Audio(wav); au.wav = os.path.abspath(wav)
     with tempfile.TemporaryDirectory(prefix="norwegian.") as tmp:
@@ -390,35 +526,43 @@ def run(wav, ultra, v3, out, *, model, state, reread=None, exclude=None, rttm_pa
           for i, (s, e, spk) in enumerate(spoken)]
     says = verdicts(ts, U, V, state)
 
-    st = dict(turns=0, seconds=0.0, checked=len(asked), looped=0, repaired=0, given_up=0, all_turns=len(ts),
-              norwegian=sum(x["verdict"] == "no" for x in says), clips=0, empty=0, made_up=0, untimed=0)
-    written, read = [], []
+    st = dict(turns=0, seconds=0.0, checked=len(asked), looped=0, repaired=0, shortened=0, given_up=0, unread=0.0,
+              all_turns=len(ts), norwegian=sum(x["verdict"] == "no" for x in says), clips=0, empty=0, made_up=0,
+              untimed=0, holes=0, filled=0)
+    written, heard, read = [], [], []
     for c in clips(ts, [x["verdict"] for x in says], au.dur, walls):
         r = read_clip(whisper, au, *c["clip"])
-        parts = r.pop("parts")
-        text = " ".join(" ".join(t for _, _, t in parts or ()).split())
+        cut, credit, parts = r.pop("cut"), False, []
+        for a, b, text in r.pop("parts"):                                # each half by itself: two credits aren't one
+            bad = made_up(text, T.in_turn(U + (V or []), a, b))
+            credit |= bad
+            parts.append((a, b, "" if bad else text))
+        text = " ".join(" ".join(t for _, _, t in parts).split())
         st["clips"] += 1
         st["looped"] += bool(r["loops"])
-        if parts is None:
-            outcome = "given_up"
-        elif not any(ch.isalnum() for ch in text):
-            outcome = "empty"
-        elif made_up(text, T.in_turn(U + (V or []), *c["clip"])):
-            outcome = "made_up"
+        if not has_words(text):
+            outcome = "given_up" if cut else "made_up" if credit else "empty"
         else:
             outcome = "written"
-            ws = timed(whisper, au, parts, c["start"], c["end"])
-            st["untimed"] += not ws
-            written.append(dict(start=c["start"], end=c["end"], spk=c["spk"], text=text, words=ws))
+            st["shortened"] += cut
+            st["repaired"] += bool(r["loops"]) and not cut
+            x = put_down(whisper, au, c, parts, U, V)
+            text = " ".join(t["text"] for t in x["turns"])
+            st["untimed"] += not x["turns"][0]["words"]
+            st["holes"] += len(x["holes"])
+            st["filled"] += sum(bool(h["text"]) for h in x["holes"])
+            st["unread"] += x["unread"]
+            written += x["turns"]
+            heard += x["clips"]
+            r["holes"] = x["holes"]
         if outcome != "written":
             st[outcome] += 1
+            st["unread"] += sum(x for _, _, x in holes(au, (), c["start"], c["end"], REST))
         read.append(dict(c, text=text, outcome=outcome, **r))
-    st["repaired"] = st["looped"] - st["given_up"]
     st["turns"] = len(written)
-    st["seconds"] = round(sum(t["end"] - t["start"] for t in written), 3)
-    heard = [c["clip"] for c in read if c["outcome"] != "given_up"]
+    st["seconds"], st["unread"] = round(sum(t["end"] - t["start"] for t in written), 3), round(st["unread"], 3)
     gone = [{k: w[k] for k in ("surface", "start", "end", "conf")} for w in U
-            if written and inside((w["start"] + w["end"]) / 2, heard)]
+            if inside((w["start"] + w["end"]) / 2, heard)]
     doc = dict(norwegian=bool(written), state=state, model=MODEL, turns_from=src, turns=written, clips=heard, stats=st,
                debug=dict(turns=[dict(t, **x) for t, x in zip(ts, says)], clips=read, dropped=gone))
     part = f"{os.fspath(out)}.part"                                      # a stopped run leaves no half-written OUT
@@ -427,7 +571,8 @@ def run(wav, ultra, v3, out, *, model, state, reread=None, exclude=None, rttm_pa
     os.replace(part, out)
     log(f"norwegian: {len(written) or 'no'} turns written ({st['seconds'] / 60:.1f} min), {st['norwegian']} of "
         f"{len(ts)} {src} turns Norwegian; " + " ".join(f"{k}={st[k]}" for k in (
-            "checked", "clips", "looped", "repaired", "given_up", "empty", "made_up", "untimed"))
+            "checked", "clips", "looped", "repaired", "shortened", "given_up", "empty", "made_up", "untimed", "holes",
+            "filled", "unread"))
         + f"; {MODEL}, {state}, {time.time() - t0:.0f}s")
 
 
@@ -438,8 +583,8 @@ def added(before: Mapping[str, Any], after: Mapping[str, Any]) -> list[dict[str,
     transcript before and after ``holes.put``. In the transcript itself nothing tells them from the words v3 filled
     in, and the rules treat the two differently."""
     mark = lambda w: (w["surface"], w["start"], w["end"])
-    had, new = Counter(map(mark, words(before))), []
-    for w in words(after):
+    had, new = Counter(map(mark, heard_words(before))), []
+    for w in heard_words(after):
         if had[mark(w)]:
             had[mark(w)] -= 1
         else:
@@ -451,11 +596,12 @@ def merge(doc: Mapping[str, Any], result: Mapping[str, Any]) -> tuple[Mapping[st
     """``(the transcript with the Norwegian turns in it, the words that went for them)``; the same object when no turn
     was written. ``doc`` is the ensemble's (parakeet-mlx's shape), ``result`` this worker's OUT.
 
-    A word goes when its middle lies in one of ``clips``, however sure Parakeet was: beside Norwegian a confident word
-    is Norwegian heard as Swedish. Every other word stays. A sentence with a hole in it, or with Norwegian between two
-    of its words, is split there. A sentence without word times goes only when all of it lies in a clip, and one that
-    has a ``lang`` belongs to another language's step and isn't touched. Each turn becomes one sentence: lang ``nb``,
-    a token a word where there are word times, and ``spk``, the diarizer's label, when the turns have speakers."""
+    A word goes when the middle of its letters (``lies``) is in one of ``clips``, however sure Parakeet was: beside
+    Norwegian a confident word is Norwegian heard as Swedish. Every other word stays. A sentence with a hole in it, or
+    with Norwegian between two of its words, is split there. A sentence without word times goes only when all of it
+    lies in a clip, and one that has a ``lang`` belongs to another language's step and isn't touched. Each turn becomes
+    one sentence: lang ``nb``, a token a word where there are word times, and ``spk``, the diarizer's label, when the
+    turns have speakers."""
     if not result["turns"]:
         return doc, 0
     spans = [(float(a), float(b)) for a, b in result["clips"]]
@@ -480,7 +626,7 @@ def merge(doc: Mapping[str, Any], result: Mapping[str, Any]) -> tuple[Mapping[st
         runs: list[list[dict]] = [[]]
         before = None                                                    # the middle of the last word that stays
         for w in ws:
-            m = (w[0]["start"] + w[-1]["end"]) / 2
+            m = sum(lies(w)) / 2
             if inside(m, spans):
                 gone += any(ch.isalnum() for t in w for ch in t["text"])
                 continue

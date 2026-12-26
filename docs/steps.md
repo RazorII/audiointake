@@ -211,22 +211,36 @@ the ones only that makes Norwegian are marked `forced`.
 **Reading.** One speaker's Norwegian turns less than 1 second apart are joined, up to 28 seconds, and read as one clip,
 with up to 0.4 seconds of sound on each side but never any of a neighbouring turn or an excluded stretch. A reading
 that repeats itself (it compresses better than Whisper's own limit of 2.4, or collapses) is read again in halves, and a
-half that still does at temperatures 0.2 and 0.4 with a fixed seed, so two runs give the same text. If nothing helps,
-the turn is given up and Parakeet's words stay. The subtitle credits Whisper makes up for sound it can't make out are
-dropped. Each clip gets at most 440 tokens.
+half that still does at temperatures 0.2 and 0.4 with a fixed seed, so two runs give the same text. Up to four copies
+in a row are speech ("ja, ja, ja, ja") and stay. A half that never stops is written with its runaway repeat folded to
+one copy. Only a clip that was nothing but the repeat is given up. The subtitle credits Whisper makes up for sound it
+can't make out are dropped. Each clip gets at most 440 tokens.
 
-**Putting it in.** `merge(doc, result)` drops the Parakeet words whose middle lies in a clip that was read, whatever
-their confidence, and splits a sentence at what goes; no word outside a clip changes. A sentence that has no word
-times goes only when it lies wholly inside a clip, and one with a `lang` (Thai) is never touched. Each clip becomes
-one sentence with `"lang": "nb"`, its word times where Whisper's fit the text, and its speaker's label when the turns
-have speakers. Where Whisper found nothing to write, Parakeet's words go as well, since it has no Norwegian. Without a
-Norwegian turn `merge` returns the document it was given.
+**Sound it left out.** Whisper sometimes stops before the speech does, or skips some of it, and nothing in its text
+says so. Where 1 second of voice or more has no word, between two words or at a turn's ends, that stretch is read once
+more by itself, and what it gives goes in there. It's left out when it's English, by the same rules as a turn, or when
+its reading is empty, repeats itself or is a credit. A stretch of 3 seconds of voice or more that still has no word
+ends the sentence at the word before it, so the gap shows and `speech_not_transcribed` can count it.
+
+**Putting it in.** `merge(doc, result)` drops the Parakeet words whose middle lies in `clips`, the sound a turn was
+written for, whatever their confidence, and splits a sentence at what goes; no word outside them changes. A word is
+where its letters and digits are: Parakeet can time its full stop seconds later. A sentence that has no word times goes
+only when it lies wholly inside a clip, and one with a `lang` (Thai) is never touched. Each written turn becomes one
+sentence with `"lang": "nb"`, its word times where Whisper's fit the text, and its speaker's label when the turns have
+speakers. Parakeet's words stay where Whisper wrote nothing: in a clip that was empty, a credit or given up, and in a
+stretch that was somebody else's English. Without a Norwegian turn `merge` returns the document it was given.
 
 Output, with exit 0: `norwegian` (false when no turn was written), `state`, `model`, `turns_from` (`"nemotron"` or
-`"energy"`), `turns` (start, end, speaker, text and words), `clips` (the sound that was read), `stats` (counts only)
-and `debug` (every turn's check and what decided it). It lies in the run's work folder and goes with it. For
+`"energy"`), `turns` (start, end, speaker, text and words), `clips` (the sound they were written for), `stats` (counts
+only) and `debug` (every turn's check and what decided it). It lies in the run's work folder and goes with it. For
 measuring, `AUDIOINTAKE_KEEP_STEPS=DIR` in the environment keeps a copy in `DIR` as `<stem>.norwegian.json`; it holds
 transcript text, and audiointake never deletes it. Every failure exits with another code and writes no output.
+
+In `stats`, a clip whose first reading repeated itself (`looped`) is then `repaired` (it reads well in halves),
+`shortened` (written without the repeat, so something may be missing) or `given_up` (Parakeet's words stay), or its
+second reading was `empty` or a credit (`made_up`). `holes` and `filled` count the stretches that were read once more
+and those that gave words. `unread` is the seconds of voice in Norwegian turns that have no Norwegian text, in
+stretches of 3 seconds or more, without those that turned out to be English.
 
 So a run that asks for Norwegian ends in one of three ways: Norwegian turns put in (`+whisper-large-v3-norwegian` in
 the tag); none found (the note `norwegian_none`); or the step failed, or could read none of the turns it found
@@ -235,7 +249,9 @@ the tag); none found (the note `norwegian_none`); or the step failed, or could r
 **Known limits.**
 
 - **Turns under a second can't be checked.** There's too little sound, so they follow their neighbours, and a short
-  English answer between Norwegian turns comes out in Norwegian.
+  English answer between Norwegian turns can come out in Norwegian. It stays when Whisper finds no Norwegian in it.
+- **Two people at once.** Each stretch of sound is one speaker's. What another says in Norwegian at the same time comes
+  under the first one's name or not at all.
 - **English in a mostly Norwegian recording.** Some longer English turns come out in Norwegian too: Whisper hears them
   as Norwegian and the two Parakeets didn't agree on enough English words, or no check decides the turn and it follows
   a Norwegian neighbour. `english-ahead` prevents that only when at least a tenth of the decided turns are English.

@@ -235,6 +235,8 @@ class Sound:
     def clip(self, s, e):
         return s, e
 
+    voiced = thai.Audio.voiced
+
 
 class Reader:
     """Whisper: ``says(start, end, temperature)`` gives a text, or (text, ratio); ``langs(start, end)`` the check."""
@@ -269,14 +271,14 @@ def _read(says, s=10.0, e=20.0, quiet=()):
 
 def test_a_good_reading_is_read_once():
     got, calls = _read("hei på deg")
-    assert got == dict(parts=[(10.0, 20.0, "hei på deg")], ratio=1.0, loops=[], calls=[])
+    assert got == dict(parts=[(10.0, 20.0, "hei på deg")], cut=False, ratio=1.0, loops=[], calls=[])
     assert calls == [(10.0, 20.0, 0.0)]
 
 
 def test_a_repeating_text_is_read_again_in_halves_that_meet_in_the_quiet():
     got, calls = _read(lambda s, e, t: LOOP if e - s > 9 else f"fra {s}", quiet=[(11, 11.2), (16, 16.2)])
     assert calls == [(10.0, 20.0, 0.0), (10.0, 16.0, 0.0), (16.0, 20.0, 0.0)]    # 11 s isn't in the middle half
-    assert got["parts"] == [(10.0, 16.0, "fra 10.0"), (16.0, 20.0, "fra 16.0")]
+    assert got["parts"] == [(10.0, 16.0, "fra 10.0"), (16.0, 20.0, "fra 16.0")] and not got["cut"]
     assert got["loops"] == ["collapse"] and len(got["calls"]) == 3
 
 
@@ -292,23 +294,57 @@ def test_a_half_that_repeats_goes_up_in_temperature():
     assert [p[2] for p in got["parts"]] == ["ved 0.0", "ved 0.4"]
 
 
-@pytest.mark.parametrize("bad", ["first", "second", "both"])
-def test_a_reading_that_never_stops_repeating_is_given_up_whole(bad):
+@pytest.mark.parametrize("bad, texts", [("first", ["", "fint"]), ("second", ["fint", ""]), ("both", ["", ""])])
+def test_a_half_that_reads_well_is_kept_beside_one_that_does_not(bad, texts):
     half = lambda s: "first" if s < 12 else "second"
     got, calls = _read(lambda s, e, t: LOOP if e - s > 9 or bad in (half(s), "both") else "fint", quiet=[(15, 15.1)])
-    assert got["parts"] is None and got["loops"] == ["collapse"]
-    assert len(calls) == (5 if bad == "second" else 4)                           # no second half for nothing
+    assert [p[2] for p in got["parts"]] == texts and got["cut"] and got["loops"] == ["collapse"]
+    assert len(calls) == (7 if bad == "both" else 5)
 
 
-def test_a_clip_too_short_to_halve_is_given_up():
+@pytest.mark.parametrize("text", ["Ja. Ja. Ja. Ja.", "Nei. Nei. Nei. Nei. Det er sant.",
+                                  "Ikke sant. Ikke sant. Ikke sant. Nei."])
+def test_a_few_repeats_are_speech(text):
+    assert norwegian.loops(text, 1.0) and norwegian.settled(text, 1.0) == (text, False)
+    got, calls = _read(text)
+    assert [p[2] for p in got["parts"]] == [text, text] and not got["cut"] and len(calls) == 7   # looked at once more
+
+
+@pytest.mark.parametrize("text, ratio, want", [
+    ("ja " * 5, 1.0, ""),                                                     # a fifth copy, and nothing else
+    ("Ja. " * 60, 9.0, ""),
+    ("nei, " * 40 + "ne", 9.0, ""),                                           # cut off at the last token
+    ("Ja vel, ba" + "ha" * 60, 9.0, ""),                                      # a repeat collapse() doesn't see
+    ("Vi " + "snakker om det vi gjorde den gangen " * 4 + "nå", 3.0,          # four copies, but too many for Whisper
+     "Vi snakker om det vi gjorde den gangen nå"),
+    ("Det er bra. " + "Ja. " * 60, 9.0, "Det er bra. Ja."),               # what was said before it stays
+    ("så er " + "jeg er statisk " * 7 + "nå", 2.0, "så er jeg er statisk nå"),
+    ("Hei på deg.", 1.0, "Hei på deg."),
+])
+def test_what_is_kept_of_a_reading_that_repeats(text, ratio, want):
+    got, cut = norwegian.settled(text.strip(), ratio)
+    assert got == want and "×" not in got and cut == (got != text.strip())
+
+
+def test_of_several_repeating_readings_the_whole_one_counts():
+    runaway = "så fint " + "og " * 50
+    at = lambda **by: lambda s, e, t: runaway if e - s > 9 else by.get(f"t{t * 10:.0f}", runaway) if s < 12 else "hei"
+    first = lambda f: (lambda g: (g["parts"][0][2], g["cut"]))(_read(f, quiet=[(15, 15.1)])[0])
+    few = "Ja. Ja. Ja. Ja."
+    assert first(at(t2=few)) == first(at(t4=few)) == (few, False)                # before a cut one
+    assert first(at(t0=LOOP, t2=LOOP)) == ("så fint og", True)                # and a cut one before none
+    assert first(at(t0=LOOP, t2=LOOP, t4=LOOP)) == ("", True)
+
+
+def test_a_clip_too_short_to_halve_is_read_whole_again():
     got, calls = _read(LOOP, 10.0, 10.02)
-    assert got["parts"] is None and len(calls) == 1
+    assert got["parts"] == [(10.0, 10.02, "")] and got["cut"] and [c[2] for c in calls] == [0.0, 0.0, 0.2, 0.4]
 
 
 def test_a_clip_at_the_very_end_of_the_sound_can_be_halved():
     got, _ = _read(lambda s, e, t: LOOP if e - s > 5 else "hei", 54.0, 60.3)
     assert [p[2] for p in got["parts"]] == ["hei", "hei"]
-    assert _read(LOOP, 59.9, 62.0)[0]["parts"] is None                           # a turn can run past it
+    assert _read(LOOP, 59.9, 62.0)[0]["parts"] == [(59.9, 62.0, "")]             # a turn can run past it
 
 
 class Pieces:
@@ -327,6 +363,12 @@ def test_word_times_are_the_recordings_and_stay_inside_the_turn():
     got = _timed([(" Hei", 0.0, 0.3), (" på", 0.5, 1.0), (" deg", 10.5, 10.7), (".", 10.7, 10.8)], "Hei på deg.")
     assert got == [dict(text="Hei", start=10.0, end=10.0), dict(text="på", start=10.1, end=10.6),
                    dict(text="deg.", start=20.0, end=20.0)]
+
+
+def test_a_full_stop_timed_far_behind_its_word_does_not_stretch_it():
+    got = _timed([(" Hei", 1.0, 1.4), (".", 1.4, 7.0), (" «", 7.0, 8.0), ("Nå", 8.0, 8.2), ("»", 8.2, 9.0)], "Hei. «Nå»")
+    assert got == [dict(text="Hei.", start=10.6, end=11.0), dict(text="«Nå»", start=17.6, end=17.8)]
+    assert _timed([(" ...", 1.0, 1.4)], "...") == [dict(text="...", start=10.6, end=11.0)]
 
 
 def test_pieces_of_one_word_are_put_together():
@@ -366,6 +408,124 @@ def test_a_thanks_is_made_up_unless_parakeet_heard_one(text):
                                   "Takk for at du så på meg", CREDIT + " og resten av laget"])
 def test_real_speech_is_not(text):
     assert not norwegian.made_up(text, [])
+
+
+# --- sound without words ------------------------------------------------------------------
+
+def test_a_hole_is_voice_without_a_word():
+    ws = lambda *ts: [dict(text=t, start=s, end=e) for t, s, e in ts]
+    find = lambda said, quiet=(), least=3.0: norwegian.holes(
+        type("S", (Sound,), dict(quiet=quiet))(), said, 10.0, 20.0, least)
+    assert find(ws(("ja", 10, 11), ("nei", 14, 17.1))) == [(11, 14, 3.0)]        # between two words, not the 2.9 s after them
+    assert find(ws(("ja", 13, 17))) == [(10.0, 13, 3.0), (17, 20.0, 3.0)]        # and before the first and after the last
+    assert find(ws(("ja", 13, 17)), quiet=[(11, 11.5)]) == [(17, 20.0, 3.0)]     # a pause doesn't count
+    assert find(ws(("ja", 10, 11), ("...", 13, 15), ("nei", 17, 20))) == [(11, 17, 6.0)]     # nor do dots
+    assert find(ws(("ja", 10, 18), ("a", 11, 12), ("nei", 19, 20))) == []        # words may overlap
+    assert find([]) == [(10.0, 20.0, 10.0)]
+
+
+def _put(said, again="så går vi", parts=None, quiet=(), langs=None, u=(), v=()):
+    """``put_down`` for a turn from 10 to 30 s whose reading gave the words ``said`` as (text, start, end) by the
+    recording's time; ``again`` is what a hole's reading gives. The words found there are spread over the hole."""
+    r = Reader(lambda s, e, t: again, langs)
+    even, clip = r.times, [9.6, 30.4]
+    parts = parts or [(*clip, " ".join(t for t, _, _ in said))]
+    spans = [p[:2] for p in parts]
+    r.times = lambda c, text: even(c, text) if c not in spans else [
+        (" " + t, s - c[0], e - c[0]) for t, s, e in said if c[0] <= s < c[1]]
+    c = dict(start=10.0, end=30.0, spk="s0", clip=clip)
+    return norwegian.put_down(r, type("S", (Sound,), dict(quiet=quiet))(), c, parts, list(u), list(v)), r
+
+
+def test_a_hole_is_read_once_more_and_its_words_go_where_they_belong():
+    got, r = _put([("hei", 10, 14), ("deg", 17, 30)])
+    assert r.spans == [(14, 17)] and r.calls == [(14, 17, 0.0)]                  # checked and read, by itself, once
+    assert [(t["start"], t["end"], t["spk"], t["text"]) for t in got["turns"]] == [
+        (10.0, 30.0, "s0", "hei så går vi deg")]
+    ws = got["turns"][0]["words"]
+    assert [(w["text"], w["start"]) for w in ws] == [("hei", 10), ("så", 14), ("går", 15), ("vi", 16), ("deg", 17)]
+    assert got["holes"] == [dict(start=14, end=17, seconds=3.0, english=False, text="så går vi")]
+    assert got["clips"] == [[9.6, 30.4]] and got["unread"] == 0
+    got, _ = _put([("hei", 10, 14), ("...", 15, 15.2), ("deg", 17, 30)])
+    assert got["turns"][0]["text"] == "hei så går vi deg"                        # in the place of the dots
+
+
+def test_two_holes_each_get_their_own_words():
+    got, r = _put([("hei", 13, 14), ("deg", 17, 27)], "nå da")
+    assert r.spans == [(10.0, 13), (14, 17), (27, 30.0)]
+    assert got["turns"][0]["text"] == "nå da hei nå da deg nå da" and len(got["turns"]) == 1
+
+
+def test_a_short_rest_is_a_breath():
+    assert _put([("hei", 10, 29.1)])[0]["holes"] == [] and len(_put([("hei", 10, 29.0)])[0]["holes"]) == 1
+
+
+@pytest.mark.parametrize("again", ["", "...", LOOP, "ikke sant ikke sant ikke sant", ("så går vi", 2.5), CREDIT,
+                                   "Takk for at du så på!"])
+def test_a_hole_whose_reading_is_no_use_ends_the_sentence(again):
+    got, r = _put([("hei", 10, 14), ("deg", 19, 30)], again)
+    assert len(r.calls) == 1                                                     # no second try
+    assert [(t["start"], t["end"], t["text"]) for t in got["turns"]] == [(10.0, 14.0, "hei"), (19.0, 30.0, "deg")]
+    assert [[w["text"] for w in t["words"]] for t in got["turns"]] == [["hei"], ["deg"]]
+    assert got["unread"] == 5.0 and got["holes"][0]["text"] == ""
+    assert got["clips"] == [[9.6, 30.4]]                                         # what Parakeet made of it still goes
+    assert _put([("hei", 10, 14), ("deg", 17, 30)], again)[0]["unread"] == 3.0
+    got, _ = _put([("hei", 10, 14), ("deg", 16.9, 30)], again)
+    assert len(got["turns"]) == 1 and got["unread"] == 0 and got["holes"]        # under REST the sentence goes on
+
+
+def test_a_hole_after_the_last_word_ends_the_turn_there():
+    got, _ = _put([("hei", 10, 14), ("deg", 14, 20)], "")
+    assert [(t["start"], t["end"], t["text"]) for t in got["turns"]] == [(10.0, 20.0, "hei deg")] and got["unread"] == 10.0
+    got, _ = _put([("hei", 24, 25), ("deg", 25, 30)], "")
+    assert [(t["start"], t["end"], t["text"]) for t in got["turns"]] == [(24.0, 30.0, "hei deg")]
+
+
+def test_a_hole_keeps_a_thanks_that_parakeet_heard():
+    thanks = "Takk for at du så på!"
+    assert _put([("hei", 10, 14), ("deg", 19, 30)], thanks, v=_w("tack för att", 15.0))[0]["holes"][0]["text"] == thanks
+    assert _put([("hei", 10, 14), ("deg", 19, 30)], thanks, v=_w("tack för att", 20.0))[0]["holes"][0]["text"] == ""
+
+
+def test_somebody_elses_english_in_a_hole_stays_theirs():
+    said = [("hei", 10, 14), ("deg", 19, 28)]
+    got, r = _put(said, langs=lambda s, e: dict(EN))
+    assert r.calls == [] and len(got["turns"]) == 2 and got["unread"] == 0.0     # not read as Norwegian, nor missed
+    assert got["clips"] == [[9.6, 14], [19, 28]]                                 # and Parakeet's words stay, to the margin
+    got, _ = _put([("hei", 12, 30)], langs=lambda s, e: dict(EN))
+    assert got["clips"] == [[12, 30.4]]
+    mixed = lambda s, e: dict(no=0.8, en=0.15)
+    assert _put(said, langs=mixed)[0]["holes"][0]["english"] is False
+    got, _ = _put(said, langs=mixed, u=_w(FOUR, 15.0), v=_w(FOUR, 15.0))         # both Parakeets heard it
+    assert [h["english"] for h in got["holes"]] == [True, False] and got["clips"] == [[9.6, 14], [19, 30.4]]
+
+
+def test_another_language_in_a_hole_does_not_count():
+    got, _ = _put([("hei", 10, 14), ("deg", 19, 30)], langs=lambda s, e: dict(xx=0.98))
+    assert got["holes"][0]["text"] == "så går vi"
+
+
+def test_a_half_without_text_keeps_parakeets_words():
+    got, r = _put([("hei", 10, 20)], parts=[(9.6, 20.0, "hei"), (20.0, 30.4, "")])
+    assert [(t["start"], t["end"], t["text"]) for t in got["turns"]] == [(10.0, 20.0, "hei")]
+    assert got["clips"] == [[9.6, 20.0]] and got["unread"] == 10.0 and r.calls == []
+    got, _ = _put([("hei", 20, 30)], parts=[(9.6, 20.0, "..."), (20.0, 30.4, "hei")])
+    assert [(t["start"], t["end"]) for t in got["turns"]] == [(20.0, 30.0)] and got["clips"] == [[20.0, 30.4]]
+
+
+def test_a_word_without_a_length_still_makes_a_turn():
+    got, _ = _put([("hei", 10, 10), ("deg", 30, 30)], "")
+    assert [(t["start"], t["end"], t["text"]) for t in got["turns"]] == [(10.0, 10.05, "hei"), (29.95, 30.0, "deg")]
+    assert got["unread"] == 20.0
+
+
+def test_without_word_times_no_hole_is_looked_for():
+    r = Reader()
+    r.times = lambda clip, text: []
+    c = dict(start=10.0, end=30.0, spk="s0", clip=[9.6, 30.4])
+    got = norwegian.put_down(r, Sound(), c, [(9.6, 30.4, "hei på deg")], [], [])
+    assert r.calls == r.spans == [] and got["holes"] == []
+    assert got["turns"] == [dict(start=10.0, end=30.0, spk="s0", text="hei på deg", words=[])]
 
 
 # --- the whole worker ---------------------------------------------------------------------
@@ -422,8 +582,9 @@ def test_a_run_writes_the_norwegian_turns_and_says_why(job, capsys):
         (0.0, 5.0, "s0", "hei på deg"), (10.0, 15.9, "s0", "ha det bra")]
     assert [w["text"] for w in d["turns"][0]["words"]] == ["hei", "på", "deg"]
     assert d["clips"] == [[0.0, 5.0], [10.0, 16.3]]
-    assert d["stats"] == dict(turns=2, seconds=10.9, checked=3, looped=0, repaired=0, given_up=0, all_turns=4,
-                              norwegian=3, clips=2, empty=0, made_up=0, untimed=0)
+    assert d["stats"] == dict(turns=2, seconds=10.9, checked=3, looped=0, repaired=0, shortened=0, given_up=0,
+                              unread=0.0, all_turns=4, norwegian=3, clips=2, empty=0, made_up=0, untimed=0, holes=0,
+                              filled=0)
     g = d["debug"]
     assert [(t["kind"], t["verdict"], t["why"]) for t in g["turns"]] == [
         ("no", "no", "norwegian"), ("sure", "en", "english"), ("no", "no", "norwegian"), ("", "no", "neighbour")]
@@ -500,21 +661,62 @@ def test_a_turn_that_is_given_up_keeps_parakeets_words(job):
         looped=1, repaired=0, given_up=1, turns=1, clips=2)
     c = d["debug"]["clips"][0]
     assert c["outcome"] == "given_up" and c["text"] == ""
-    assert [x["temperature"] for x in c["calls"]] == [0.0, 0.0, 0.2, 0.4]
+    assert [x["temperature"] for x in c["calls"]] == [0.0] + [0.0, 0.2, 0.4] * 2
+    assert d["stats"]["unread"] == 5.0
     assert [w["surface"] for w in d["debug"]["dropped"]] == ["ha", "det", "bra"]
     assert [s["text"] for s in norwegian.merge(doc, d)[0]["sentences"]] == [" hej på dig", " ha det"]
 
 
 @pytest.mark.parametrize("text, outcome", [("", "empty"), ("...", "empty"), (CREDIT, "made_up"),
                                            ("Takk for at du så på!", "made_up")])
-def test_sound_that_gave_no_text_writes_nothing(job, text, outcome):
-    r = Reader(lambda s, e, t: text if s < 5 else "ha det")
-    d = job([(0, 5, "s0"), (10, 15, "s0")], r, _doc((1.0, "så var"), (11.0, "ha det")))[1]
-    assert [t["text"] for t in d["turns"]] == ["ha det"] and d["stats"][outcome] == 1
-    assert d["debug"]["clips"][0]["outcome"] == outcome
-    assert d["clips"][0] == [0.0, 5.4]                                           # it was heard: Parakeet's words go
-    d = job([(0, 5, "s0")], r, _doc((1.0, "så var")))[1]
-    assert d["norwegian"] is False and d["debug"]["dropped"] == []               # nothing written: they stay
+def test_parakeets_words_stay_where_whisper_wrote_nothing(job, text, outcome):
+    """A short English answer between Norwegian turns is called Norwegian; when Whisper then finds none, it stays."""
+    doc = _doc((1.0, "hej på dig"), (5.1, "sure"), (6.0, "ha det bra"))
+    says = lambda s, e, t: text if s == 5 else "ha det"
+    d = job([(0, 5, "s0"), (5, 5.8, "s1"), (6, 9, "s0")], Reader(says), doc)[1]
+    assert [t["text"] for t in d["turns"]] == ["ha det"] * 2 and d["stats"][outcome] == 1
+    assert d["debug"]["clips"][1]["outcome"] == outcome and d["clips"] == [[0.0, 5.0], [5.8, 9.4]]
+    assert d["stats"]["unread"] == 0.0                                           # not a second of voice
+    assert [s["text"] for s in norwegian.merge(doc, d)[0]["sentences"]] == [" ha det", " sure", " ha det"]
+    d = job([(0, 5, "s0")], Reader(text), _doc((1.0, "så var")))[1]
+    assert d["norwegian"] is False and d["clips"] == d["debug"]["dropped"] == [] and d["stats"]["unread"] == 5.0
+
+
+def test_a_reading_with_a_runaway_repeat_is_written_without_it(job):
+    r = Reader(lambda s, e, t: "Det er fint. " + "Ja. " * 40)
+    d = job([(0, 5, "s0"), (10, 15, "s0")], r)[1]
+    assert [t["text"] for t in d["turns"]] == ["Det er fint. Ja. Det er fint. Ja."] * 2
+    assert {k: d["stats"][k] for k in ("looped", "repaired", "shortened", "given_up")} == dict(
+        looped=2, repaired=0, shortened=2, given_up=0)
+    d = job([(0, 5, "s0")], Reader(lambda s, e, t: LOOP if e - s > 5 else CREDIT))[1]    # its halves give nothing
+    assert {k: d["stats"][k] for k in ("looped", "repaired", "shortened", "given_up", "made_up")} == dict(
+        looped=1, repaired=0, shortened=0, given_up=0, made_up=1)
+    assert d["turns"] == d["clips"] == []
+
+
+def test_a_half_that_is_a_credit_isnt_written(job):
+    r = Reader(lambda s, e, t: LOOP if e - s > 5 else CREDIT if s else "hei på deg")
+    d = job([(0, 5, "s0")], r, _doc((0.2, "hej"), (4.0, "sure")))[1]
+    assert [t["text"] for t in d["turns"]] == ["hei på deg"] and d["stats"]["repaired"] == 1
+    assert [w["surface"] for w in d["debug"]["dropped"]] == ["hej"]
+    r = Reader(lambda s, e, t: LOOP if e - s > 5 else "Takk for at du så på!" if s else "takk skal du ha")
+    d = job([(0, 5, "s0")], r, _doc((0.2, "tack")))[1]                           # thanked in the first half only
+    assert [t["text"] for t in d["turns"]] == ["takk skal du ha"]
+
+
+def test_a_run_counts_its_holes(job):
+    def early(clip, text):                                                       # the words end with the turn's fifth second
+        return [(" " + w, i, i + 1.0) for i, w in enumerate(text.split())]
+    r = Reader(lambda s, e, t: "en to tre fire fem" if s in (0, 20) else "" if s > 20 else "seks sju")
+    r.times = early
+    d = job([(0, 9, "s0"), (20.4, 29, "s1")], r, _doc((1.0, "ett två"), (27.0, "sätters sätters")))[1]
+    assert [(t["start"], t["end"], t["text"]) for t in d["turns"]] == [
+        (0.0, 9.0, "en to tre fire fem seks sju"), (20.4, 25.0, "en to tre fire fem")]
+    assert {k: d["stats"][k] for k in ("turns", "clips", "holes", "filled", "unread")} == dict(
+        turns=2, clips=2, holes=2, filled=1, unread=4.0)
+    assert d["debug"]["clips"][0]["text"] == "en to tre fire fem seks sju"
+    assert [h["text"] for c in d["debug"]["clips"] for h in c["holes"]] == ["seks sju", ""]
+    assert [w["surface"] for w in d["debug"]["dropped"]] == ["ett", "två", "sätters", "sätters"]
 
 
 def test_a_thanks_that_v3_heard_too_is_written(job):
@@ -667,7 +869,7 @@ def mlx(monkeypatch):
 
 
 def test_whisper_is_loaded_once_for_the_check_and_the_reading(mlx, monkeypatch, tmp_path):
-    monkeypatch.setattr(thai, "Audio", Sound)
+    monkeypatch.setattr(thai, "Audio", type("S", (Sound,), dict(quiet=[(2.5, 5), (9, 12)])))    # silent after the words
     (tmp_path / "weights.safetensors").write_bytes(b"x")
     (tmp_path / "u.json").write_text(json.dumps(_doc()), encoding="utf-8")
     (tmp_path / "a.rttm").write_text(RTTM.format(0, 5, "a") + RTTM.format(7, 5, "b"), encoding="utf-8")
@@ -762,6 +964,34 @@ def test_a_word_goes_with_all_its_pieces():
     assert gone == 0 and got["text"] == "Fredrik, x du."                         # its middle is at 0.5
 
 
+FAR = [(" vi", 0.0, 0.2), (" fått", 1.0, 1.4), (".", 7.0, 7.4)]                   # the stop is timed 6 s behind its word
+
+
+def _far():
+    return finish([dict(start=0.0, end=7.4, text=" vi fått.",
+                        tokens=[dict(text=t, start=s, end=e, confidence=0.9) for t, s, e in FAR])])
+
+
+def test_a_word_is_where_its_letters_are_and_not_its_full_stop():
+    got, gone = norwegian.merge(_far(), _result([(0.9, 1.5, "s", "fått")]))
+    assert gone == 1 and got["text"] == "vi fått"                                # not "fått" twice
+    got, gone = norwegian.merge(_far(), _result([(3.0, 5.0, "s", "hei")]))       # the middle of the two lies here
+    assert gone == 0 and got["text"] == "vi fått. hei"
+    assert norwegian.lies([dict(text=" ...", start=2.0, end=3.0)]) == (2.0, 3.0)
+
+
+def test_the_worker_places_a_word_by_its_letters_too(job):
+    d = job([(0.8, 2.0, "s0"), (3.0, 5.0, "s1")], Reader(lambda s, e, t: "fått" if s < 2 else ""), _far())[1]
+    assert [w["surface"] for w in d["debug"]["dropped"]] == ["fått."] and d["debug"]["dropped"][0]["end"] == 1.4
+    langs = lambda s, e: dict(no=0.4, en=0.3, sv=0.2)                            # v3's words count for the check as well
+    en = _doc((1.0, "you know"))
+    far = copy.deepcopy(en)
+    stop, toks = dict(text=".", start=20.0, end=20.4, confidence=0.99), far["sentences"][0]["tokens"]
+    toks[:] = [toks[0], stop, toks[1], stop]
+    for u, v in ((en, far), (far, en)):
+        assert job([(0, 5, "s0")], Reader(langs=langs), u, v3=v)[1]["debug"]["turns"][0]["why"] == "english-words"
+
+
 def test_a_full_stop_is_not_left_by_itself():
     toks = [(" Hej", 0.0, 0.4), (" .", 2.0, 2.1)]
     doc = finish([dict(start=0.0, end=2.1, text=" Hej .",
@@ -818,6 +1048,8 @@ def test_the_words_the_gap_repair_added_are_found_again():
     assert [w["surface"] for w in got] == ["you", "know"] and got[0] == dict(
         surface="you", norm="you", start=4.0, end=4.4, conf=0.7)
     assert norwegian.added(before, before) == []
+    assert [(w["surface"], w["end"]) for w in norwegian.added(before, finish(before["sentences"] + _far()["sentences"]))] == [
+        ("vi", 0.2), ("fått.", 1.4)]                                             # each where its letters are
     twice = finish(copy.deepcopy(before["sentences"]) * 2)
     assert len(norwegian.added(before, twice)) == len(words(before))             # one for one, not by name
 
