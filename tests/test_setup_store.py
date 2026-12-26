@@ -427,6 +427,39 @@ def test_plan_counts_a_conversion_once(installed):
     assert p["disk_needed_bytes"] == out + clip + src           # keep (the output, the canary) + the source's peak
 
 
+def test_plan_counts_a_damaged_file(installed):
+    """It keeps its size, so only the ledger tells, and another pack's check of the same file counts as well."""
+    w = installed
+    assert install(("hu",))["exit"] == 0
+    weights = store.blob_path("test/whisper", w.specs["whisper"]["files"][1]["blob"])
+    data = weights.read_bytes()
+    assert store.plan(["hu"], canary=False)["fetch_bytes"] == 0
+    weights.write_bytes(b"#" * len(data))
+    assert store.plan(["hu"])["packs"]["hu"] == len(data) == store.plan(["nb"])["packs"]["nb"]
+    assert store.plan(["core"], canary=False)["fetch_bytes"] == 0
+    weights.write_bytes(data)                                                   # whole again: the ledger finds it so
+    assert store.plan(["hu"], canary=False)["fetch_bytes"] == 0
+
+
+def test_plan_counts_a_damaged_conversion(installed):
+    w = installed
+    assert install(("th",))["exit"] == 0
+    out = store.models_dir() / "ty-5555555" / "weights.safetensors"
+    out.write_bytes(b"#" * out.stat().st_size)
+    p = store.plan(["th"], canary=False)
+    assert p["packs"]["th"] == 0 and p["disk_needed_bytes"] == sum(                        # its source is still here
+        x.size for x in manifest.load("th").model("typhoon").convert.output)
+
+
+def test_plan_leaves_out_what_the_install_is_told_to(installed, monkeypatch):
+    """``apply --lang`` fetches neither the speaker program nor the test recording, so its room isn't theirs."""
+    monkeypatch.setattr(fluidaudio, "check", lambda: None)
+    whole, own = store.plan(["nb"]), store.plan(["nb"], speakers=False, canary=False)
+    assert own["fetch_bytes"] == own["disk_needed_bytes"] == 0 < whole["fetch_bytes"] < whole["disk_needed_bytes"]
+    monkeypatch.setattr(platforms, "free_bytes", lambda *a: 0)
+    assert install(("nb",), speakers=False, canary=False)["exit"] == 0
+
+
 def test_plan_counts_what_is_missing(installed):
     w = installed
     blob = store.blob_path("test/whisper", w.specs["whisper"]["files"][1]["blob"])

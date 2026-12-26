@@ -168,6 +168,18 @@ def test_a_broken_norwegian_pack_is_switched_off_with_a_warning(installed):
     assert p.code == "pack_broken" and p.params["pack"] == "nb" and p.params["language"] == "Norwegian"
 
 
+@pytest.mark.parametrize("lang,route", [("hu", "hu_vote"), ("nb", "norwegian_turns"), ("th", "thai_turns")])
+def test_a_broken_pack_thats_asked_for_isnt_called_missing(installed, lang, route):
+    """One warning says what's wrong with it, and the offer says what its repair downloads."""
+    install((lang,))
+    weights = store.blob_path("test/whisper", installed.specs["whisper"]["files"][1]["blob"])
+    size = weights.stat().st_size
+    weights.write_bytes(b"#" * size)
+    _, probs = runtime.resolve(need=frozenset({route}), speakers=False)
+    assert [p.code for p in probs] == ["pack_broken", "language"]
+    assert probs[1].params["code"] == lang and probs[1].params["size"] == size / 1e9
+
+
 def test_need_names_routes_only(installed):
     install()
     with pytest.raises(ValueError):

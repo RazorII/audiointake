@@ -308,6 +308,23 @@ def pack_problem(pack_id: str, broken: list[str], why: str | None) -> Problem | 
 
 
 # --------------------------------------------------------------------------- cheap presence (for plans)
+def _ledger() -> dict[str, list[dict]]:
+    """Every file the packs' ledgers list, by path."""
+    out: dict[str, list[dict]] = {}
+    for pid in PACKS:
+        for m in (read_stamp(pid) or {}).get("models", {}).values():
+            for e in m.get("files", []):
+                out.setdefault(str(e.get("path")), []).append(e)
+    return out
+
+
+def _vouched(ledger: dict[str, list[dict]], path: Path, digest: str) -> bool:
+    """Whether a ledger that lists ``path`` still finds ``digest`` there; True for a file none lists. A damaged file
+    usually keeps its size, so by names and sizes alone it would pass for here, and its repair for no download."""
+    listed = ledger.get(str(path))
+    return not listed or any(e.get("digest") == digest and check_entry(dict(e)) != "broken" for e in listed)
+
+
 def _file_present(m: ModelSpec, f: manifest.FileSpec, *, transient: bool = False) -> bool:
     dest, link = file_dest(m, f, transient=transient)
     try:
@@ -348,11 +365,12 @@ def status() -> list[dict]:
     return rows
 
 
-def plan(pack_ids: Iterable[str]) -> dict:
+def plan(pack_ids: Iterable[str], *, speakers: bool = True, canary: bool = True) -> dict:
     """What installing these packs (plus what they require) would fetch and need, net of what is already here:
     ``{fetch_bytes, disk_needed_bytes, disk_free_bytes, minutes_low, minutes_high, hosts, packs: {id: bytes},
     terms}``, where ``terms`` lists the terms these packs' models come with beyond their licence (``PACK_TERMS``).
-    Writes nothing and opens no connection."""
+    ``speakers`` and ``canary`` as ``install`` takes them: what it is told to leave alone isn't counted. A file whose
+    check fails counts as missing. Writes nothing and opens no connection."""
     from . import fluidaudio, swiftpm
 
     ids = manifest.expand(list(pack_ids))
@@ -360,6 +378,7 @@ def plan(pack_ids: Iterable[str]) -> dict:
     hosts: set[str] = set()
     per_pack: dict[str, int] = {}
     counted: set[str] = set()
+    ledger = _ledger()
     convert_s = (0.0, 0.0)
     for pid in ids:
         pk = manifest.load(pid)
@@ -369,7 +388,8 @@ def plan(pack_ids: Iterable[str]) -> dict:
                 continue
             counted.add(m.key)
             if m.convert is not None:
-                if _converted_present(m):
+                if _converted_present(m) and all(_vouched(ledger, model_path(m) / o.path, o.sha256)
+                                                 for o in m.convert.output):
                     continue
                 out = sum(o.size for o in m.convert.output)
                 keep += out
@@ -381,16 +401,17 @@ def plan(pack_ids: Iterable[str]) -> dict:
                 convert_s = (convert_s[0] + 20, convert_s[1] + 120)
                 continue
             for f in m.files:
-                if not _file_present(m, f):
+                dest, link = file_dest(m, f)
+                if not _file_present(m, f) or not _vouched(ledger, link or dest, f.sha256 if f.lfs else f.blob):
                     fetch, n, keep = fetch + f.size, n + f.size, keep + f.size
                     hosts.update(_hosts_for(m))
-        if pk.canary is not None and not canary_path(pk.canary).is_file():
+        if canary and pk.canary is not None and not canary_path(pk.canary).is_file():
             clip = pk.canary.end - pk.canary.start
             fetch, n, keep = fetch + clip, n + clip, keep + clip + 44
             hosts.add(pk.canary.host)
         per_pack[pid] = n
     build_s = (0.0, 0.0)
-    if fluidaudio.check() is None:
+    if speakers and fluidaudio.check() is None:
         fa = fluidaudio.SOURCE_FETCH_BYTES + sum(a["size"] for a in swiftpm.pinned_artifacts()
                                                   if not swiftpm.cached(a["url"], a["checksum"]))
         fetch, keep, peak = fetch + fa, keep + fluidaudio.KEPT_BYTES, max(peak, fluidaudio.BUILD_PEAK_BYTES)
@@ -830,7 +851,7 @@ def install(pack_ids: list[str], *, progress: Callable[[str], None], speakers: b
     if ff is None:
         errs.append(problem("ffmpeg_missing"))
     swept = sweep_partials()
-    pl = plan(ids)
+    pl = plan(ids, speakers=speakers, canary=canary)
     res["plan"] = pl
     if pl["disk_needed_bytes"] > pl["disk_free_bytes"]:
         errs.append(problem("no_room", what="Setting up audiointake", need=pl["disk_needed_bytes"] / GB,

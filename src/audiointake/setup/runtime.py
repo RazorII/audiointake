@@ -130,12 +130,14 @@ def resolve(*, need: frozenset[str] = frozenset(), voices_dir: Path | None = Non
     for m in manifest.load("core").models:
         models[m.key] = _model(m, core["models"][m.key])
     valid: set[str] = {"core"}
+    unfit: set[str] = set()
     for pid in (p for p in PACKS if p != "core"):
         st, bad = _check(pid)
         if st is None:
             continue
         if bad is not None:
             problems.append(bad)
+            unfit.add(pid)
             continue
         valid.add(pid)
         pk = manifest.load(pid)
@@ -151,7 +153,8 @@ def resolve(*, need: frozenset[str] = frozenset(), voices_dir: Path | None = Non
             continue
         pack = PACK_OF_LANG.get(lang, lang)
         params = {"code": lang, "language": LANGUAGE_NAMES.get(lang, lang), "size": _own_gb(pack)}
-        problems.append(problem("pack_not_installed", reason="asked", **params))
+        if pack not in unfit:                            # pack_broken or pack_outdated has just said why
+            problems.append(problem("pack_not_installed", reason="asked", **params))
         problems.append(problem("language", **params))
     fa_path: Path | None = None
     info = fluidaudio.check()           # also under --no-speakers: the Thai worker's turns come from it
