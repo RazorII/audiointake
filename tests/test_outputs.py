@@ -262,6 +262,20 @@ STREAM_CASES = [
 ]
 
 
+def test_a_name_with_next_year_in_it(tmp_path):
+    """Voice Memos named a recording of 27 December 2026 "20271227 163742"; its creation_time was right."""
+    def year(name, created):
+        r = probe.recorded_at(tmp_path / name, created)
+        assert r["recorded_at_source"] == "filename"
+        return r["recorded_at"]
+    memo = "20271227 163742-C4C163AB.m4a"
+    assert year(memo, "2026-12-27T16:37:42+00:00") == "2026-12-27T16:37:42"
+    assert year(memo, "2026-12-27T23:37:42Z") == "2026-12-27T16:37:42"            # recorded in another time zone
+    for created in (None, "2027-12-27T16:37:42Z", "2028-12-27T16:37:42Z", "2026-11-20T16:37:42Z", "1970-01-01T00:00:00Z"):
+        assert year(memo, created) == "2027-12-27T16:37:42"
+    assert year("20280229 100000.m4a", "2027-02-28T10:00:00Z") == "2028-02-29T10:00:00"
+
+
 def test_recorded_at_precedence(tmp_path):
     p = tmp_path / "20261116 093000 Team.m4a"
     p.write_text("x")

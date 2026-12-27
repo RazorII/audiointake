@@ -22,8 +22,9 @@ others the same way), else None. Voice Memos marks its stereo AAC as the default
 
 The spatial rule: ``spatial`` is "yes" when any audio stream has exactly 4 channels or is APAC, else "no" (a failed
 probe included). ``recorded_at`` comes from the file name when it starts ``YYYYMMDD HHMMSS`` (the way Voice Memos
-names recordings), else the container's ``creation_time`` (converted to local time), else the file's modification
-date.
+names recordings; in the last days of December it can write next year there, which the container's
+``creation_time`` corrects), else the container's ``creation_time`` (converted to local time), else the file's
+modification date.
 """
 from __future__ import annotations
 
@@ -32,7 +33,7 @@ import os
 import re
 import secrets
 from collections.abc import Mapping, Sequence
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -227,7 +228,9 @@ def recorded_at(path: Path, creation_time: str | None) -> dict[str, Any]:
     if m:
         y, mo, d, h, mi, s = m.groups()
         try:
-            datetime(int(y), int(mo), int(d), int(h), int(mi), int(s))
+            named = datetime(int(y), int(mo), int(d), int(h), int(mi), int(s))
+            if _next_year(named, creation_time):
+                y = str(named.year - 1)
             return {"recorded_at": f"{y}-{mo}-{d}T{h}:{mi}:{s}", "recorded_at_source": "filename"}
         except ValueError:
             pass
@@ -240,6 +243,15 @@ def recorded_at(path: Path, creation_time: str | None) -> dict[str, Any]:
         return {"recorded_at": None, "recorded_at_source": None}
     return {"recorded_at": datetime.fromtimestamp(st.st_mtime).strftime("%Y-%m-%dT%H:%M:%S"),
             "recorded_at_source": "file_date"}
+
+
+def _next_year(named: datetime, creation_time: str | None) -> bool:
+    """The name is the ``creation_time`` with one year too many. A day's slack: the name is the local time where it
+    was recorded."""
+    t = parse_creation_time(creation_time)
+    if t is None or (named.month, named.day) == (2, 29):
+        return False
+    return abs(named.replace(year=named.year - 1) - datetime.fromisoformat(t)) <= timedelta(days=1)
 
 
 def parse_creation_time(text: str | None) -> str | None:
