@@ -112,6 +112,25 @@ python bench/bench_others.py run --tool minutes --version X.Y.Z --cli CLI --mode
 
 `--models` is the folder the tool's own setup put its models in, `--path` a folder of programs the tool needs, such as ffmpeg, `--sandbox` a sandbox-exec profile that denies the network, and `--build` names the file the tool was installed from. Every call of the tool runs inside that profile, with a home folder of its own in the scratch folder that holds its settings and its models, and only HOME, PATH, LANG, TMPDIR and USER in its environment. For Minutes, the settings turn summaries, the calendar, call detection and the knowledge base off, and change nothing about transcription. `run` checks that the tool's command names X.Y.Z and that the Mac and both datasets are ones a release's run used, so the chart can place the results. One untimed warm-up file goes first. Then each FLEURS clip goes through the tool's route for a single recording, with no language named, and each AMI meeting through its meeting route, timed from start to exit with model loading included. A FLEURS language the tool's speech model isn't made for isn't run, and the run file says why. A tool whose transcript doesn't give a speaker and a time for every word has no figure for words with the right speaker. `run` writes the run file, puts the results in `history.json` under `others`, and redraws the chart and the tables. `--preflight` runs the checks and stops. It records the conditions as a release's run does, with the same options, waiting for a cool, idle Mac after the warm-up.
 
+## Why Whisper large-v3 reads Norwegian
+
+The Norwegian pack (0.1.8) reads with Whisper large-v3. It was picked from four models on 23 and 24 December 2026, all on the same public recordings on the MacBook Pro. What each model had to reach was written down before its test. These are word error rates of the models on their own, clip by clip; the figures in the README are audiointake's with the pack.
+
+| Model | FLEURS, sentences read aloud (357 clips) | NB Tale, free speech, one person (730 clips) | NB Samtale, conversation in Bokmål (516 clips) | The same, only voices the Norwegian Parakeet never trained on (249 clips) |
+|---|---|---|---|---|
+| **Whisper large-v3**, chosen | 8.26 % | 11.15 % | 24.04 % | 25.25 % |
+| [NB-Whisper large](https://huggingface.co/NbAiLab/nb-whisper-large), National Library of Norway | 5.76 % | 8.82 % | 26.70 % | 27.67 % |
+| [Norwegian Parakeet](https://huggingface.co/ahdrage/norwegian-parakeet), a fine-tune of Parakeet Ultra | trained on this set | 13.11 % | trained on part of it | 13.26 % |
+| [Cohere Transcribe 2.0 Nordic](https://huggingface.co/mortenfc/cohere-transcribe-2-nordic), a fine-tune | 6.38 % | 11.88 % | trained on these voices | trained on these voices |
+| Parakeet Ultra, audiointake's core model | | | 70.47 % | |
+
+- **NB-Whisper** mishears less (5.1 % of the words in the conversations, against 8.9 %), but it leaves whole passages out: 9.8 % of the words were lost in runs of five or more, against 3.1 %. For a transcript of a conversation, a missing passage is worse than a misheard word, because nothing shows that it's missing.
+- **The Norwegian Parakeet** is far better on conversation and was the closest call. It had to be clearly better on conversations put together from the voices it never trained on (by its author's published split), by at least 2 points at the cautious end of the 95 % interval. It came to 1.97 (25.33 % against 29.59 %, words given to the wrong speaker included). Those voices still come from the collection it was trained on, and on NB Tale, which its author doesn't list as training data, it was worse than Whisper. A test on Norwegian conversation from another source could change the choice.
+- **Cohere Transcribe 2.0 Nordic** had to be better by the same 2 points on NB Tale, and it was slightly worse than Whisper there. All the voices in the conversation clips also occur in a set it was trained on, so its score there says nothing about new voices.
+- **Whisper large-v3** is also the model the Hungarian and Thai packs already use, so the Norwegian pack adds no second one.
+
+Model revisions: Whisper large-v3 `49e6aa286ad6` (`mlx-community/whisper-large-v3-mlx`), NB-Whisper `8c6249fdeeb4`, Norwegian Parakeet `82197031a9ce`, Cohere Transcribe 2.0 Nordic `3e371ed4`.
+
 ## Long recordings on 16 GB
 
 Measured on 25 and 26 December 2026 with 0.1.7's code on a MacBook Air (M1, 16 GB, macOS 27.3), on mains power, with the Hungarian and Thai packs installed, one recording at a time. In four of the six runs (the three of 1 hour and Hungarian at 4 hours) macOS's own background programs used about 15 % of the processor, so those times may be slightly high. The two Norwegian runs were made on the same Mac on [[M5: date and version]], with `--lang nb`.
