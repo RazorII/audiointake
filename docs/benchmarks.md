@@ -116,24 +116,53 @@ python bench/bench_others.py run --tool minutes --version X.Y.Z --cli CLI --mode
 
 The Norwegian pack (0.1.8) reads with Whisper large-v3. It was picked from four models on 23 and 24 December 2026, all on the same public recordings on the MacBook Pro. What each model had to reach was written down before its test. These are word error rates of the models on their own, clip by clip; the figures in the README are audiointake's with the pack.
 
-| Model | FLEURS, sentences read aloud (357 clips) | NB Tale, free speech, one person (730 clips) | NB Samtale, conversation in Bokmål (516 clips) | The same, only voices the Norwegian Parakeet never trained on (249 clips) |
+| Model | FLEURS, sentences read aloud (357 clips) | NB Tale, free speech, one person (730 clips): left-out words count in runs of five or more / every one counts | NB Samtale, conversation in Bokmål (516 clips) | The same, only voices the Norwegian Parakeet never trained on (249 clips) |
 |---|---|---|---|---|
-| **Whisper large-v3**, chosen | 8.26 % | 11.15 % | 24.04 % | 25.25 % |
-| [NB-Whisper large](https://huggingface.co/NbAiLab/nb-whisper-large), National Library of Norway | 5.76 % | 8.82 % | 26.70 % | 27.67 % |
-| [Norwegian Parakeet](https://huggingface.co/ahdrage/norwegian-parakeet), a fine-tune of Parakeet Ultra | trained on this set | 13.11 % | trained on part of it | 13.26 % |
-| [Cohere Transcribe 2.0 Nordic](https://huggingface.co/mortenfc/cohere-transcribe-2-nordic), a fine-tune | 6.38 % | 11.88 % | trained on these voices | trained on these voices |
+| **Whisper large-v3**, chosen | 8.26 % | 11.15 % / 15.71 % | 24.04 % | 25.25 % |
+| [NB-Whisper large](https://huggingface.co/NbAiLab/nb-whisper-large), National Library of Norway | 5.76 % | 8.82 % / 12.78 % | 26.70 % | 27.67 % |
+| [Norwegian Parakeet](https://huggingface.co/ahdrage/norwegian-parakeet), a fine-tune of Parakeet Ultra | trained on this set | 13.11 % / 16.19 % | trained on part of it | 13.26 % |
+| [Cohere Transcribe 2.0 Nordic](https://huggingface.co/mortenfc/cohere-transcribe-2-nordic), a fine-tune | 6.38 % | 11.88 % / 13.44 % | trained on these voices | trained on these voices |
 | Parakeet Ultra, audiointake's core model | | | 70.47 % | |
+
+NB Tale's text is word for word, with every small word, and models that tidy up speech leave some of those out. So its first figure, the one that decided, counts left-out words only where five or more are missing in a row. That was fixed before the test.
 
 - **NB-Whisper** mishears less (5.1 % of the words in the conversations, against 8.9 %), but it leaves whole passages out: 9.8 % of the words were lost in runs of five or more, against 3.1 %. For a transcript of a conversation, a missing passage is worse than a misheard word, because nothing shows that it's missing.
 - **The Norwegian Parakeet** is far better on conversation and was the closest call. It had to be clearly better on conversations put together from the voices it never trained on (by its author's published split), by at least 2 points at the cautious end of the 95 % interval. It came to 1.97 (25.33 % against 29.59 %, words given to the wrong speaker included). Those voices still come from the collection it was trained on, and on NB Tale, which its author doesn't list as training data, it was worse than Whisper. A test on Norwegian conversation from another source could change the choice.
-- **Cohere Transcribe 2.0 Nordic** had to be better by the same 2 points on NB Tale, and it was slightly worse than Whisper there. All the voices in the conversation clips also occur in a set it was trained on, so its score there says nothing about new voices.
+- **Cohere Transcribe 2.0 Nordic** had to be better by the same 2 points on NB Tale, and by the count that decided it was slightly worse than Whisper there. With every word counted it was better by 2.3 points, but by only 1.6 at the cautious end, so it would have missed the mark that way too. All the voices in the conversation clips also occur in a set it was trained on, so its score there says nothing about new voices.
 - **Whisper large-v3** is also the model the Hungarian and Thai packs already use, so the Norwegian pack adds no second one.
 
 Model revisions: Whisper large-v3 `49e6aa286ad6` (`mlx-community/whisper-large-v3-mlx`), NB-Whisper `8c6249fdeeb4`, Norwegian Parakeet `82197031a9ce`, Cohere Transcribe 2.0 Nordic `3e371ed4`.
 
+## What the Norwegian pack was tested on
+
+All of it is public speech, and most of it is short clips cut out of longer recordings. A recording like the ones in this table should come out about as well as the figures say. For the kinds in the list below it, we don't know yet.
+
+| Recordings | What they are | What was measured |
+|---|---|---|
+| FLEURS Norwegian | 357 clips, 75 minutes: sentences read aloud, one person at a time. 329 of the clips are women | 8.1 % word errors with the pack |
+| NB Samtale, live events | 355 clips, 37 people: talks, debates and conversations in rooms and halls at the National Library of Norway, with some background noise | 23.0 % with the pack |
+| NB Samtale, podcasts | 161 clips, 13 people: conversations in a studio | 25.7 % with the pack |
+| NB Tale | 730 clips of one person talking freely: 365 people from 24 groups, some with Norwegian as a foreign language | only the models on their own, in the table above |
+| Conversations put together from NB Samtale | 24 recordings, 104 minutes, two people in each, no one talking over anyone | 31.9 % on 13 of them and 29.6 % on the other 11, counting words given to the wrong person as errors too. Time and memory: [below](#long-recordings-on-16-gb) |
+| Norwegian and English in one recording | 13 recordings, 78 minutes: NB Samtale mixed with AMI meetings, whose English is mostly by non-native speakers | with a prototype: 314 of 319 Norwegian turns of 2 seconds or more were found, and 9 of 300 English turns of 1 second or more came out in Norwegian |
+| Norwegian and Swedish in one recording | 12 recordings, 59 minutes: NB Samtale mixed with speech from the Swedish parliament | with a prototype: 4.2 % of the Swedish words came out in Norwegian |
+| One whole recording | a 7-minute public video from a book festival, four people | read by a Norwegian speaker: every turn had the right speaker, and no passage was missing |
+
+**Dialects differ.** On NB Samtale with the pack, speakers from eastern Norway had 21.4 % word errors (35 people), from northern Norway 27.2 % (9 people) and from Trøndelag 30.2 % (4 people). Western and south-western Norway had one person each, too few for a figure. From person to person it went from 2.7 to 56.9 %.
+
+**Not tested:**
+
+- phone and video calls
+- a phone lying on the table in a meeting. The room recordings above come from staged events
+- people talking over each other: clips with overlapping speech were left out, so on lively conversation expect more errors than the figures show
+- loud places, such as a street or a café, and speech over music
+- long real conversations from start to finish. The hour and the four hours used for time and memory were put together from clips
+- Danish and Norwegian in one recording
+- Nynorsk as a written form. The pack always writes Bokmål. On 180 clips whose reference is in Nynorsk, Whisper on its own had 42.2 % word errors, and part of that is only the different spelling
+
 ## Long recordings on 16 GB
 
-Measured on 25 and 26 December 2026 with 0.1.7's code on a MacBook Air (M1, 16 GB, macOS 27.3), on mains power, with the Hungarian and Thai packs installed, one recording at a time. In four of the six runs (the three of 1 hour and Hungarian at 4 hours) macOS's own background programs used about 15 % of the processor, so those times may be slightly high. The two Norwegian runs were made on the same Mac on [[M5: date and version]], with `--lang nb`.
+Measured on 25 and 26 December 2026 with 0.1.7's code on a MacBook Air (M1, 16 GB, macOS 27.3), on mains power, with the Hungarian and Thai packs installed, one recording at a time. In four of the six runs (the three of 1 hour and Hungarian at 4 hours) macOS's own background programs used about 15 % of the processor, so those times may be slightly high. The two Norwegian runs were made on the same Mac in the night of 26 to 27 December 2026 with a build of 0.1.8, with `--lang nb`. During the longer one other programs were busy in 14 % of the samples, so its time may be slightly high too.
 
 | Route | Length | Time | Memory, all of audiointake's programs together | Memory, its largest program |
 |---|---|---|---|---|
@@ -143,10 +172,10 @@ Measured on 25 and 26 December 2026 with 0.1.7's code on a MacBook Air (M1, 16 G
 | Hungarian | 4 hours | 110 min | 8.3 GiB | 6.3 GiB |
 | Thai | 1 hour | | 6.3 GiB | 5.7 GiB |
 | Thai | 4 hours | | 8.5 GiB | 6.4 GiB |
-| Norwegian | 1 hour | [[M5: minutes for 1 hour]] min | [[M5: memory for 1 hour]] GiB | [[M5: largest program for 1 hour]] GiB |
-| Norwegian | 4 hours | [[M6: minutes for 4 hours]] min | [[M6: memory for 4 hours]] GiB | [[M6: largest program for 4 hours]] GiB |
+| Norwegian | 1 hour | 78 min | 5.9 GiB | 5.9 GiB |
+| Norwegian | 4 hours | 310 min | 6.4 GiB | 6.3 GiB |
 
-- **Memory** is the most a run can have held at one moment: the peaks of the programs that were running at the same time, added up. macOS reported no memory pressure in the six core, Hungarian and Thai runs and swapped nothing out; in the two Norwegian ones, [[M6: pressure and swap]]. In an earlier 4-hour Hungarian run it reported pressure for about 6 seconds; that run finished too, with the same transcript. A second account was logged in on the Mac during that run and during the 4-hour core and Thai runs.
+- **Memory** is the most a run can have held at one moment: the peaks of the programs that were running at the same time, added up. macOS reported no memory pressure in any of the eight runs and swapped nothing out. In an earlier 4-hour Hungarian run it reported pressure for about 6 seconds; that run finished too, with the same transcript. A second account was logged in on the Mac during that run and during the 4-hour core and Thai runs.
 - **The recordings.** Core: four AMI meetings of the same group (EN2001a, b, d and e), one after the other, cut to length. Hungarian and Thai: the 50 FLEURS clips of that language with half a second of silence between them, repeated in a different order until the length is reached. Norwegian: conversations put together from public test speech, one after the other and repeated until the length is reached. They hold more voices than the 8 the speaker labels tell apart, so the Norwegian time is close to a real recording's, not the same.
 - **Thai has no time here** because these clips are a best case for it: a conversation has many more turns, and each turn costs the Thai model a full 30-second window.
 - **0.1.6** needed 9.4 GiB for the 4-hour core recording, 12.3 for the Hungarian and 11.9 for the Thai one, and macOS reported memory pressure in all three.

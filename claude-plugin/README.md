@@ -4,7 +4,7 @@ Turns recordings into transcripts and meeting notes, on your own Mac. Meetings, 
 
 It works through a whole batch of recordings without stopping to ask you anything. Claude reads what you asked for, runs the batch, and gives you one short summary at the end: what was written, who spoke, and what it could still do if you want (add a language pack, add speaker labels, put a name to a voice).
 
-The core models read English, Spanish, German and 22 more European languages, and a recording may switch between them. Three optional packs add Hungarian, which the core models read less well, Thai, which they can't read at all, and Norwegian, which they write as Swedish. A pack is downloaded only when you ask for it, and Norwegian is only read when you say that a recording has some.
+The core models read English, Spanish, German and 22 more European languages, and a recording may switch between them. Three optional packs add Hungarian, which the core models read less well, Thai, which they can't read at all, and Norwegian, which they write as Swedish. A pack is downloaded only when you ask for it, and Norwegian is only read when you say that a recording has some. Norwegian takes much longer than the other languages: an hour of Norwegian conversation took 9 minutes on a MacBook Pro (M5 Pro) and 78 minutes on a MacBook Air (M1, 16 GB).
 
 ## Requirements
 
