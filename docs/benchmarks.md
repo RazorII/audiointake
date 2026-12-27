@@ -162,7 +162,7 @@ All of it is public speech, and most of it is short clips cut out of longer reco
 
 ## Long recordings on 16 GB
 
-Measured on 25 and 26 December 2026 with 0.1.7's code on a MacBook Air (M1, 16 GB, macOS 27.3), on mains power, with the Hungarian and Thai packs installed, one recording at a time. In four of the six runs (the three of 1 hour and Hungarian at 4 hours) macOS's own background programs used about 15 % of the processor, so those times may be slightly high. The two Norwegian runs were made on the same Mac in the night of 26 to 27 December 2026 with a build of 0.1.8, with `--lang nb`. During the longer one other programs were busy in 14 % of the samples, so its time may be slightly high too.
+Measured on 25 and 26 December 2026 with 0.1.7's code on a MacBook Air (M1, 16 GB, macOS 27.3), on mains power, with the Hungarian and Thai packs installed, one recording at a time. In four of the six runs (the three of 1 hour and Hungarian at 4 hours) macOS's own background programs used about 15 % of the processor, so those times may be slightly high. The two Norwegian runs were made on the same Mac in the night of 26 to 27 December 2026 with a build of 0.1.8, with `--lang nb`. During the longer one other programs were busy in 14 % of the samples, so its time may be slightly high too. A Time Machine backup ran during 23 of the 310 minutes of the longer Norwegian run.
 
 | Route | Length | Time | Memory, all of audiointake's programs together | Memory, its largest program |
 |---|---|---|---|---|
