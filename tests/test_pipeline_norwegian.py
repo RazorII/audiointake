@@ -679,10 +679,30 @@ def test_a_plan_has_the_step_only_when_asked_for(fx, tmp_path, capsys):
     with lock.run_lock():
         record.speed_add("core", 6.0)
     assert plan()["estimate_s"] == plan("--lang", "en")["estimate_s"] == 60.0
-    assert plan("--lang", "en,no")["estimate_s"] == 60.0 + 10 * pipeline.NORWEGIAN_S_PER_MIN
+    assert plan("--lang", "en,no")["estimate_s"] == 60.0 * pipeline.NORWEGIAN_TIMES_CORE
     with lock.run_lock():
         record.speed_add("norwegian_turns", 20.0)                           # this Mac's own, once there is one
     assert plan("--lang", "nb")["estimate_s"] == 200.0 and plan()["estimate_s"] == 60.0
+
+
+@pytest.mark.parametrize("core, minutes", [
+    ([10.526, 9.882, 9.712, 9.733, 9.786, 9.826, 9.327], (60, 80)),             # an M1 Air's own runs: it took 78
+    ([26.27, 13.955, 30.601, 1.665, 1.652, 1.389, 1.752], (8, 13)),             # an M5 Pro's, short ones too: 9
+])
+def test_the_first_estimate_fits_a_slow_mac_and_a_fast_one(fx, tmp_path, capsys, core, minutes):
+    with lock.run_lock():
+        for v in core:
+            record.speed_add("core", v)
+    est = run(capsys, audio(tmp_path / "x.m4a", duration=3600.0), "--plan", "--lang", "nb")[1]["plan"]["estimate_s"]
+    assert minutes[0] <= est / 60 <= minutes[1]
+
+
+def test_a_first_estimate_is_never_shorter_than_without_norwegian(fx, tmp_path, capsys):
+    with lock.run_lock():
+        for v in (1.0, 30.0, 30.0):
+            record.speed_add("core", v)
+    a = audio(tmp_path / "x.m4a", duration=600.0)
+    assert run(capsys, a, "--plan", "--lang", "nb")[1]["plan"]["estimate_s"] == 300.0
 
 
 def test_a_plan_without_the_pack_doesnt_count_it(monkeypatch, tmp_path, capsys):

@@ -300,12 +300,12 @@ def run(argv: Sequence[str | os.PathLike[str]], *, env: Mapping[str, str], timeo
                      timed_out=timed_out, stalled=stalled, seconds=time.monotonic() - start)
 
 
-# Children's timeouts in seconds (a hang stops here; the models run about 20 times faster than real time).
+# Children's timeouts in seconds (a hang stops here; most steps run many times faster than real time).
 _TIMEOUTS: dict[str, Callable[[float], float]] = {
     "parakeet": lambda d: max(600.0, 3 * d),
     "whisper": lambda d: max(900.0, 3 * d),
     "thai": lambda d: max(900.0, 3 * d),
-    # Thai's value to start with, as both read the recording turn by turn; settled by measurement
+    # an hour of quick conversation took this step 68 minutes on an M1 (8 on an M5 Pro), and 4 hours four times that
     "norwegian": lambda d: max(900.0, 3 * d),
     "fluidaudio": lambda d: max(300.0, d),
     "speaker_id": lambda d: max(600.0, d / 4),

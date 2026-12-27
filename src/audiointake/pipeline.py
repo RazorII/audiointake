@@ -67,8 +67,8 @@ UNREAD_SHARE = 0.05                  # ... and this share of the Norwegian,
 UNREAD_LONG_S = 60.0                 # or this long, whatever its share is
 SPEAKER_WORKER = "audiointake.steps.speaker_id"
 KEEP_STEPS = "AUDIOINTAKE_KEEP_STEPS"           # for measuring only: see the module docstring
-NORWEGIAN_S_PER_MIN = 7.3            # the Norwegian step's seconds per audio minute, for an estimate until this Mac
-                                     # has done one (67 minutes of public conversations, 2026-12-24)
+NORWEGIAN_TIMES_CORE = 7             # a run with the Norwegian step against one without, for an estimate until this Mac
+                                     # has done one: 6 times as long on an M5 Pro, 8 on an M1 (an hour, 2026-12-26)
 # warnings that say how a transcript was read and what `apply` on its record would do about it
 ABOUT_A_TRANSCRIPT = frozenset({"pack_not_installed", "no_speaker_labels", "norwegian_heard"})
 # a step that failed, by its mark in the transcript's tag, and the warning for it
@@ -585,7 +585,9 @@ def _plan(rec: dict[str, Any], info: Mapping[str, Any], o: Options, rt: Runtime)
             routes.append("speaker_id")
     spm = record.speed_median("core")
     if norwegian:
-        spm = record.speed_median("norwegian_turns") or (spm + NORWEGIAN_S_PER_MIN if spm else None)
+        # from this Mac's fastest core run: short recordings are mostly loading time, which doesn't grow with Norwegian
+        core = record.speed_load().get("core")
+        spm = record.speed_median("norwegian_turns") or (max(spm, NORWEGIAN_TIMES_CORE * min(core)) if core else None)
     dur = info.get("duration_s")
     rec["plan"] = {"routes": routes, "estimate_s": round(spm * dur / 60.0, 1) if spm and dur else None}
 
