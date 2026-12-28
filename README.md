@@ -138,7 +138,7 @@ Measured through audiointake itself, on public test speech, on a Mac with Apple 
 | Word error rate, Norwegian conversation (NB Samtale, Bokmål), with the `nb` pack | 23.8 % (516 clips; without the pack: 70.5 %) |
 | Word error rate, AMI meetings (far-field microphone array) | 41.2 % (four meetings, 92 minutes) |
 | Words with the right speaker, AMI meetings | 97.7 % of 9,376 judged words (one speaker per sentence would give 91.0 %) |
-| Speed (audio minutes per minute of work) | about 38 on the four AMI meetings with the Hungarian and Thai packs installed (36 to 45 per meeting) |
+| Speed (audio minutes per minute of work) | about 37 on the four AMI meetings with all three packs installed (34 to 43 per meeting) |
 | Time for an hour of Norwegian conversation with `--lang nb` | 9 minutes on a MacBook Pro (M5 Pro), 78 minutes on a MacBook Air (M1, 16 GB) |
 
 The models are pinned, so these numbers stay true until a version that changes a pin, which says so and measures again.
