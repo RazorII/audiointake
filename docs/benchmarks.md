@@ -9,21 +9,24 @@ The dashed lines are [Minutes](https://github.com/silverstein/minutes) 0.44.1, a
 AMI's word error rate sits far above FLEURS' because the test is much harder. A FLEURS clip is one sentence read aloud. Each AMI meeting is four people in conversation (in three of the meetings, a design team acting out set roles; the fourth, an ordinary meeting), recorded by one microphone of an eight-microphone array in the room rather than by headsets, and in 18 % of their speech time two or more people talk at once. The AMI transcripts also count every filler and broken-off word, such as "uh", "um" and "mm-hmm", about 5 % of their words, and a transcript that leaves one out is charged an error.
 
 <!-- bench-history:start -->
-| Version | Date | Mac | Dataset | Word error rate, FLEURS German (%) ↓ | Word error rate, FLEURS Spanish (%) ↓ | Word error rate, FLEURS Hungarian (%) ↓ | Character error rate, FLEURS Thai (%) ↓ | Word error rate, AMI meetings (%) ↓ | Words with the right speaker, AMI meetings (%) ↑ | Real-time factor, AMI meetings ↓ | Raw run |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| 0.1.0 | 2026-11-17 | no run: the same models and transcription path as 0.1.2, whose run stands for this release; 0.1.0 can no longer be set up, as the speaker model's upstream file was replaced on 2026-11-19 |  |  |  |  |  |  |  |  |  |
-| 0.1.1 | 2026-11-28 | no run: the same models and transcription path as 0.1.2, whose run stands for this release; 0.1.2 changed only the version, an install hint and the pin of its build tool |  |  |  |  |  |  |  |  |  |
-| 0.1.2 | 2026-12-17 | MacBook Pro, Apple M5 Pro, 64 GB | `ami` @`6cf864f147a6` |  |  |  |  | 41.25 | 97.67 | 0.0268 | [`run-0.1.2-2026-12-17.json`](benchmarks/run-0.1.2-2026-12-17.json) |
-| 0.1.2 | 2026-12-17 | MacBook Pro, Apple M5 Pro, 64 GB | `google/fleurs` @`d5f215a493cf` | 3.45 | 2.6 | 13.92 | 6.33 |  |  |  | [`run-0.1.2-2026-12-17.json`](benchmarks/run-0.1.2-2026-12-17.json) |
-| 0.1.3 | 2026-12-04 | no run: the same models and transcription path as 0.1.2, whose run stands for this release; 0.1.3 only picks another audio stream when a file's default is Apple Positional Audio, and every clip and meeting here has one stream |  |  |  |  |  |  |  |  |  |
-| 0.1.4 | 2026-12-17 | MacBook Pro, Apple M5 Pro, 64 GB | `ami` @`6cf864f147a6` |  |  |  |  | 41.25 | 97.67 | 0.0277 | [`run-0.1.4-2026-12-17.json`](benchmarks/run-0.1.4-2026-12-17.json) |
-| 0.1.4 | 2026-12-17 | MacBook Pro, Apple M5 Pro, 64 GB | `google/fleurs` @`d5f215a493cf` | 3.45 | 2.6 | 13.92 | 6.33 |  |  |  | [`run-0.1.4-2026-12-17.json`](benchmarks/run-0.1.4-2026-12-17.json) |
-| 0.1.5 | 2026-12-17 | MacBook Pro, Apple M5 Pro, 64 GB | `ami` @`6cf864f147a6` |  |  |  |  | 41.25 | 97.68 | 0.028 | [`run-0.1.5-2026-12-17.json`](benchmarks/run-0.1.5-2026-12-17.json) |
-| 0.1.5 | 2026-12-17 | MacBook Pro, Apple M5 Pro, 64 GB | `google/fleurs` @`d5f215a493cf` | 3.45 | 2.6 | 13.92 | 6.33 |  |  |  | [`run-0.1.5-2026-12-17.json`](benchmarks/run-0.1.5-2026-12-17.json) |
-| 0.1.6 | 2026-12-18 | MacBook Pro, Apple M5 Pro, 64 GB | `ami` @`6cf864f147a6` |  |  |  |  | 41.25 | 97.68 | 0.0274 | [`run-0.1.6-2026-12-18.json`](benchmarks/run-0.1.6-2026-12-18.json) |
-| 0.1.6 | 2026-12-18 | MacBook Pro, Apple M5 Pro, 64 GB | `google/fleurs` @`d5f215a493cf` | 3.45 | 2.3 | 13.92 | 6.33 |  |  |  | [`run-0.1.6-2026-12-18.json`](benchmarks/run-0.1.6-2026-12-18.json) |
-| 0.1.7 | 2026-12-26 | MacBook Pro, Apple M5 Pro, 64 GB | `ami` @`6cf864f147a6` |  |  |  |  | 41.14 | 97.68 | 0.0274 | [`run-0.1.7-2026-12-26.json`](benchmarks/run-0.1.7-2026-12-26.json) |
-| 0.1.7 | 2026-12-26 | MacBook Pro, Apple M5 Pro, 64 GB | `google/fleurs` @`d5f215a493cf` | 3.45 | 2.3 | 13.92 | 6.33 |  |  |  | [`run-0.1.7-2026-12-26.json`](benchmarks/run-0.1.7-2026-12-26.json) |
+| Version | Date | Mac | Dataset | Word error rate, FLEURS German (%) ↓ | Word error rate, FLEURS Spanish (%) ↓ | Word error rate, FLEURS Hungarian (%) ↓ | Character error rate, FLEURS Thai (%) ↓ | Word error rate, AMI meetings (%) ↓ | Words with the right speaker, AMI meetings (%) ↑ | Real-time factor, AMI meetings ↓ | Word error rate, FLEURS Norwegian (%) ↓ | Raw run |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0.1.0 | 2026-11-17 | no run: the same models and transcription path as 0.1.2, whose run stands for this release; 0.1.0 can no longer be set up, as the speaker model's upstream file was replaced on 2026-11-19 |  |  |  |  |  |  |  |  |  |  |
+| 0.1.1 | 2026-11-28 | no run: the same models and transcription path as 0.1.2, whose run stands for this release; 0.1.2 changed only the version, an install hint and the pin of its build tool |  |  |  |  |  |  |  |  |  |  |
+| 0.1.2 | 2026-12-17 | MacBook Pro, Apple M5 Pro, 64 GB | `ami` @`6cf864f147a6` |  |  |  |  | 41.25 | 97.67 | 0.0268 |  | [`run-0.1.2-2026-12-17.json`](benchmarks/run-0.1.2-2026-12-17.json) |
+| 0.1.2 | 2026-12-17 | MacBook Pro, Apple M5 Pro, 64 GB | `google/fleurs` @`d5f215a493cf` | 3.45 | 2.6 | 13.92 | 6.33 |  |  |  |  | [`run-0.1.2-2026-12-17.json`](benchmarks/run-0.1.2-2026-12-17.json) |
+| 0.1.3 | 2026-12-04 | no run: the same models and transcription path as 0.1.2, whose run stands for this release; 0.1.3 only picks another audio stream when a file's default is Apple Positional Audio, and every clip and meeting here has one stream |  |  |  |  |  |  |  |  |  |  |
+| 0.1.4 | 2026-12-17 | MacBook Pro, Apple M5 Pro, 64 GB | `ami` @`6cf864f147a6` |  |  |  |  | 41.25 | 97.67 | 0.0277 |  | [`run-0.1.4-2026-12-17.json`](benchmarks/run-0.1.4-2026-12-17.json) |
+| 0.1.4 | 2026-12-17 | MacBook Pro, Apple M5 Pro, 64 GB | `google/fleurs` @`d5f215a493cf` | 3.45 | 2.6 | 13.92 | 6.33 |  |  |  |  | [`run-0.1.4-2026-12-17.json`](benchmarks/run-0.1.4-2026-12-17.json) |
+| 0.1.5 | 2026-12-17 | MacBook Pro, Apple M5 Pro, 64 GB | `ami` @`6cf864f147a6` |  |  |  |  | 41.25 | 97.68 | 0.028 |  | [`run-0.1.5-2026-12-17.json`](benchmarks/run-0.1.5-2026-12-17.json) |
+| 0.1.5 | 2026-12-17 | MacBook Pro, Apple M5 Pro, 64 GB | `google/fleurs` @`d5f215a493cf` | 3.45 | 2.6 | 13.92 | 6.33 |  |  |  |  | [`run-0.1.5-2026-12-17.json`](benchmarks/run-0.1.5-2026-12-17.json) |
+| 0.1.6 | 2026-12-18 | MacBook Pro, Apple M5 Pro, 64 GB | `ami` @`6cf864f147a6` |  |  |  |  | 41.25 | 97.68 | 0.0274 |  | [`run-0.1.6-2026-12-18.json`](benchmarks/run-0.1.6-2026-12-18.json) |
+| 0.1.6 | 2026-12-18 | MacBook Pro, Apple M5 Pro, 64 GB | `google/fleurs` @`d5f215a493cf` | 3.45 | 2.3 | 13.92 | 6.33 |  |  |  |  | [`run-0.1.6-2026-12-18.json`](benchmarks/run-0.1.6-2026-12-18.json) |
+| 0.1.7 | 2026-12-26 | MacBook Pro, Apple M5 Pro, 64 GB | `ami` @`6cf864f147a6` |  |  |  |  | 41.14 | 97.68 | 0.0274 |  | [`run-0.1.7-2026-12-26.json`](benchmarks/run-0.1.7-2026-12-26.json) |
+| 0.1.7 | 2026-12-26 | MacBook Pro, Apple M5 Pro, 64 GB | `google/fleurs` @`d5f215a493cf` | 3.45 | 2.3 | 13.92 | 6.33 |  |  |  |  | [`run-0.1.7-2026-12-26.json`](benchmarks/run-0.1.7-2026-12-26.json) |
+| 0.1.8 | 2026-12-28 | MacBook Pro, Apple M5 Pro, 64 GB | `ami` @`6cf864f147a6` |  |  |  |  | 41.14 | 97.68 | 0.0273 |  | [`run-0.1.8-2026-12-28.json`](benchmarks/run-0.1.8-2026-12-28.json) |
+| 0.1.8 | 2026-12-28 | MacBook Pro, Apple M5 Pro, 64 GB | `google/fleurs` @`d5f215a493cf` | 3.45 | 2.3 | 13.92 | 6.33 |  |  |  |  | [`run-0.1.8-2026-12-28.json`](benchmarks/run-0.1.8-2026-12-28.json) |
+| 0.1.8 | 2026-12-28 | MacBook Pro, Apple M5 Pro, 64 GB (norwegian) | `google/fleurs` @`d5f215a493cf` |  |  |  |  |  |  |  | 8.13 | [`run-0.1.8-2026-12-28.json`](benchmarks/run-0.1.8-2026-12-28.json) |
 
 The chart joins a line only between runs on the same Mac and the same dataset revision (and variant, where one is named), so a changed machine or dataset starts a new line.
 
@@ -67,6 +70,19 @@ What each run ran under, recorded while it ran by `scripts/bench_conditions.py`:
 | Chip temperature | 60.7 °C on average, 70.8 at most |
 | Fans | 1528 rpm on average, 2319 at most |
 | System power | 30.6 W on average, 83.1 at most; 3.79 Wh per hour of audio |
+| audiointake's peak memory | 6.31 GiB (memory footprint, as Activity Monitor counts it) |
+| Sensors | the Mac's own sensors, read through IOKit and the SMC, without root |
+
+**audiointake 0.1.8**, 2026-12-28, MacBook Pro, Apple M5 Pro, 64 GB ([`run-0.1.8-2026-12-28.json`](benchmarks/run-0.1.8-2026-12-28.json)):
+
+| Condition | |
+|---|---|
+| The Mac | MacBook Pro, Apple M5 Pro, 18 CPU cores (6 Super, 12 Performance), 20 GPU cores, 64 GB, macOS 27.3 (26C62) |
+| Setup | on mains power, Energy Mode high power, lid open, nice 0, scheduling priority 31 |
+| Started cool and idle | yes, after waiting 1817 s |
+| Chip temperature | 56 °C on average, 70.7 at most |
+| Fans | 969 rpm on average, 1491 at most |
+| System power | 27.6 W on average, 93.3 at most; 3.35 Wh per hour of audio |
 | audiointake's peak memory | 6.31 GiB (memory footprint, as Activity Monitor counts it) |
 | Sensors | the Mac's own sensors, read through IOKit and the SMC, without root |
 <!-- bench-conditions:end -->
