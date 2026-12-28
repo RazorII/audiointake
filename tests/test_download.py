@@ -289,7 +289,9 @@ def test_one_host_rule():
 def test_a_long_wait_for_the_lock_isnt_taken_for_a_stall(server, tmp_path, monkeypatch):
     """The child beats while it waits (or hashes), so the watchdog leaves it alone: one attempt, no restart."""
     monkeypatch.setattr(store, "WATCH_EVERY_S", 0.2)
-    monkeypatch.setattr(store, "STALL_S", 3.0)                 # longer than the child's 2 s between beats
+    monkeypatch.setattr(store, "STALL_S", 8.0)                 # the child beats every 2 s: 6 s to spare on a busy Mac
+    starts, run = [], store.proc.run
+    monkeypatch.setattr(store.proc, "run", lambda *a, **k: (starts.append(1), run(*a, **k))[1])
     lockf = tmp_path / ".locks" / f"{SHA}.lock"
     lockf.parent.mkdir(parents=True)
     fd = os.open(lockf, os.O_RDWR | os.O_CREAT, 0o644)
@@ -298,12 +300,13 @@ def test_a_long_wait_for_the_lock_isnt_taken_for_a_stall(server, tmp_path, monke
     result: dict = {}
     t = threading.Thread(target=lambda: result.update(_fetch(server, dest, lock_file=lockf)))
     t.start()
-    time.sleep(7.0)                                             # more than twice STALL_S
-    assert t.is_alive() and not server.requests
-    fcntl.flock(fd, fcntl.LOCK_UN)
-    os.close(fd)
+    try:
+        time.sleep(10.0)                                        # longer than STALL_S
+        assert t.is_alive() and not server.requests and len(starts) == 1
+    finally:
+        os.close(fd)                                            # lets the lock go, also when the test fails
     t.join(30)
-    assert result.get("status") == "downloaded" and len(server.requests) == 1
+    assert result.get("status") == "downloaded" and len(server.requests) == len(starts) == 1
     assert not download.alive_path(dest).exists()
 
 
